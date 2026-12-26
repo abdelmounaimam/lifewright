@@ -15,8 +15,9 @@ description: Brings a newer version of Lifewright into the person's copy. Use wh
 
 ## When it is refused
 
-The copy is what it was, and the apps run. The message says which of these it is.
+Unless the message says otherwise, the copy is what it was, and the apps run with the data they had. The message says which of these it is.
 
 - **"both changed: ..."** Someone changed a file of the project in this copy. Look at what they wanted (`git log -p -- <file>`), tell them, and decide together: keep their change, or the new version. Then merge by hand on a branch (`git switch -c update`, `git merge <version>`), run `pnpm install`, `npx vp check`, the tests, and only then bring the branch back in.
 - **An app they made does not pass.** The frame changed under it. Same branch: read the changes of `packages/app/CLAUDE.md`, correct the app in `extensions/`, run its tests.
+- **"The apps on the internet do not all have it".** This computer has the new version and keeps it. Those online still run the one before, which works. Read why, and send them again with `pnpm lw deploy`.
 - **Something else.** Do not insist and do not work around it. Say that the update waits, and what is known.

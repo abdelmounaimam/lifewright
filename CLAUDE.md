@@ -35,11 +35,13 @@ A line at the start of every conversation says who this copy belongs to, or that
 | to use the apps on this computer | `pnpm lw start`, `pnpm lw stop`, `pnpm lw code` for the sign in code |
 | to give an app a key (bank, image service) | `pnpm lw keys <id>`: a page opens where they type it. Never ask for a key in the conversation |
 | the apps on their phone, or Claude connected to them everywhere | the `online` skill (`pnpm lw deploy`) |
-| something back that was lost or broken in an app | `pnpm lw backup` first, then `pnpm lw restore <id>`: it says which day it would bring back. Ask before `--yes`: it replaces everything the app holds |
+| something back that was lost or broken in an app | `pnpm lw restore <id>`: it says which day it would bring back. Not a backup first: it would save the broken state over the good one, and a restore already keeps what the app holds now. Ask before `--yes`: it replaces everything the app holds |
 | a newer Lifewright | the `update` skill (`pnpm lw update`) |
 | something that does not work to work again | `pnpm lw doctor` first: it says what is wrong and how to fix it |
 
-What the apps hold is saved by `pnpm lw backup` in `backups/`, which goes to their private repository. The first line of the conversation says when it is time: do it without asking. Do it too before anything that could lose data.
+What the apps hold is saved by `pnpm lw backup` in `backups/`, which goes to their private repository. The first lines of the conversation say when it is time: do it without asking. When it refuses because an app holds much less than before, that is a question for the person, never something to force.
+
+An app that is not on the internet lives on one computer. Someone who wants it on two puts it online: two copies would each go their own way.
 
 Nothing is deleted at the host by you: not a project, not a service, not a database.
 

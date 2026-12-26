@@ -24,9 +24,9 @@ In their language, in a few lines:
 
 ## 3. Send
 
-- Commit first what is not (`git status`).
+- Everyone who uses the apps lets go of them for these few minutes. Commit what is not (`git status`).
 - `pnpm lw deploy`, or `pnpm lw deploy <id>` for some of the apps. The first time takes three minutes or so, then a minute for each app: say so before. If it stops halfway, run it again: it goes on from there.
-- It moves what each app holds, compares both sides, and only then leaves this computer's copy aside in `.data/<id>.before-online-<date>`. Do not delete that folder: say that it exists.
+- It closes each app here, moves what it holds, compares both sides, and only then leaves this computer's copy aside in `.data/<id>.before-online-<date>`. Do not delete that folder: say that it exists.
 - `pnpm lw check <id>` for each app. It must say all good.
 - Commit `profile/hosting.json`: it says where the apps are, and holds no secret.
 - `pnpm lw backup`.
@@ -61,6 +61,16 @@ Prove it: ask them to say one thing to Claude on the phone that writes in an app
 | a new version does not start | nothing is broken: the one before still runs. The command says why |
 | a key of an app | `pnpm lw keys <id>`, then `pnpm lw deploy <id>` |
 | they changed computer | clone their private copy, `pnpm install`, `railway login`: the codes and the rest come back by themselves |
-| they want to leave Railway | `pnpm lw backup`; take the app out of `profile/hosting.json`; `pnpm lw start <id>`; `pnpm lw restore <id> --yes`; check with them that everything is here; only then, and by themselves, they delete the project on railway.com |
+| the command says that the app online holds rows this computer does not have | stop. Look at both with the person (the file it names, and the app here). `--replace` erases what is online: only on their clear word |
+| they want to leave Railway | the steps below |
+
+Leaving Railway, all the apps together, since they share one database:
+1. Everyone stops using them: they close them on the phones and remove the connectors in Claude. What is written online after the next step stays there.
+2. `pnpm lw backup`, then take the apps out of `profile/hosting.json` and commit it.
+3. `pnpm lw start`: each app has no data here, so its backup comes back by itself. They look at every app and say that all is there.
+4. Before anything is deleted, look at the addresses online once more with them: nothing newer there than here.
+5. They delete the project on railway.com themselves, some days later rather than the same day.
+
+On Windows, none of this has been tried yet: say so before you start, and go one app at a time.
 
 Never delete a project, a service or a database at Railway. It may hold the only copy of something: the person does it, after a backup you both looked at.
