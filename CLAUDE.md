@@ -32,7 +32,10 @@ A line at the start of every conversation says who this copy belongs to, or that
 | to begin, to change an answer, to add an app that exists | the `setup` skill |
 | an app that does not exist | the `new-app` skill |
 | to use the apps on this computer | `pnpm lw start`, `pnpm lw stop`, `pnpm lw code` for the sign in code |
+| to give an app a key (bank, image service) | `pnpm lw keys <id>`: a page opens where they type it. Never ask for a key in the conversation |
 | something that does not work to work again | `pnpm lw doctor` first: it says what is wrong and how to fix it |
+
+Not there yet: apps on a phone away from this computer, a backup of what the apps hold (`.data/`), updates. Say so if they ask, never pretend.
 
 ## The code
 | Folder | What it is |

@@ -6,7 +6,7 @@ One assistant that knows you, and small apps that hold the facts of your life: w
 
 It is yours: it runs on your computer, your data stays with you, and it starts empty. It learns who you are by asking.
 
-> Early days: the foundation is here, the apps are being moved in.
+> Early days. Here today: the foundation, the setup, and the way to build your own apps, on your computer. Not yet: the apps that will come with it, their use on a phone away from home, backups of their data, and updates.
 
 ## Start
 
@@ -22,7 +22,7 @@ It installs what is missing, makes a private copy for you, starts the apps you c
 
 - **A profile** holds who you are and what must always be respected. No app is written for one person.
 - **A life folder** holds the why: your direction, your situation, your decisions. Plain text that you can read and correct.
-- **Apps** hold the numbers. Each one is a real app for your phone and a set of tools for your assistant.
+- **Apps** hold the numbers. Each one is a set of screens for you and a set of tools for your assistant, on the same data.
 - **Skills** do the work that no app can do for everyone: turning the videos of a creator you trust into knowledge you can question, looking for jobs or homes on your own computer.
 - **A template** makes the next app. Say what you would like to follow: your assistant builds it on the same base.
 
@@ -34,6 +34,6 @@ What you say to your assistant goes to Anthropic, as in any conversation with Cl
 
 ## For developers
 
-`pnpm install`, `touch .local/developer` (so that nothing offers to set you up), `git config core.hooksPath tools/git-hooks`, then `pnpm verify`. [CLAUDE.md](CLAUDE.md) is the map, [templates/app](templates/app) shows a complete app in about 900 lines, and [CONTRIBUTING.md](CONTRIBUTING.md) says how to propose something.
+`pnpm install`, `touch .local/developer` (so that nothing offers to set you up), `pnpm lw doctor`, then `pnpm verify`. [CLAUDE.md](CLAUDE.md) is the map, [templates/app](templates/app) shows a complete app in about 900 lines, and [CONTRIBUTING.md](CONTRIBUTING.md) says how to propose something.
 
 [Apache 2.0](LICENSE)

@@ -1,6 +1,6 @@
 ---
 name: new-app
-description: Builds a new app for the person, from what they want to follow or decide to a working app on their phone and in your hands. Use when they say "I'd like an app for...", "can you track my...", "build me something that...", or when something they repeat to you every week deserves screens and a memory. Not for changing an app that exists.
+description: Builds a new app for the person, from what they want to follow or decide to a working app on their screen and in your hands. Use when they say "I'd like an app for...", "can you track my...", "build me something that...", or when something they repeat to you every week deserves screens and a memory. Not for changing an app that exists.
 ---
 
 # A new app
@@ -31,7 +31,7 @@ pnpm lw new <id> --name "<Name>" --tagline "<one line for someone who never hear
 pnpm install
 ```
 
-`id` is a plain English word for what it does. It already runs: `pnpm --filter <id> dev`. Read `extensions/<id>/CLAUDE.md` and every file of `src/` before you change one (about 900 lines): each pattern you need is there once.
+`<id>` is a plain English word for what it does. The app is in `extensions/my_<id>`, and `my_<id>` is its id from now on: no update can ever take it. It already runs: `pnpm --filter my_<id> dev`. Read its `CLAUDE.md` and every file of `src/` before you change one (about 900 lines): each pattern you need is there once.
 
 ## 4. Build it, in this order
 
@@ -50,7 +50,7 @@ Data they have elsewhere (a spreadsheet, another app's export) is imported by a 
 
 - `npx vp check`, `pnpm --filter <id> test`, `pnpm --filter <id> build`.
 - Add the id to `modules` in the profile, their answers under `people.<label>.modules.<id>`, then `pnpm lw profile check` and `pnpm lw start <id>`.
-- `ACCESS_CODE=<their code> node packages/app/scripts/smoke.mjs http://localhost:<port>` ends with "all good".
+- `pnpm lw check <id>` ends with "all good".
 - Look at every screen yourself, at the size of a phone, in light and in dark. If it looks wrong to you, it is.
 
 ## 6. Give it

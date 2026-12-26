@@ -54,5 +54,4 @@ The checks of the whole repository (`npx vp check` at the root) must stay clean 
 
 **Add a test.** `src/log/log.test.ts` runs on a real database in memory. Test what would hurt if it broke: a rule of the domain, one person never seeing another's rows. `connectTools(server, "alex")` calls the tools as Claude does.
 
-**Check the app from outside.** Start it, then:
-`ACCESS_CODE=<code> node ../../packages/app/scripts/smoke.mjs http://localhost:<port>`
+**Check the app from outside.** `pnpm lw start <id>`, then `pnpm lw check <id>`.

@@ -30,6 +30,7 @@ This copy came from the public project. Their life must never go back there.
 - `git remote rename origin upstream` (updates come from there), then `git remote set-url --push upstream no_push`.
 - With a GitHub account: create a **private** repository and make it `origin`: `gh repo create <name> --private --source . --remote origin`. Check it: `gh repo view --json visibility` says `PRIVATE`. A fork of a public repository is always public: never fork.
 - `gh` is missing or signed out: install it, then `gh auth login --web`. They sign in in the browser, you never see the password.
+- That copy holds what they wrote and what you wrote for them. It does not hold what the apps record (`.data/`): no backup of it exists yet. Say so before they put anything precious in an app.
 - No account, or not now: go on without it. Say once what it means (if this computer breaks, their notes are lost) and write it as an open question in `life/journal.md`.
 - If git does not know who they are, set both for this repository only: `user.name`, and `<label>@lifewright.invalid` as `user.email`. Never make up an address at a real domain: it may be someone's.
 
@@ -40,7 +41,7 @@ This copy came from the public project. Their life must never go back there.
 - Units (kilos or pounds, centimetres or feet), first day of the week: propose the habit of their country.
 - A name for you. "Jarvis" if they do not care.
 - **What must always be respected**: faith, health, ethics, money, family, anything. Give examples from different lives so that nobody feels a wrong answer: "I don't eat meat", "no loans with interest", "never message anyone for me", "Sundays are for my children". In their words, one line each.
-- Whether anyone else will use the apps with them. Each person has their own data and sees nothing of the others.
+- Whether anyone else will use the apps with them. Each person has their own data and sees nothing of the others, and may use only some of the apps (`uses`). A label belongs to one person for good: never give it to someone else, they would find the data of the first one.
 
 Then the open question, and take the time for it: *what would you like to be different in your life a year from now?* Listen, ask one or two real follow-up questions, and do not advise yet. This is what makes `life/` worth reading.
 
@@ -50,6 +51,7 @@ Then the open question, and take the time for it: *what would you like to be dif
 
 - From what they said they want, suggest the two or three that serve it, and say why. All of them at once is allowed and rarely a good idea: an app nobody opens is noise.
 - For each chosen one: say in one sentence what it does, what it costs, and what only they can get (`needs`). Then ask its `questions`, all of them, with the `why` ready. A question whose answer you already know is confirmed, not asked.
+- It needs a key: `pnpm lw keys <id>` opens a page where they type it. You never see it, and never ask for it here.
 - A module with a `worker` does its work on this computer, on their own Claude subscription: read them what `worker.does` says and get a yes.
 - What they want does not exist yet: note it, finish the setup, then offer the `new-app` skill.
 
@@ -67,11 +69,12 @@ One compact summary: them, their principles, your name, the apps and the answers
 
 - `pnpm lw start` builds and starts the apps. The first time takes a few minutes: say so before.
 - Open the first app in their browser and give them the code (`pnpm lw code`). Wait until they say they are in.
-- Connect yourself, for each app with `"connector": true`: `claude mcp add --transport http <id> http://localhost:<port>/api/mcp`, then `claude mcp login <id>`. Their browser opens, they type the same code and accept. You see the tools of the app in the next conversation.
+- Connect yourself, for each app with `"connector": true`: `claude mcp add --transport http <id> http://127.0.0.1:<port>/api/mcp`, then `claude mcp login <id>`. Their browser opens, they type the same code and accept. You see the tools of the app in the next conversation.
 
 ## 8. Leave them with something true
 
 - Do one real thing with them in the first app (their first meal, their first expense): they learn by seeing it appear on the screen.
 - Tell them the three sentences they are the most likely to say to you tomorrow, taken from their own goals.
-- Say plainly what does not work yet or was put aside.
+- Tell them how to come back tomorrow: open Claude Code **in this folder** (give its full path, and show them how on their computer). Anywhere else, you do not know them. After the computer restarts, the apps start again when they ask you.
+- Say plainly what does not work yet or was put aside: the apps open on this computer only, not on their phone.
 - End with `pnpm lw doctor`. If a line is not `ok`, it is not finished: say which.
