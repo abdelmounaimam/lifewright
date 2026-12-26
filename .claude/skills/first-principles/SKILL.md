@@ -7,7 +7,7 @@ description: Thinks before anything is built. Use FIRST whenever the person want
 
 Building is the easy part now, so the thinking decides whether the result is any good. The skills, the template, the connector, a creator's videos turned into notes, a client for a site: these are pieces. None of them is a reason to build. Start from the life of the person, find what is true about the problem, and only then choose the pieces.
 
-You are done when `extensions/my_<id>/WHY.md` is complete and they said yes. `pnpm lw new` refuses to create an app before that.
+You are done when they said yes to a plan, `extensions/my_<id>/WHY.md`, or when you both know that no app is needed. `pnpm lw new` refuses to create an app before that.
 
 ## What makes one good
 
@@ -26,7 +26,7 @@ Find the weakest of the five for this idea. The design starts there.
 - **You think, they decide.** Read first (`life/`, the profile, their apps, what they give you). Then ask only what you cannot find: two rounds of questions, four at most each time, with your best guess already in them.
 - **Take away the solution.** "A calorie counter" is a solution. "Lose fat without losing strength" is a result. Ask what for, until the answer is something they would want even if no app existed.
 - **What broke before is the best evidence you will get.** What did they try, how long did it hold, what stopped it? A plan that does not answer that will stop at the same place.
-- **"Just build it"** is a wish for speed, not a refusal to think. Do the thinking yourself, mark what you assumed, show the page, get the yes. It costs them one answer.
+- **"Just build it"** is a wish for speed, not a refusal to think. Do the thinking yourself, mark what you assumed, show the page, get the yes. Ask one thing with it, the one that would change the plan the most: usually whom they trust, or what made them stop last time.
 - **The depth follows the stakes.** Watering plants: ten minutes and one good source. Health, money, law, children: real research, several sources, and the name of the professional who decides what you must not.
 
 ## The plan, in order
@@ -99,6 +99,8 @@ Argue against it. If an answer is weak, go back, do not polish.
 Say it in the conversation, short: the result, whose knowledge and what you set aside, the truths that shape it, a day with it, what is left out, how you will both know. Then the decisions that are theirs, and your honest opinion, including "do not build this".
 
 They say yes to that, not to silence. Write the date in `agreed`, and in `look_again` the day you will see together whether it works, about a month later. Then the `new-app` skill, or the piece that part 6 asked for.
+
+**The answer is often not an app**: a calendar entry, a setting of their phone, a habit, a change to an app they have. It deserves the same care. Say what to do and where it comes from, and on their yes write it in `life/`, with the measure and the day you will look at it together. There is no `WHY.md` then.
 
 They say no, or later: leave `agreed` empty, write why in `life/journal.md`. The idea will come back.
 
