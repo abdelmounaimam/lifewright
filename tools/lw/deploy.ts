@@ -63,7 +63,10 @@ const SHARED = [
 	"packages",
 ];
 
-/** The image: built with everything, then only the built server, which carries what it needs. */
+/**
+ * The image: built with everything, then only the built server, which carries what it needs. All but
+ * PGlite, which a build leaves out: never opened there, but the server does not start without it.
+ */
 export function dockerfile(path: string, name: string, commit: string | null) {
 	return `FROM node:22-slim AS build
 WORKDIR /app
@@ -71,6 +74,8 @@ RUN corepack enable
 COPY . .
 RUN pnpm install --frozen-lockfile --filter "${name}..."
 ${commit ? `ENV BUILD_SHA=${commit}\n` : ""}RUN pnpm --filter "${name}" run build
+RUN mkdir -p ${path}/.output/server/node_modules/@electric-sql \\
+ && cp -rL ${path}/node_modules/@electric-sql/pglite ${path}/.output/server/node_modules/@electric-sql/
 
 FROM node:22-slim
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=${PORT}
