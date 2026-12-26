@@ -5,6 +5,7 @@ export {
 	connectDatabase,
 	createDatabase,
 	type Database,
+	DatabaseInUse,
 	type Db,
 	dbConfig,
 	declaredTables,

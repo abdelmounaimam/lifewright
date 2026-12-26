@@ -33,6 +33,7 @@ const ignored = [
 	"**/.output/**",
 	"**/.tanstack/**",
 	"**/.nitro/**",
+	"**/.running/**",
 	"**/dist/**",
 	// data, not code
 	"**/knowledge/**",

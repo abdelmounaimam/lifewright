@@ -57,7 +57,7 @@ test("APP_TZ wins over the profile", () => {
 	}
 });
 
-test("a wrong profile stops the start and says where", () => {
+test("a wrong profile stops the start and says where; an answer that no longer fits does not", async () => {
 	process.env.LIFEWRIGHT_PROFILE = JSON.stringify({
 		...PROFILE,
 		people: { alex: { ...PROFILE.people.alex, currency: "moon" } },
@@ -76,10 +76,10 @@ test("a wrong profile stops the start and says where", () => {
 			alex: { ...PROFILE.people.alex, modules: { example: { goal: 900 } } },
 		},
 	});
-	assert.throws(
-		() => exampleApp({ profile: wrongAnswer }),
-		/people\.alex\.modules\.example\.goal/,
-	);
+	// an update may change a question: the app still starts, with the default
+	const app = exampleApp({ profile: wrongAnswer });
+	assert.deepEqual((await app.as("alex")).answers, { goal: 3 });
+	await app.closeDb();
 });
 
 test("an app that names its schema or its migrations wrong does not start", async () => {

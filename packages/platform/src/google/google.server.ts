@@ -108,7 +108,7 @@ function sameText(a: string, b: string) {
 }
 
 export function createGoogleSignIn(o: GoogleSignInOptions) {
-	const { isProduction, sessionSecret, baseUrl } = o.config;
+	const { secureCookies, sessionSecret, baseUrl } = o.config;
 	const signInPath = o.signInPath ?? "/signin";
 	/** next to the session cookie, its own name: `food_access_google` */
 	const COOKIE = `${o.access.COOKIE}_google`;
@@ -167,7 +167,7 @@ export function createGoogleSignIn(o: GoogleSignInOptions) {
 			.digest("base64url");
 
 	const cookieAttrs = () =>
-		`Path=${GOOGLE_CALLBACK_PATH}; HttpOnly; SameSite=Lax${isProduction() ? "; Secure" : ""}`;
+		`Path=${GOOGLE_CALLBACK_PATH}; HttpOnly; SameSite=Lax${secureCookies() ? "; Secure" : ""}`;
 
 	function flowCookie(flow: Flow) {
 		const payload = Buffer.from(JSON.stringify(flow)).toString("base64url");

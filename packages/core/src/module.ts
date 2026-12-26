@@ -17,6 +17,15 @@ import { z } from "zod";
 export const MODULE_ID = /^[a-z][a-z0-9_]{1,30}$/;
 /** Names that Postgres or the template already use. */
 const TAKEN = /^(?:public|information_schema|starter|pg_.*)$/;
+/**
+ * What tells the apps of a person (extensions/) from those of Lifewright (apps/): the start of their id
+ * and their ports. An update brings new apps: none can ever take the place of one the person made.
+ */
+export const OWN_PREFIX = "my_";
+export const PORTS = {
+	apps: [3301, 3349],
+	extensions: [3401, 3999],
+} as const;
 export const isFreeId = (id: string) => MODULE_ID.test(id) && !TAKEN.test(id);
 
 const line = (max: number) => z.string().trim().min(1).max(max);
@@ -30,7 +39,7 @@ const questionBase = {
 	ask: line(200),
 	/** what the answer changes; said when the person asks why */
 	why: line(300),
-	/** a required question must have an answer before the module starts; "I don't know" is null */
+	/** a required question must have been asked. "I don't know" is an answer: null, and the app copes */
 	required: z.boolean().default(false),
 };
 
@@ -53,10 +62,22 @@ export const questionSchema = z.discriminatedUnion("type", [
 	z.strictObject({
 		...questionBase,
 		type: z.literal("number"),
+		/** what is counted, when it is not one of the measures: "lines", "sessions" */
 		unit: line(20).optional(),
+		/**
+		 * Something that people measure in different units. The answer is always kept in kilos,
+		 * centimetres, kilocalories or kilometres; it is asked and shown in the units of the person.
+		 */
+		measure: z.enum(["weight", "height", "energy", "distance"]).optional(),
 		min: z.number().optional(),
 		max: z.number().optional(),
 		default: z.number().optional(),
+	}),
+	z.strictObject({
+		...questionBase,
+		/** YYYY-MM-DD */
+		type: z.literal("date"),
+		default: z.iso.date().optional(),
 	}),
 	z.strictObject({
 		...questionBase,
@@ -98,7 +119,7 @@ export type Need = z.output<typeof needSchema>;
 
 export const appSchema = z.strictObject({
 	/** the fixed port of the app on the person's computer */
-	port: z.int().min(3301).max(3999),
+	port: z.int().min(PORTS.apps[0]).max(PORTS.extensions[1]),
 	/** hue of the accent colour, 0 to 359 (packages/ui, theme.css) */
 	accent: z.number().min(0).max(359),
 	/** true when the app has an MCP server at /api/mcp that Claude can connect to */
@@ -119,6 +140,8 @@ export const KINDS = ["app", "knowledge", "worker"] as const;
 export const moduleSchema = z
 	.strictObject({
 		$schema: z.string().optional(),
+		/** the version of this contract: what lets an update read the module.json someone wrote before it */
+		version: z.literal(1),
 		id: z.string().regex(MODULE_ID, "lower case letters, digits and _"),
 		/** the name people see; changing it touches neither the code nor the database */
 		name: line(40),
@@ -165,6 +188,8 @@ export function answerSchema(q: Question): z.ZodType {
 			return line(2000).nullable();
 		case "list":
 			return z.array(line(200)).max(100).nullable();
+		case "date":
+			return z.iso.date().nullable();
 		case "yes-no":
 			return z.boolean().nullable();
 		case "number": {
@@ -200,7 +225,7 @@ export function answerProblems(m: Module, answers: Answers): AnswerProblem[] {
 		if (!known.has(id)) problems.push({ id, problem: "unknown question" });
 	for (const q of m.questions) {
 		const value = Object.hasOwn(answers, q.id) ? answers[q.id] : undefined;
-		if (value === undefined || value === null) {
+		if (value === undefined) {
 			if (q.required) problems.push({ id: q.id, problem: "missing" });
 			continue;
 		}
@@ -214,12 +239,17 @@ export function answerProblems(m: Module, answers: Answers): AnswerProblem[] {
 	return problems;
 }
 
-/** The answers of a person with the defaults of the questions they did not answer. */
-export function withDefaults(m: Module, answers: Answers): Answers {
+/**
+ * The answers an app works with: the person's, else the default, else null. An answer that no longer fits
+ * counts as not given: an update that changes a question must never stop an app that worked. `profile
+ * check` says it, this does not.
+ */
+export function usableAnswers(m: Module, answers: Answers): Answers {
 	const out: Answers = {};
 	for (const q of m.questions) {
 		const given = Object.hasOwn(answers, q.id) ? answers[q.id] : undefined;
-		out[q.id] = given === undefined ? (q.default ?? null) : given;
+		const parsed = answerSchema(q).safeParse(given);
+		out[q.id] = parsed.success ? parsed.data : (q.default ?? null);
 	}
 	return out;
 }

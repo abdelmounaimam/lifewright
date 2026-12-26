@@ -157,3 +157,19 @@ test("the error says where, never what", () => {
 		assert.doesNotMatch(e.message, /my secret/);
 	}
 });
+
+test("the names that computers give for their zone", () => {
+	for (const timeZone of [
+		"Asia/Kolkata",
+		"Europe/Kyiv",
+		"America/Argentina/Buenos_Aires",
+		"America/Port-au-Prince",
+		"UTC",
+	])
+		assert.deepEqual(
+			problemsOf((p) => (p.people.sam.timeZone = timeZone)),
+			[],
+			timeZone,
+		);
+	assert.equal(problemsOf((p) => (p.people.sam.timeZone = "+02:00")).length, 1);
+});

@@ -1,70 +1,80 @@
 // The apps on this computer: `lw start`, `lw stop`. No Docker, no database to install: each app is one
 // Node process with its own Postgres in a folder (.data/<id>), listening on this computer only.
 //
-// What is started is the built app, the same that runs on the internet, built again when its code
-// changed.
+// What runs is the built app, the same as on the internet, in a folder named after its sources
+// (.running/<hash>). A build never touches the app that runs: it takes its place once it is ready, and a
+// build that fails changes nothing.
 
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
+	closeSync,
 	existsSync,
 	mkdirSync,
 	openSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
-	statSync,
-	writeFileSync,
 } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 
-import type { Profile } from "@lifewright/core/profile";
+import {
+	identify,
+	isRunning,
+	type ProcessId,
+	takeLock,
+} from "@lifewright/core/process";
+import { type Profile, usersOf } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
 
+import { keysOf, missingKeys } from "./keys.ts";
+import { readLocal, writeLocal } from "./local.ts";
+import { lockDown } from "./personal.ts";
 import { secretsFor } from "./secrets.ts";
-import { read, Refusal, ROOT } from "./shell.ts";
+import { Refusal, ROOT } from "./shell.ts";
 
-const RUN = join(".local", "run");
-const SERVER = join(".output", "server", "index.mjs");
 const STARTS_WITHIN_MS = 40_000;
+const STOPS_WITHIN_MS = 10_000;
+const TURN_WITHIN_MS = 5 * 60_000;
 
-type Running = { pid: number; port: number };
-
-const recordOf = (root: string, id: string) => join(root, RUN, `${id}.json`);
-const logOf = (root: string, id: string) => join(root, RUN, `${id}.log`);
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-export const addressOf = (port: number) => `http://localhost:${port}`;
-
-const isAlive = (pid: number) => {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
+type Running = ProcessId & {
+	port: number;
+	/** what it was started with: its code, the profile, its keys */
+	like: string;
 };
 
-/**
- * The process that lw started for this app, if it still runs. The number alone proves nothing: after a
- * restart of the computer it may be another program, so what the process runs is checked too.
- */
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const hashOf = (text: string) =>
+	createHash("sha256").update(text).digest("hex").slice(0, 16);
+
+/** By number: "localhost" may be another address of this computer, where another program answers. */
+export const addressOf = (port: number) => `http://127.0.0.1:${port}`;
+
+const record = (id: string) => join("run", `${id}.json`);
+
+/** The process that lw started for this app, if it still runs. */
 export function runningApp(id: string, root = ROOT): Running | null {
-	const file = recordOf(root, id);
-	if (!existsSync(file)) return null;
-	const record = JSON.parse(readFileSync(file, "utf8")) as Running;
-	const ours =
-		isAlive(record.pid) &&
-		(process.platform === "win32"
-			? read("tasklist", ["/FI", `PID eq ${record.pid}`, "/NH"])
-			: read("ps", ["-o", "args=", "-p", String(record.pid)])
-		)?.includes(process.platform === "win32" ? "node" : SERVER);
-	if (ours) return record;
-	rmSync(file);
-	return null;
+	const r = readLocal<Running | null>(root, record(id), null);
+	return r && isRunning(r) ? r : null;
 }
 
-/** Whether an app answers on this port. */
+/** Every app that runs from this copy, whatever the profile says now. */
+export function runningApps(root = ROOT): string[] {
+	const folder = join(root, ".local", "run");
+	if (!existsSync(folder)) return [];
+	return readdirSync(folder)
+		.filter((f) => f.endsWith(".json"))
+		.map((f) => f.slice(0, -".json".length))
+		.filter((id) => runningApp(id, root));
+}
+
+/** The port of an app: its own, unless the person's computer needs another one (.local/ports.json). */
+export const portOf = (entry: Entry, root = ROOT): number | undefined =>
+	readLocal<Record<string, number>>(root, "ports.json", {})[entry.module.id] ??
+	entry.module.app?.port;
+
 export async function answers(port: number): Promise<boolean> {
 	try {
 		const r = await fetch(`${addressOf(port)}/api/health`, {
@@ -76,97 +86,132 @@ export async function answers(port: number): Promise<boolean> {
 	}
 }
 
-/** Whether anything at all listens on this port of this computer. */
-const isTaken = (port: number) =>
-	new Promise<boolean>((done) => {
-		const socket = connect({ port, host: "127.0.0.1" });
-		socket.once("connect", () => {
-			socket.destroy();
-			done(true);
+/** Whether anything listens on this port, on either of the addresses "localhost" may mean. */
+async function isTaken(port: number): Promise<boolean> {
+	const listens = (host: string) =>
+		new Promise<boolean>((done) => {
+			const socket = connect({ port, host });
+			socket.once("connect", () => {
+				socket.destroy();
+				done(true);
+			});
+			socket.once("error", () => done(false));
 		});
-		socket.once("error", () => done(false));
-	});
+	return (await Promise.all(["127.0.0.1", "::1"].map(listens))).includes(true);
+}
 
-const SKIP = new Set([
+/** One command at a time for each app: a second one waits for the first. */
+async function inTurn<T>(id: string, root: string, work: () => Promise<T>) {
+	const until = Date.now() + TURN_WITHIN_MS;
+	for (;;) {
+		const lock = takeLock(join(root, ".local", "run", `${id}.lock`));
+		if ("release" in lock) {
+			try {
+				return await work();
+			} finally {
+				lock.release();
+			}
+		}
+		if (Date.now() > until)
+			throw new Refusal(
+				`Another command has been working on "${id}" for more than five minutes (process ${lock.heldBy.pid}).`,
+			);
+		await wait(250);
+	}
+}
+
+const NOT_SOURCES = new Set([
 	"node_modules",
+	"dist",
 	".output",
+	".running",
 	".data",
 	".tanstack",
 	".nitro",
+	"tests",
 ]);
 
-/** When something under this path last changed. */
-function changedAt(path: string): number {
-	const stat = statSync(path);
-	if (!stat.isDirectory()) return stat.mtimeMs;
-	let latest = 0;
-	for (const name of readdirSync(path))
-		if (!SKIP.has(name)) latest = Math.max(latest, changedAt(join(path, name)));
-	return latest;
+const NOT_BUILT = /\.(?:md|test\.tsx?|spec\.tsx?)$/;
+
+/** The code of an app: its own files and the shared packages, by content. */
+export function sourcesOf(entry: Entry, root = ROOT): string {
+	const hash = createHash("sha256");
+	const read = (path: string) => {
+		const names = readdirSync(join(root, path), { withFileTypes: true });
+		for (const file of names.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+			if (NOT_SOURCES.has(file.name) || NOT_BUILT.test(file.name)) continue;
+			const inside = `${path}/${file.name}`;
+			if (file.isDirectory()) read(inside);
+			else if (file.isFile())
+				hash
+					.update(inside)
+					.update("\0")
+					.update(readFileSync(join(root, inside)));
+		}
+	};
+	read(entry.path);
+	read("packages");
+	hash.update(readFileSync(join(root, "pnpm-lock.yaml")));
+	return hash.digest("hex").slice(0, 16);
 }
 
-/** Whether the app must be built: never built, or its code, its name or the shared code changed since. */
-export function needsBuild(entry: Entry, root = ROOT): boolean {
-	const built = join(root, entry.path, SERVER);
-	if (!existsSync(built)) return true;
-	const at = statSync(built).mtimeMs;
-	return [entry.path, "packages", "pnpm-lock.yaml"].some(
-		(p) => changedAt(join(root, p)) > at,
-	);
-}
+const serverIn = (folder: string) => join(folder, "server", "index.mjs");
 
-function build(entry: Entry, root: string) {
+/** The folder of the built app, built now if this code never was. */
+function builtApp(entry: Entry, root: string): string {
+	const app = join(root, entry.path);
+	const ready = join(app, ".running", sourcesOf(entry, root));
+	if (existsSync(serverIn(ready))) return ready;
 	const run = spawnSync("pnpm", ["run", "build"], {
-		cwd: join(root, entry.path),
+		cwd: app,
 		encoding: "utf8",
 		maxBuffer: 64 * 1024 * 1024,
 		shell: process.platform === "win32",
 	});
-	if (run.status === 0) return;
-	const end = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim().split("\n");
-	throw new Refusal(
-		`${entry.module.name} could not be built:\n${end.slice(-25).join("\n")}`,
-	);
+	if (run.status !== 0) {
+		const said = `${run.stdout ?? ""}${run.stderr ?? ""}`.trim().split("\n");
+		throw new Refusal(
+			`${entry.module.name} could not be built. What ran before still runs.\n${said.slice(-25).join("\n")}`,
+		);
+	}
+	// a build may write a file of the sources (the list of routes): the name is read again after it
+	const folder = join(app, ".running", sourcesOf(entry, root));
+	mkdirSync(join(app, ".running"), { recursive: true });
+	rmSync(folder, { recursive: true, force: true });
+	renameSync(join(app, ".output"), folder);
+	return folder;
 }
 
-/** Starts one app and comes back when it answers. An app that already runs is left alone. */
-export async function startApp(
-	entry: Entry,
-	profile: Profile,
-	root = ROOT,
-): Promise<{ port: number; code: string; already: boolean }> {
-	const { id, name, app } = entry.module;
-	if (!app) throw new Refusal(`${name} has no app to start.`);
-	const people = Object.keys(profile.people);
-	const secrets = secretsFor(people, [id], root);
-	const code = secrets.codes[profile.owner];
-	const stale = needsBuild(entry, root);
-	const now = runningApp(id, root);
-	if (now && !stale && (await answers(now.port)))
-		return { port: now.port, code, already: true };
-	// a build replaces the files of the running server under its feet: it stops first
-	if (now) await stopApp(id, root);
-	if (await isTaken(app.port))
-		throw new Refusal(
-			`Port ${app.port} is used by another program, ${name} cannot start there. Close it, or change "port" in ${entry.path}/module.json.`,
-		);
-	if (stale) build(entry, root);
+export type Started = {
+	port: number;
+	already: boolean;
+	/** variables the app cannot work without, not given yet */
+	missing: string[];
+};
 
-	mkdirSync(join(root, RUN), { recursive: true });
-	const log = openSync(logOf(root, id), "w", 0o600);
-	const child = spawn(process.execPath, [join(root, entry.path, SERVER)], {
-		cwd: join(root, entry.path),
-		detached: true,
-		stdio: ["ignore", log, log],
-		windowsHide: true,
-		env: {
-			PATH: process.env.PATH,
-			HOME: process.env.HOME,
+/** Starts one app and comes back when it answers. One that runs with the same code and settings is left
+ * alone; one that runs with others is replaced. */
+export const startApp = (entry: Entry, profile: Profile, root = ROOT) =>
+	inTurn(entry.module.id, root, async (): Promise<Started> => {
+		const { id, name } = entry.module;
+		const port = portOf(entry, root);
+		if (!port) throw new Refusal(`${name} has no app to start.`);
+		const people = usersOf(profile, id);
+		if (!people.length)
+			throw new Refusal(`Nobody in the profile uses ${name}.`);
+		const secrets = secretsFor(people, [id], root);
+		const missing = missingKeys(entry.module, root);
+		const folder = builtApp(entry, root);
+
+		mkdirSync(join(root, ".data"), { recursive: true });
+		lockDown(root);
+		const env = {
+			...keysOf(entry.module, root),
 			NODE_ENV: "production",
-			PORT: String(app.port),
+			PORT: String(port),
 			// this computer only: nobody on the same Wi-Fi can reach it
 			HOST: "127.0.0.1",
-			PUBLIC_URL: addressOf(app.port),
+			PUBLIC_URL: addressOf(port),
 			DATA_DIR: join(root, ".data", id),
 			ACCESS_CODES: people.map((p) => `${p}:${secrets.codes[p]}`).join(","),
 			SESSION_SECRET: secrets.sessions[id],
@@ -174,34 +219,69 @@ export async function startApp(
 			VAPID_PUBLIC_KEY: secrets.vapid.publicKey,
 			VAPID_PRIVATE_KEY: secrets.vapid.privateKey,
 			VAPID_SUBJECT: "mailto:nobody@example.com",
-		},
-	});
-	child.unref();
-	if (!child.pid) throw new Refusal(`${name} could not start.`);
-	writeFileSync(
-		recordOf(root, id),
-		JSON.stringify({ pid: child.pid, port: app.port } satisfies Running),
-	);
+		};
+		const like = hashOf(JSON.stringify([folder, env]));
+		const now = runningApp(id, root);
+		if (now?.like === like && (await answers(port)))
+			return { port, already: true, missing };
+		if (now) await end(now);
+		if (await isTaken(port))
+			throw new Refusal(
+				`Another program uses port ${port}, so ${name} cannot start. Close it, or give ${name} another port: {"${id}": ${port + 500}} in .local/ports.json (then connect the assistant to the new address).`,
+			);
 
-	const until = Date.now() + STARTS_WITHIN_MS;
-	while (Date.now() < until) {
-		if (await answers(app.port))
-			return { port: app.port, code, already: false };
-		if (!isAlive(child.pid)) break;
-		await wait(200);
+		const logFile = join(root, ".local", "run", `${id}.log`);
+		const log = openSync(logFile, "w", 0o600);
+		const child = spawn(process.execPath, [serverIn(folder)], {
+			cwd: join(root, entry.path),
+			detached: true,
+			stdio: ["ignore", log, log],
+			windowsHide: true,
+			env: {
+				PATH: process.env.PATH,
+				HOME: process.env.HOME,
+				// Windows opens no connection without it
+				SYSTEMROOT: process.env.SYSTEMROOT,
+				...env,
+			},
+		});
+		closeSync(log);
+		child.unref();
+		const who = child.pid ? identify(child.pid) : null;
+		if (who) {
+			writeLocal(root, record(id), { ...who, port, like } satisfies Running);
+			const until = Date.now() + STARTS_WITHIN_MS;
+			while (Date.now() < until && isRunning(who)) {
+				if (await answers(port)) {
+					for (const old of readdirSync(join(folder, "..")))
+						if (join(folder, "..", old) !== folder)
+							rmSync(join(folder, "..", old), { recursive: true, force: true });
+					return { port, already: false, missing };
+				}
+				await wait(150);
+			}
+			await end(who);
+		}
+		const said = readFileSync(logFile, "utf8").trim().split("\n");
+		throw new Refusal(`${name} did not start:\n${said.slice(-15).join("\n")}`);
+	});
+
+/** Asks a process to stop, and waits: its database closes by itself. Killed only if it does not. */
+async function end(who: ProcessId) {
+	if (!isRunning(who)) return;
+	process.kill(who.pid, "SIGTERM");
+	const until = Date.now() + STOPS_WITHIN_MS;
+	while (isRunning(who)) {
+		if (Date.now() > until) process.kill(who.pid, "SIGKILL");
+		await wait(100);
 	}
-	await stopApp(id, root);
-	const end = readFileSync(logOf(root, id), "utf8").trim().split("\n");
-	throw new Refusal(`${name} did not start:\n${end.slice(-15).join("\n")}`);
 }
 
 /** Stops one app. False: it was not running. */
-export async function stopApp(id: string, root = ROOT): Promise<boolean> {
-	const now = runningApp(id, root);
-	if (!now) return false;
-	process.kill(now.pid, "SIGTERM");
-	for (let i = 0; i < 50 && isAlive(now.pid); i++) await wait(100);
-	if (isAlive(now.pid)) process.kill(now.pid, "SIGKILL");
-	rmSync(recordOf(root, id), { force: true });
-	return true;
-}
+export const stopApp = (id: string, root = ROOT) =>
+	inTurn(id, root, async () => {
+		const now = runningApp(id, root);
+		if (now) await end(now);
+		rmSync(join(root, ".local", record(id)), { force: true });
+		return now !== null;
+	});

@@ -5,12 +5,23 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { NODE_WANTED, nodeIsRecent } from "./doctor.ts";
+import { installGuard } from "./guard.ts";
+import { lockDown } from "./personal.ts";
 import { installed, isDeveloper, ROOT } from "./shell.ts";
 
 const NOT_SET_UP = `This copy of Lifewright belongs to nobody yet: no profile, no app running.
 Unless the person clearly asks for something else, welcome them in one or two plain sentences, in their language, and start the "setup" skill. They may not be a developer: never ask them to run a command or edit a file, do it for them.`;
 
 export async function status(root = ROOT): Promise<string> {
+	const guard = installGuard(root);
+	lockDown(root);
+	const said = await state(root);
+	return guard
+		? `${said}\nThe guard that keeps personal files out of public repositories is NOT on (${guard}). Push nothing until pnpm lw doctor says it is.`
+		: said;
+}
+
+async function state(root: string): Promise<string> {
 	if (isDeveloper(root))
 		return "Development copy of Lifewright (.local/developer exists): you are working on the project itself, not for someone who uses it. No setup to offer.";
 	if (!existsSync(join(root, "profile", "profile.json"))) return NOT_SET_UP;

@@ -14,7 +14,12 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { isFreeId, type Module, moduleSchema } from "@lifewright/core/module";
+import {
+	isFreeId,
+	type Module,
+	moduleSchema,
+	OWN_PREFIX,
+} from "@lifewright/core/module";
 import { freePort, type Origin, readRegistry } from "@lifewright/core/registry";
 
 import { git, list, Refusal, ROOT } from "./shell.ts";
@@ -23,6 +28,7 @@ const TEMPLATE = "templates/app";
 const TEXT = /\.(?:ts|tsx|mjs|js|json|sql|css|svg|md)$/;
 
 export type NewApp = {
+	/** a word for what it does; "my_" is put before it in extensions/ (packages/core/src/module.ts) */
 	id: string;
 	name: string;
 	tagline: string;
@@ -45,12 +51,16 @@ export function freeAccent(taken: number[]): number {
 }
 
 export function newApp(
-	{ id, name, tagline, origin = "extensions" }: NewApp,
+	{ id: word, name, tagline, origin = "extensions" }: NewApp,
 	root = ROOT,
 ): { path: string; module: Module } {
-	if (!isFreeId(id))
+	const id =
+		origin === "extensions" && !word.startsWith(OWN_PREFIX)
+			? `${OWN_PREFIX}${word}`
+			: word;
+	if (!isFreeId(word) || !isFreeId(id))
 		throw new Refusal(
-			`"${id}" cannot be an id: 2 to 31 lower case letters, digits or _, starting with a letter, and not a word the database keeps for itself.`,
+			`"${word}" cannot be an id: 2 to 31 lower case letters, digits or _, starting with a letter, and not a word the database keeps for itself.`,
 		);
 	const { entries } = readRegistry(root);
 	const path = `${origin}/${id}`;
@@ -69,7 +79,7 @@ export function newApp(
 		tagline,
 		app: {
 			...template.app,
-			port: freePort(entries),
+			port: freePort(entries, origin),
 			accent: freeAccent(entries.flatMap((e) => e.module.app?.accent ?? [])),
 		},
 	});

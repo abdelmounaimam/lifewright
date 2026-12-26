@@ -6,11 +6,19 @@
 //
 // It clones what is committed, into the folder for temporary files (TMPDIR to choose another one).
 
-import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import {
+	copyFileSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 
+import type { ProfileInput } from "@lifewright/core/profile";
 import { writeProfileFile } from "@lifewright/core/profile/server";
 
 import type { Secrets } from "../lw/secrets.ts";
@@ -31,6 +39,21 @@ const run = (command: string, args: string[], more = {}) =>
 	});
 const lw = (...args: string[]) =>
 	run(process.execPath, ["tools/lw/lw.ts", ...args]);
+
+const lwAside = (...args: string[]) =>
+	promisify(execFile)(process.execPath, ["tools/lw/lw.ts", ...args], {
+		cwd: root,
+		env,
+	});
+
+async function assertRefused(what: () => unknown, said: string) {
+	try {
+		await what();
+	} catch {
+		return step(`ok: ${said}`);
+	}
+	throw new Error(`expected: ${said}`);
+}
 
 function expect(ok: boolean, what: string) {
 	if (!ok) throw new Error(`expected: ${what}`);
@@ -57,23 +80,25 @@ try {
 	step("installed");
 	lw("new", "garden", "--name", "Garden", "--tagline", "What grows.");
 	run("pnpm", ["install", "--no-frozen-lockfile", "--prefer-offline"]);
-	writeProfileFile(root, {
+	const profile: ProfileInput = {
 		version: 1,
 		assistant: { name: "Ada" },
 		owner: "sam",
 		people: {
-			sam: { ...person("Sam"), modules: { garden: { linesPerDay: 3 } } },
+			sam: { ...person("Sam"), modules: { my_garden: { linesPerDay: 3 } } },
 			kim: person("Kim"),
 		},
-		modules: ["garden"],
-	});
+		modules: ["my_garden"],
+	};
+	writeProfileFile(root, profile);
 	expect(lw("profile", "check").includes("is right"), "the profile is right");
-	run("pnpm", ["--filter", "garden", "test"]);
+	run("pnpm", ["--filter", "my_garden", "test"]);
 	expect(true, "the new app passes its own tests");
 
-	lw("start");
+	// two conversations that start it at the same moment: one server, never two on one database
+	await Promise.all([lwAside("start"), lwAside("start")]);
 	expect(
-		lw("status").includes("Garden (garden, http://localhost:3301)"),
+		lw("status").includes("Garden (my_garden, http://127.0.0.1:3401)"),
 		"the app runs, and the assistant is told where",
 	);
 	expect(lw("start").includes("already running"), "a second start is harmless");
@@ -85,7 +110,7 @@ try {
 		process.execPath,
 		[
 			"packages/app/scripts/smoke.mjs",
-			"http://localhost:3301",
+			"http://127.0.0.1:3401",
 			"--write",
 			"add_entry",
 			'{"body":"planted basil"}',
@@ -94,8 +119,41 @@ try {
 	);
 	expect(/all good/i.test(smoke), "sign in, connector, live screen, privacy");
 
+	// a build that fails leaves the app that runs alone, and is not started the next time
+	const app = join(root, "extensions", "my_garden");
+	const pid = () =>
+		readFileSync(join(root, ".local", "run", "my_garden.json"), "utf8");
+	const before = pid();
+	writeFileSync(
+		join(app, "src", "log", "contract.ts"),
+		"export const broken = (",
+	);
+	for (const time of ["first", "second"])
+		await assertRefused(
+			() => lw("start"),
+			`a broken build is refused (${time} time)`,
+		);
+	expect(pid() === before, "what ran before still runs");
+	copyFileSync(
+		join(root, "templates", "app", "src", "log", "contract.ts"),
+		join(app, "src", "log", "contract.ts"),
+	);
+
+	// someone new at home: the app starts again with them
+	const { kim } = profile.people;
+	writeProfileFile(root, {
+		...profile,
+		people: { ...profile.people, lee: { ...kim, name: "Lee" } },
+	});
+	expect(
+		!lw("start").includes("already running"),
+		"a changed profile is applied",
+	);
+	expect(pid() !== before, "by a new server");
+	expect(lw("check", "my_garden").includes("all good"), "lw check agrees");
+
 	// a phone left on the app: its open screen must not hold the server back
-	const address = "http://localhost:3301";
+	const address = "http://127.0.0.1:3401";
 	const signedIn = await fetch(`${address}/api/access`, {
 		method: "POST",
 		headers: { "content-type": "application/json", origin: address },
@@ -112,7 +170,7 @@ try {
 } catch (e) {
 	try {
 		copyFileSync(
-			join(root, ".local", "run", "garden.log"),
+			join(root, ".local", "run", "my_garden.log"),
 			join(tmpdir(), "lifewright-e2e.log"),
 		);
 	} catch {

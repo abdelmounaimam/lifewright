@@ -5,6 +5,8 @@
 // stack or internal detail leaves the server. Used by the function middleware of the app's
 // src/start.ts and by its MCP tools. Pure (no server import): start.ts loads it.
 
+import { loggable } from "./loggable";
+
 export const GENERIC_ERROR = "Something went wrong. Try again.";
 
 /** Signed out, or the session expired: the screens read "sign in" and send the person to /signin. */
@@ -105,7 +107,7 @@ export function createErrorPolicy(domainErrors: readonly string[] = []) {
 			log(`[server function] malformed call refused (${seroval})`);
 			return new Error(GENERIC_ERROR);
 		}
-		log("[server function]", err);
+		log("[server function]", loggable(err));
 		return new Error(GENERIC_ERROR);
 	}
 

@@ -18,6 +18,7 @@ const put = (folder: string, content: object | string) => {
 	);
 };
 const app = (id: string, port: number) => ({
+	version: 1,
 	id,
 	name: id,
 	tagline: "One line.",
@@ -34,57 +35,71 @@ put("apps/money", app("money", 3302));
 put("apps/broken", "{");
 put("apps/renamed", app("other", 3303));
 mkdirSync(join(root, "apps/no-module"), { recursive: true });
-put("extensions/plants", app("plants", 3310));
-put("extensions/money", app("money", 3311));
-put("extensions/clash", app("clash", 3301));
+put("extensions/my_plants", app("my_plants", 3401));
+put("extensions/money", app("money", 3402));
+put("extensions/my_low", app("my_low", 3301));
+put("extensions/my_twin", app("my_twin", 3401));
 
 const registry = readRegistry(root);
 
 test("the folders are the list; a broken module never hides the others", () => {
 	assert.deepEqual(
 		registry.entries.map((e) => e.path),
-		["apps/food", "apps/money", "extensions/plants"],
+		["apps/food", "apps/money", "extensions/my_plants"],
 	);
-	assert.equal(registry.problems.length, 4);
+	assert.equal(registry.problems.length, 5);
 	assert.ok(registry.problems.some((p) => p.startsWith("apps/broken/")));
 	assert.ok(registry.problems.some((p) => p.startsWith("apps/renamed/")));
 });
 
-test("an extension never takes the id or the port of a built-in module", () => {
+test("the person's own apps are apart: no update can take their id or their port", () => {
 	const about = (path: string) =>
-		registry.problems.find((p) => p.startsWith(`${path}/`));
-	assert.match(
-		about("extensions/money") ?? "",
-		/id already used by apps\/money/,
-	);
-	assert.match(about("extensions/clash") ?? "", /port 3301 already used/);
+		registry.problems.find((p) => p.startsWith(`${path}/`)) ?? "";
+	assert.match(about("extensions/money"), /starts with "my_"/);
+	assert.match(about("extensions/my_low"), /between 3401 and 3999/);
+	assert.match(about("extensions/my_twin"), /port 3401 already used/);
 });
 
-test("the next port is the first free one", () => {
-	assert.equal(freePort(registry.entries), 3303);
-	assert.equal(freePort([]), 3301);
+test("the next port is the first free one, on the right side", () => {
+	assert.equal(freePort(registry.entries, "apps"), 3303);
+	assert.equal(freePort(registry.entries, "extensions"), 3402);
+	assert.equal(freePort([], "extensions"), 3401);
 });
 
 test("what stops the chosen modules", () => {
+	const place = {
+		language: "en",
+		locale: "en-GB",
+		timeZone: "UTC",
+		country: "GB",
+		currency: "GBP",
+	};
 	const profile = profileSchema.parse({
 		version: 1,
 		owner: "sam",
 		people: {
 			sam: {
+				...place,
 				name: "Sam",
-				language: "en",
-				locale: "en-GB",
-				timeZone: "UTC",
-				country: "GB",
-				currency: "GBP",
 				modules: { food: { goal: "to feel well" } },
+			},
+			// uses one app only: nothing is asked for the other
+			kim: {
+				...place,
+				name: "Kim",
+				uses: ["food"],
+				modules: { food: { goal: 3 } },
 			},
 		},
 		modules: ["food", "money", "garden"],
 	});
 	const { modules, answers } = profileProblems(profile, registry.entries);
 	assert.deepEqual(modules, ["garden"]);
-	assert.deepEqual(answers, [
-		{ person: "sam", module: "money", id: "goal", problem: "missing" },
-	]);
+	assert.deepEqual(
+		answers.map((a) => [a.person, a.module, a.id]),
+		[
+			["kim", "food", "goal"],
+			["sam", "money", "goal"],
+		],
+	);
 });

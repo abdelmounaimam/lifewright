@@ -624,6 +624,15 @@ ${action}
 	}
 
 	async function authorizePost(request: Request) {
+		// this site's own page only. SameSite=Lax keeps the cookie off a POST from elsewhere, but another
+		// site could still send wrong codes from the person's browser until they are locked out.
+		if (!isSameOrigin(request))
+			return page(
+				"Cannot connect",
+				'<h1>Cannot connect</h1><p class="err">This request came from another site.</p>',
+				undefined,
+				403,
+			);
 		// the sign-in form posts application/x-www-form-urlencoded
 		const text = await readTextBody(request, FORM_MAX);
 		if (text === null)
@@ -641,15 +650,6 @@ ${action}
 
 		let label: string | null = null;
 		if (form.get("use_session") === "1") {
-			// "Allow, as <label>" signs in with the session cookie alone: only from this site's own page.
-			// SameSite=Lax already keeps the cookie off cross site POSTs; this does not rely on it.
-			if (!isSameOrigin(request))
-				return page(
-					"Cannot connect",
-					'<h1>Cannot connect</h1><p class="err">This request came from another site.</p>',
-					undefined,
-					403,
-				);
 			label = (await readSession(request.headers.get("cookie")))?.label ?? null;
 			const refusal = label ? await refusalFor(label) : null;
 			if (refusal)

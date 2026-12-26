@@ -2,15 +2,8 @@
 // ignores and only this account can read. Nobody ever types or pastes one.
 
 import { createECDH, randomBytes, randomInt } from "node:crypto";
-import {
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	renameSync,
-	writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
 
+import { readLocal, writeLocal } from "./local.ts";
 import { ROOT } from "./shell.ts";
 
 export type Secrets = {
@@ -22,7 +15,7 @@ export type Secrets = {
 	vapid: { publicKey: string; privateKey: string };
 };
 
-const FILE = join(".local", "secrets.json");
+const FILE = "secrets.json";
 /** No letter or digit that looks like another one when read aloud or copied by hand. */
 const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
 
@@ -53,10 +46,7 @@ export function secretsFor(
 	apps: string[],
 	root = ROOT,
 ): Secrets {
-	const file = join(root, FILE);
-	const before: Partial<Secrets> = existsSync(file)
-		? (JSON.parse(readFileSync(file, "utf8")) as Secrets)
-		: {};
+	const before = readLocal<Partial<Secrets>>(root, FILE, {});
 	const secrets: Secrets = {
 		codes: { ...before.codes },
 		sessions: { ...before.sessions },
@@ -65,11 +55,7 @@ export function secretsFor(
 	for (const person of people) secrets.codes[person] ??= newCode();
 	for (const app of apps)
 		secrets.sessions[app] ??= randomBytes(32).toString("base64url");
-	const text = `${JSON.stringify(secrets, null, 2)}\n`;
-	if (JSON.stringify(before) !== JSON.stringify(secrets)) {
-		mkdirSync(dirname(file), { recursive: true });
-		writeFileSync(`${file}.new`, text, { mode: 0o600 });
-		renameSync(`${file}.new`, file);
-	}
+	if (JSON.stringify(before) !== JSON.stringify(secrets))
+		writeLocal(root, FILE, secrets);
 	return secrets;
 }

@@ -16,6 +16,9 @@ export function read(command: string, args: string[], cwd = ROOT) {
 		timeout: 20_000,
 		maxBuffer: 256 * 1024 * 1024,
 		stdio: ["ignore", "pipe", "ignore"],
+		windowsHide: true,
+		// on Windows these are scripts, which only a shell starts
+		shell: process.platform === "win32" && ["pnpm", "claude"].includes(command),
 	});
 	return run.status === 0 ? run.stdout.trim() : null;
 }

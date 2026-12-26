@@ -16,6 +16,7 @@ process.env.PUBLIC_URL = "";
 process.env.RAILWAY_PUBLIC_DOMAIN = "";
 
 export const MODULE = {
+	version: 1,
 	id: "example",
 	name: "Example",
 	tagline: "An app under test.",

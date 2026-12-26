@@ -20,6 +20,17 @@ export function createConfig(env: PlatformEnvReader) {
 	}
 
 	/**
+	 * Whether cookies carry Secure: always in production, except for an app that a person runs on their
+	 * own computer (PUBLIC_URL is http on this machine). Safari drops a Secure cookie there, and the
+	 * person would type the code again and again.
+	 */
+	const secureCookies = () =>
+		isProduction() &&
+		!/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/?$/.test(
+			env("PUBLIC_URL")?.trim() ?? "",
+		);
+
+	/**
 	 * The HMAC key of everything the server signs (the access cookie, and any signature the app adds):
 	 * SESSION_SECRET, required in production. `purpose` keeps one signature from passing for another
 	 * ("bank-state" → "bank-state:<secret>").
@@ -33,7 +44,14 @@ export function createConfig(env: PlatformEnvReader) {
 		return purpose ? `${purpose}:${key}` : key;
 	}
 
-	return { env, isProduction, isDev, baseUrl, sessionSecret };
+	return {
+		env,
+		isProduction,
+		isDev,
+		baseUrl,
+		secureCookies,
+		sessionSecret,
+	};
 }
 
 export type PlatformConfig = ReturnType<typeof createConfig>;

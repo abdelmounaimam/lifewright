@@ -194,7 +194,10 @@ export function createLive(o: LiveOptions) {
 	 * killed, with its database open. The browser connects again by itself, to the next server.
 	 */
 	function endAll() {
-		for (const end of [...feed().streams]) end();
+		const f = feed();
+		for (const end of [...f.streams]) end();
+		// the database closes next: a stream opened after that listens to the new one
+		f.started = undefined;
 	}
 
 	return { stream, subscribe, endAll };

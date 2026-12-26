@@ -27,6 +27,7 @@ export {
 	readJsonBody,
 	readTextBody,
 } from "./json-body";
+export { loggable } from "./loggable";
 export {
 	clientIp,
 	createLimiter,

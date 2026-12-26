@@ -87,7 +87,7 @@ export type AccessSession = { label: string; expiresAt: number };
 
 export function createAccess(o: AccessOptions) {
 	const COOKIE = o.cookieName ?? `${o.app}_access`;
-	const { env, isProduction, sessionSecret } = o.config;
+	const { env, isProduction, secureCookies, sessionSecret } = o.config;
 	const directory = o.directory ?? null;
 	const maxAge = o.maxAgeSeconds ?? MAX_AGE;
 
@@ -192,7 +192,7 @@ export function createAccess(o: AccessOptions) {
 			JSON.stringify({ l: label, e: Date.now() + maxAge * 1000 }),
 		).toString("base64url");
 		const value = `${payload}.${sign(payload)}`;
-		const secure = isProduction() ? "; Secure" : "";
+		const secure = secureCookies() ? "; Secure" : "";
 		return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 	}
 

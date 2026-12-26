@@ -122,7 +122,8 @@ export function appConfig(root: string): UserConfig {
 		root,
 		resolve: { tsconfigPaths: true },
 		// always the same address: Claude is connected to it
-		server: { port, strictPort: true },
+		// never on the network
+		server: { host: "127.0.0.1", port, strictPort: true },
 		ssr: { external: EXTERNAL },
 		optimizeDeps: {
 			include: [...uiOptimizeDeps, ...FRAME_DEPS],

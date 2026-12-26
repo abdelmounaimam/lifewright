@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { answerProblems, moduleSchema, withDefaults } from "./module.ts";
+import { answerProblems, moduleSchema, usableAnswers } from "./module.ts";
 
 const food = {
+	version: 1,
 	id: "food",
 	name: "Plateful",
 	tagline: "What you eat, against a target you chose.",
@@ -81,7 +82,8 @@ test("answers: missing, wrong, unknown", () => {
 		answerProblems(m, answers).map((p) => p.id);
 	assert.deepEqual(ids({ goal: "keep" }), []);
 	assert.deepEqual(ids({}), ["goal"]);
-	assert.deepEqual(ids({ goal: null }), ["goal"]);
+	// asked, and they do not know: an answer
+	assert.deepEqual(ids({ goal: null }), []);
 	assert.deepEqual(ids({ goal: "keep", heightCm: null }), []);
 	assert.deepEqual(ids({ goal: "keep", heightCm: 12 }), ["heightCm"]);
 	assert.deepEqual(ids({ goal: "keep", hieght: 180 }), ["hieght"]);
@@ -89,10 +91,33 @@ test("answers: missing, wrong, unknown", () => {
 
 test("a default fills only what was not asked yet; a null answer stays null", () => {
 	const m = moduleSchema.parse(food);
-	assert.deepEqual(withDefaults(m, { goal: "keep" }), {
+	assert.deepEqual(usableAnswers(m, { goal: "keep" }), {
 		goal: "keep",
 		heightCm: null,
 		avoid: [],
 	});
-	assert.equal(withDefaults(m, { avoid: null }).avoid, null);
+	assert.equal(usableAnswers(m, { avoid: null }).avoid, null);
+});
+
+test("an answer that no longer fits never stops an app: it counts as not given", () => {
+	const m = moduleSchema.parse(food);
+	assert.deepEqual(
+		usableAnswers(m, { goal: "win", heightCm: 900, avoid: ["nuts"], gone: 1 }),
+		{ goal: null, heightCm: null, avoid: ["nuts"] },
+	);
+});
+
+test("a date, and a measure asked in the person's units", () => {
+	const base = { ask: "When?", why: "To plan." };
+	const m = moduleSchema.parse({
+		...food,
+		questions: [
+			{ ...base, id: "by", type: "date" },
+			{ ...base, id: "weight", type: "number", measure: "weight" },
+		],
+	});
+	const ids = (answers: object) =>
+		answerProblems(m, { ...answers }).map((p) => p.id);
+	assert.deepEqual(ids({ by: "2026-02-28", weight: 70.5 }), []);
+	assert.deepEqual(ids({ by: "2026-02-30" }), ["by"]);
 });

@@ -8,7 +8,7 @@ import { defineHandler, definePlugin } from "nitro";
 
 import type { PlatformAccess } from "./access.server";
 import type { PlatformConfig } from "./config.server";
-import type { Db, Schema } from "./db/client.server";
+import { DatabaseInUse, type Db, type Schema } from "./db/client.server";
 import { purgeUnknownOwners } from "./db/purge.server";
 import { cacheControlFor } from "./http/cache";
 
@@ -90,11 +90,14 @@ export function bootPlugin<S extends Schema>(o: {
 		const { getDatabase, getDb } = o.database;
 		getDatabase().then(
 			(d) => console.log(`[db] ready (${d.kind})`),
-			(err) =>
+			(err) => {
 				console.error(
 					"[db] not ready",
 					err instanceof Error ? err.message : err,
-				),
+				);
+				// two servers on one database folder lose rows: this one goes away
+				if (err instanceof DatabaseInUse) process.exit(1);
+			},
 		);
 		if (o.config.env("PURGE_UNKNOWN_OWNERS"))
 			getDatabase()

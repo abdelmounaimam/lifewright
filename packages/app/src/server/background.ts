@@ -2,6 +2,8 @@
 // the same job at once; an error is logged and the next run goes ahead. SCHEDULER=off turns all of it off
 // (a second instance that must stay quiet, a debugging session).
 
+import { loggable } from "@lifewright/platform/http";
+
 export type Job<Context> = {
 	/** for the log */
 	name: string;
@@ -34,7 +36,7 @@ export function startBackground<Context>(o: {
 		try {
 			await job.run(o.context);
 		} catch (err) {
-			console.error(`[background] ${job.name} failed`, err);
+			console.error(`[background] ${job.name} failed`, loggable(err));
 		}
 		if (!stopped) later(job.everyMinutes * 60_000, () => void loop(job));
 	};

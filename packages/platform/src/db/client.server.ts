@@ -19,6 +19,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { takeLock } from "@lifewright/core/process";
 import { is, sql } from "drizzle-orm";
 import {
 	getTableConfig,
@@ -182,6 +183,22 @@ async function openPostgres<S extends Schema>(
 	};
 }
 
+/** A second server is using the folder of this database. Waiting does not help: the start stops. */
+export class DatabaseInUse extends Error {
+	override name = "DatabaseInUse";
+}
+
+/** PGlite does not notice a second server on the same folder: both write, and one loses its rows. */
+function lockFolder(dataDir: string): () => void {
+	const lock = takeLock(`${dataDir}.lock`);
+	if ("release" in lock) return lock.release;
+	// `vite dev` opens the database again in the same process, after a change of code
+	if (lock.heldBy.pid === process.pid) return () => {};
+	throw new DatabaseInUse(
+		`${dataDir} is used by another server (process ${lock.heldBy.pid}). Stop it first.`,
+	);
+}
+
 async function openPglite<S extends Schema>(
 	schema: S,
 	dataDir: string,
@@ -190,10 +207,20 @@ async function openPglite<S extends Schema>(
 	const { PGlite } = await import("@electric-sql/pglite");
 	const { drizzle } = await import("drizzle-orm/pglite");
 	let client: InstanceType<typeof PGlite>;
+	let release = () => {};
 	if (dataDir === ":memory:") client = new PGlite();
 	else {
-		fs.mkdirSync(dataDir, { recursive: true });
-		client = new PGlite(dataDir);
+		// PGlite makes its files readable and writable by every account: the folder is what closes them
+		fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+		fs.chmodSync(dataDir, 0o700);
+		release = lockFolder(dataDir);
+		try {
+			client = new PGlite(dataDir);
+			await client.waitReady;
+		} catch (err) {
+			release();
+			throw err;
+		}
 	}
 	await client.waitReady;
 	// one connection, for the life of the process: unqualified names resolve in the app's schema first
@@ -223,7 +250,10 @@ async function openPglite<S extends Schema>(
 			onReady();
 			return () => stop();
 		},
-		close: () => client.close(),
+		close: async () => {
+			await client.close();
+			release();
+		},
 	};
 }
 

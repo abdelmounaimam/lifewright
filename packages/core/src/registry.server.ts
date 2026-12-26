@@ -10,9 +10,11 @@ import {
 	answerProblems,
 	type Module,
 	moduleSchema,
+	OWN_PREFIX,
+	PORTS,
 } from "./module.ts";
 import { issuesOf } from "./profile.server.ts";
-import type { Profile } from "./profile.ts";
+import { type Profile, usersOf } from "./profile.ts";
 
 export const MODULE_FILE = "module.json";
 const FOLDERS = ["apps", "extensions"] as const;
@@ -55,6 +57,11 @@ export function readRegistry(root: string): Registry {
 				problems.push(`${where}: id must be the folder name, "${folder}"`);
 				continue;
 			}
+			const misplaced = placeProblem(read.module, origin);
+			if (misplaced) {
+				problems.push(`${where}: ${misplaced}`);
+				continue;
+			}
 			entries.push({
 				module: read.module,
 				origin,
@@ -63,6 +70,18 @@ export function readRegistry(root: string): Registry {
 		}
 	}
 	return { entries: withoutClashes(entries, problems), problems };
+}
+
+/** The ids and ports of extensions/ are apart from those of apps/ (module.ts says why). */
+function placeProblem(m: Module, origin: Origin): string | null {
+	if ((origin === "extensions") !== m.id.startsWith(OWN_PREFIX))
+		return origin === "extensions"
+			? `the id of an app in extensions/ starts with "${OWN_PREFIX}"`
+			: `the id of an app in apps/ never starts with "${OWN_PREFIX}"`;
+	const [first, last] = PORTS[origin];
+	if (m.app && (m.app.port < first || m.app.port > last))
+		return `the port of an app in ${origin}/ is between ${first} and ${last}`;
+	return null;
 }
 
 function readModule(file: string): { module: Module } | { problems: string[] } {
@@ -78,10 +97,7 @@ function readModule(file: string): { module: Module } | { problems: string[] } {
 		: { problems: issuesOf(parsed.error) };
 }
 
-/**
- * Two modules cannot share an id (one database schema each) nor a port. The first one found stays, and
- * apps/ is read first: an extension can never take the place of a built-in module.
- */
+/** Two modules cannot share an id (one database schema each) nor a port. The first one found stays. */
 function withoutClashes(entries: Entry[], problems: string[]): Entry[] {
 	const ids = new Map<string, string>();
 	const ports = new Map<number, string>();
@@ -105,33 +121,32 @@ function withoutClashes(entries: Entry[], problems: string[]): Entry[] {
 }
 
 /** The next free port for a new app. */
-export function freePort(entries: Entry[]): number {
+export function freePort(entries: Entry[], origin: Origin): number {
 	const taken = new Set(entries.map((e) => e.module.app?.port));
-	let port = 3301;
+	let [port] = PORTS[origin] as readonly [number, number];
 	while (taken.has(port)) port += 1;
 	return port;
 }
 
 export type ProfileProblem = { person: string; module: string } & AnswerProblem;
 
-/** What stops the chosen modules from starting: a module that does not exist, an answer missing or wrong. */
+/** What is wrong between the profile and the modules: one that does not exist, an answer missing or that
+ * does not fit, for each person who uses the module. */
 export function profileProblems(
 	profile: Profile,
 	entries: Entry[],
 ): { modules: string[]; answers: ProfileProblem[] } {
 	const byId = new Map(entries.map((e) => [e.module.id, e.module]));
-	const owner = profile.people[profile.owner];
 	return {
 		modules: profile.modules.filter((id) => !byId.has(id)),
 		answers: profile.modules.flatMap((id) => {
 			const m = byId.get(id);
-			return m
-				? answerProblems(m, owner.modules[id] ?? {}).map((p) => ({
-						person: profile.owner,
-						module: id,
-						...p,
-					}))
-				: [];
+			if (!m) return [];
+			return usersOf(profile, id).flatMap((person) =>
+				answerProblems(m, profile.people[person].modules[id] ?? {}).map(
+					(p) => ({ person, module: id, ...p }),
+				),
+			);
 		}),
 	};
 }

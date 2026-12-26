@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
@@ -70,13 +70,29 @@ test("set up: who the assistant is, for whom, and the principles", async () => {
 	assert.ok(checks.some((c) => c.what === 'Module "gone"' && !c.ok));
 });
 
-test("the repository of the project is not a copy of one's own", async () => {
-	const own = async () => (await doctor(copy.root)).find((c) => c.optional)?.ok;
-	assert.equal(await own(), false);
+test("the repository of the project is not a copy of one's own; privacy is proven, not assumed", async () => {
+	const own = async () =>
+		(await doctor(copy.root)).find((c) => c.what.includes("GitHub"));
+	assert.equal((await own())?.ok, false);
 	copy.git("remote", "add", "origin", "https://github.com/someone/lifewright");
-	assert.equal(await own(), false);
-	copy.git("remote", "set-url", "origin", "git@github.com:sam/life.git");
-	assert.equal(await own(), true);
+	assert.match((await own())?.fix ?? "", /setup skill/);
+	const mine = "https://git.example.com/sam/life";
+	copy.git("remote", "set-url", "origin", mine);
+	assert.match((await own())?.fix ?? "", /could not be checked/);
+	copy.git("config", "--add", "lifewright.private", mine);
+	assert.equal((await own())?.ok, true);
+});
+
+test("a conversation that starts puts the guard on and closes the folders", async () => {
+	copy.write("life/me.md", "x");
+	chmodSync(join(copy.root, "life"), 0o755);
+	await status(copy.root);
+	assert.ok(existsSync(join(copy.root, ".git/hooks/pre-push")));
+	if (process.platform !== "win32")
+		assert.equal(statSync(join(copy.root, "life")).mode & 0o777, 0o700);
+	copy.write(".git/hooks/pre-push", "#!/bin/sh");
+	assert.match(await status(copy.root), /NOT on/);
+	rmSync(join(copy.root, ".git/hooks/pre-push"));
 });
 
 test("a developer's copy never offers the setup", async () => {

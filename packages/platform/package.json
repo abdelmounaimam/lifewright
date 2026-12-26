@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "catalog:",
+    "@lifewright/core": "workspace:*",
     "@modelcontextprotocol/sdk": "catalog:",
     "drizzle-orm": "catalog:",
     "nitro": "catalog:",

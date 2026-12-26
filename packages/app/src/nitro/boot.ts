@@ -39,12 +39,13 @@ export const boot = <T extends Schema>(server: AppServer<T>) =>
 		// `vite dev` stops its server its own way
 		if (server.config.isDev()) return;
 
-		let open = 0;
-		nitroApp.hooks.hook("request", () => {
-			open += 1;
+		// by request and not by count: some are answered without having been announced (a malformed path)
+		const open = new Set<unknown>();
+		nitroApp.hooks.hook("request", (event) => {
+			open.add(event);
 		});
-		nitroApp.hooks.hook("response", () => {
-			open -= 1;
+		nitroApp.hooks.hook("response", (_res, event) => {
+			open.delete(event);
 		});
 		const stop = async () => {
 			stopBackground();
@@ -52,7 +53,7 @@ export const boot = <T extends Schema>(server: AppServer<T>) =>
 			const until = Date.now() + ANSWERS_WITHIN_MS;
 			// at least one turn: a request may have just arrived
 			do await new Promise((done) => setTimeout(done, 50));
-			while (open > 0 && Date.now() < until);
+			while (open.size > 0 && Date.now() < until);
 			await server
 				.closeDb()
 				.catch((err: unknown) => console.error("[db] close", err));

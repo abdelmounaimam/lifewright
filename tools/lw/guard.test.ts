@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { githubName, guardPush, personalInPush } from "./guard.ts";
+import {
+	githubName,
+	guardPush,
+	installGuard,
+	personalInPush,
+	visibilityOf,
+} from "./guard.ts";
 import { Refusal } from "./shell.ts";
 import { testCopy } from "./test-copy.ts";
 
@@ -51,12 +61,109 @@ test("commits that cannot be read stop the push", () => {
 	assert.throws(() => personalInPush(push("2".repeat(40)), copy.root), Refusal);
 });
 
-test("the addresses of GitHub", () => {
+test("the addresses of GitHub, and those that only look like it", () => {
 	for (const url of [
 		"https://github.com/sam/life.git",
+		"https://token@github.com/sam/life",
 		"git@github.com:sam/life.git",
 		"ssh://git@github.com/sam/life",
+		"https://github.com/sam/life.wiki.git",
 	])
-		assert.equal(githubName(url), "sam/life");
-	assert.equal(githubName("https://gitlab.com/sam/life"), null);
+		assert.equal(githubName(url), "sam/life", url);
+	for (const url of [
+		"https://gitlab.com/sam/life",
+		"https://notgithub.com/sam/life",
+		"https://evil.example/github.com/sam/life",
+		"https://gist.github.com/sam/abc123",
+	])
+		assert.equal(githubName(url), null, url);
+});
+
+test("another host is unknown until the person says it is private", async () => {
+	const url = "https://git.example.com/sam/life";
+	assert.equal(await visibilityOf(url, copy.root), "unknown");
+	copy.git("config", "--add", "lifewright.private", url);
+	assert.equal(await visibilityOf(url, copy.root), "private");
+});
+
+test("what is no commit is not trusted; case and replacements do not hide a file", () => {
+	const blob = copy.git("rev-parse", `${personal}:life/health/notes.md`);
+	const sent = (id: string, ref = "refs/tags/x") =>
+		personalInPush(`${ref} ${id} ${ref} ${NEW}\n`, copy.root);
+	assert.equal(sent(blob).length, 1);
+	assert.equal(sent(copy.git("rev-parse", `${clean}^{tree}`)).length, 1);
+	assert.equal(sent(clean, "refs/notes/commits").length, 1);
+	assert.equal(sent(clean).length, 0);
+	copy.git("tag", "-a", "v1", "-m", "one", personal);
+	assert.equal(sent(copy.git("rev-parse", "v1")).length, 1);
+	copy.git("replace", personal, clean);
+	assert.equal(sent(personal).length, 1);
+	copy.git("replace", "-d", personal);
+
+	copy.write("Life/a.md", "x");
+	copy.write("extensions/my_diary/b.ts", "x");
+	assert.deepEqual(personalInPush(push(copy.commit(), removed), copy.root), [
+		"extensions/my_diary/b.ts",
+		"Life/a.md",
+	]);
+});
+
+test("installed: git itself refuses, from any branch and any folder", () => {
+	const mine = testCopy();
+	const store = mkdtempSync(join(tmpdir(), "lifewright-remote-"));
+	const elsewhere = `${mine.root}-worktree`;
+	after(() => {
+		mine.remove();
+		for (const folder of [store, elsewhere])
+			rmSync(folder, { recursive: true, force: true });
+	});
+	// a server that is not this computer, as far as git knows: "ssh" runs the command right here
+	const ssh = join(store, "ssh.sh");
+	writeFileSync(ssh, '#!/bin/sh\nfor last; do :; done\neval "$last"\n', {
+		mode: 0o755,
+	});
+	const git = (cwd: string, ...args: string[]) =>
+		spawnSync("git", args, {
+			cwd,
+			encoding: "utf8",
+			env: {
+				PATH: process.env.PATH,
+				HOME: store,
+				GIT_SSH: ssh,
+				GIT_SSH_VARIANT: "simple",
+			},
+		});
+	const bare = join(store, "life.git");
+	const address = `ssh://git@server.test${bare}`;
+	git(store, "init", "-q", "--bare", bare);
+	const arrived = () => git(bare, "for-each-ref").stdout.trim();
+
+	mine.write("life/me.md", "private");
+	mine.commit();
+	mine.git("config", "core.hooksPath", "somewhere/else");
+	assert.equal(installGuard(mine.root), null);
+	mine.git("checkout", "-q", "--orphan", "website");
+	mine.git("rm", "-r", "-q", "-f", ".");
+	mine.write("sub/index.html", "hello");
+	mine.commit();
+	mine.git("worktree", "add", "-q", "--detach", elsewhere, "website");
+
+	for (const cwd of [mine.root, join(mine.root, "sub"), elsewhere]) {
+		const run = git(cwd, "push", address, "main");
+		assert.equal(run.status, 1);
+		assert.match(run.stderr, /Push stopped.*life\/me\.md/s);
+		assert.equal(arrived(), "");
+	}
+	assert.equal(git(mine.root, "push", address, "website").status, 0);
+	assert.match(arrived(), /refs\/heads\/website$/);
+	mine.git("config", "--add", "lifewright.private", address);
+	assert.equal(git(mine.root, "push", address, "main").status, 0);
+	assert.match(arrived(), /refs\/heads\/main/);
+});
+
+test("a hook of someone else is never overwritten", () => {
+	const other = testCopy();
+	after(other.remove);
+	other.write(".git/hooks/pre-push", "#!/bin/sh\nexit 0\n");
+	assert.match(installGuard(other.root) ?? "", /join the two by hand/);
 });

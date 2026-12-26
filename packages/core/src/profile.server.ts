@@ -72,7 +72,7 @@ export function writeProfileFile(root: string, input: ProfileInput): Profile {
 	if (!parsed.success)
 		throw new ProfileError("the new profile", issuesOf(parsed.error));
 	const file = join(root, PROFILE_FILE);
-	mkdirSync(dirname(file), { recursive: true });
+	mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
 	const draft = `${file}.new`;
 	writeFileSync(draft, `${JSON.stringify(parsed.data, null, 2)}\n`);
 	renameSync(draft, file);

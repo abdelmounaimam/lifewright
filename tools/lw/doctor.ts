@@ -4,7 +4,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { githubName } from "./guard.ts";
+import { githubName, installGuard, visibilityOf } from "./guard.ts";
+import { missingKeys } from "./keys.ts";
+import { lockDown } from "./personal.ts";
 import { git, installed, isDeveloper, read, ROOT } from "./shell.ts";
 
 export type Check = {
@@ -23,17 +25,38 @@ export const nodeIsRecent = (version = process.versions.node) => {
 	return major > wantMajor || (major === wantMajor && minor >= wantMinor);
 };
 
-/** Whether git sends this copy to a repository of the person, and not to the one of the project. */
-function hasOwnRemote(root: string): boolean {
+/** The repository this copy is saved to, as far as privacy goes. */
+async function backupCheck(root: string): Promise<Check> {
+	const what = "A copy of your own on GitHub, private";
 	const origin = git(["remote", "get-url", "origin"], root);
-	if (!origin) return false;
 	const { repository } = JSON.parse(
 		readFileSync(join(root, "package.json"), "utf8"),
 	) as { repository: string };
-	return githubName(origin) !== repository.replace("github:", "");
+	if (!origin || githubName(origin) === repository.replace("github:", ""))
+		return {
+			what,
+			ok: false,
+			optional: true,
+			fix: "Without it, a broken computer means a lost life folder. The setup skill creates it.",
+		};
+	const visibility = await visibilityOf(origin, root);
+	if (visibility === "public")
+		return {
+			what: "Your own copy on GitHub is PUBLIC",
+			ok: false,
+			fix: "Make it private now (gh repo edit --visibility private), and check with the person what was already sent.",
+		};
+	return {
+		what,
+		ok: visibility === "private",
+		optional: true,
+		fix: "It could not be checked that this repository is private: gh auth login. Until then, pushes are refused.",
+	};
 }
 
 export async function doctor(root = ROOT): Promise<Check[]> {
+	const guard = installGuard(root);
+	lockDown(root);
 	const checks: Check[] = [
 		{
 			what: `Node ${process.versions.node}`,
@@ -52,8 +75,8 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 		},
 		{
 			what: "Push guard on (personal files never go to a public repository)",
-			ok: git(["config", "core.hooksPath"], root) === "tools/git-hooks",
-			fix: "Run: git config core.hooksPath tools/git-hooks",
+			ok: guard === null,
+			fix: guard ?? undefined,
 		},
 	];
 	if (!installed(root)) return checks;
@@ -81,9 +104,17 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 					ok: false,
 					fix: "The profile lists it but this copy does not have it. Remove it from the profile, or update Lifewright.",
 				});
+			for (const { module: m } of entries)
+				if (profile.modules.includes(m.id))
+					for (const name of missingKeys(m, root))
+						checks.push({
+							what: `Key ${name} of ${m.name}`,
+							ok: false,
+							fix: `Run: pnpm lw keys ${m.id}. A page opens where the person types it.`,
+						});
 			for (const a of answers)
 				checks.push({
-					what: `Answer "${a.id}" of ${a.module}`,
+					what: `Answer "${a.id}" of ${a.module}, ${a.person}`,
 					ok: false,
 					fix: `${a.problem}. Ask the person, then write it in the profile.`,
 				});
@@ -99,12 +130,7 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 			ok: existsSync(join(root, "life", "CLAUDE.md")),
 			fix: "Copy templates/life to life, then fill it with the person.",
 		},
-		{
-			what: "A copy of your own on GitHub, private",
-			ok: hasOwnRemote(root),
-			fix: "Without it, a broken computer means a lost life folder. The setup skill creates it.",
-			optional: true,
-		},
+		await backupCheck(root),
 	);
 	return checks;
 }

@@ -4,9 +4,10 @@
 // Commands that need the installed packages are imported when called, so that `status`, `doctor` and
 // `guard` answer on a bare computer.
 
+import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 
-import { git, installed, Refusal } from "./shell.ts";
+import { installed, Refusal, ROOT } from "./shell.ts";
 
 const HELP = `pnpm lw <command>
 
@@ -17,8 +18,10 @@ const HELP = `pnpm lw <command>
   start [id...]          start the chosen apps on this computer (all of them by default)
   stop [id...]           stop them
   code                   the code to sign in to the apps
+  check <id>             uses a running app from outside, as a browser and the assistant do
+  keys <id>              opens a page where the person types the keys an app needs
   new <id> --name "..." --tagline "..." [--core]
-                         a new app that works, in extensions/ (--core: in apps/)
+                         a new app that works, in extensions/my_<id> (--core: in apps/<id>)
   scan [--history]       nothing private in what would be published
 `;
 
@@ -29,7 +32,6 @@ async function profileAndModules() {
 		throw new Refusal("The packages are not installed. Run: pnpm install");
 	const { readProfileFile } = await import("@lifewright/core/profile/server");
 	const { readRegistry } = await import("@lifewright/core/registry");
-	const { ROOT } = await import("./shell.ts");
 	return { profile: readProfileFile(ROOT), registry: readRegistry(ROOT) };
 }
 
@@ -52,12 +54,6 @@ async function chosenApps(ids: string[]) {
 	});
 	return { profile, apps: apps.filter((e) => e.module.app) };
 }
-
-const readStdin = async () => {
-	let text = "";
-	for await (const chunk of process.stdin) text += String(chunk);
-	return text;
-};
 
 const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 	async status() {
@@ -117,21 +113,63 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		const { addressOf, startApp } = await import("./run.ts");
 		// one at a time: two builds at once are too much for a small computer
 		for (const entry of apps) {
-			const { port, already } = await startApp(entry, profile);
+			const { port, already, missing } = await startApp(entry, profile);
 			say(
 				`${entry.module.name}: ${addressOf(port)}${already ? " (was already running)" : ""}`,
 			);
+			if (missing.length)
+				say(
+					`  it still needs ${missing.join(", ")}: pnpm lw keys ${entry.module.id}`,
+				);
 		}
 		say("The sign in code: pnpm lw code");
 	},
 
 	async stop(ids) {
-		const { apps } = await chosenApps(ids);
-		const { stopApp } = await import("./run.ts");
-		for (const { module: m } of apps)
-			say(
-				`${m.name}: ${(await stopApp(m.id)) ? "stopped" : "was not running"}`,
-			);
+		if (!installed()) return say("Nothing runs.");
+		const { runningApps, stopApp } = await import("./run.ts");
+		const wanted = ids.length ? ids : runningApps();
+		if (!wanted.length) say("Nothing runs.");
+		for (const id of wanted)
+			say(`${id}: ${(await stopApp(id)) ? "stopped" : "was not running"}`);
+	},
+
+	async check([id]) {
+		if (!id) throw new Refusal("Usage: pnpm lw check <id>");
+		const { profile, apps } = await chosenApps([id]);
+		const { addressOf, portOf } = await import("./run.ts");
+		const { secretsFor } = await import("./secrets.ts");
+		const port = apps[0] && portOf(apps[0]);
+		if (!port) throw new Refusal(`"${id}" has no app to check.`);
+		// the code goes through the environment: it is never in a command someone may save
+		const { codes } = secretsFor(Object.keys(profile.people), []);
+		const run = spawnSync(
+			process.execPath,
+			["packages/app/scripts/smoke.mjs", addressOf(port)],
+			{
+				cwd: ROOT,
+				stdio: "inherit",
+				env: { ...process.env, ACCESS_CODE: codes[profile.owner] },
+			},
+		);
+		process.exitCode = run.status ?? 1;
+	},
+
+	async keys([id]) {
+		if (!id) throw new Refusal("Usage: pnpm lw keys <id>");
+		const { registry } = await profileAndModules();
+		const m = registry.entries.find((e) => e.module.id === id)?.module;
+		if (!m) throw new Refusal(`There is no module "${id}".`);
+		const { askKeys, openBrowser } = await import("./keys.ts");
+		const names = await askKeys(m, (url) => {
+			say(`The page is open in the browser: ${url}`);
+			openBrowser(url);
+		});
+		say(
+			names.length
+				? `Given: ${names.join(", ")}. Now: pnpm lw start ${id}`
+				: "Nothing was given.",
+		);
 	},
 
 	async code() {
@@ -183,14 +221,6 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 			say(`${f.where}${f.line ? `:${f.line}` : ""}  ${f.kind}`);
 		throw new Refusal(
 			`${found.length} to look at. The values are not printed on purpose.`,
-		);
-	},
-
-	async guard([url = ""]) {
-		const { guardPush } = await import("./guard.ts");
-		await guardPush(
-			url || (git(["remote", "get-url", "origin"]) ?? ""),
-			await readStdin(),
 		);
 	},
 };

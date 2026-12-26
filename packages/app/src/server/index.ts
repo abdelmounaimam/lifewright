@@ -11,17 +11,15 @@
 
 import {
 	type Answers,
-	answerProblems,
-	type Module,
 	moduleSchema,
-	withDefaults,
+	usableAnswers,
 } from "@lifewright/core/module";
 import {
 	type Profile,
 	type Subject,
 	subjectOf,
 } from "@lifewright/core/profile";
-import { loadProfile, ProfileError } from "@lifewright/core/profile/server";
+import { loadProfile } from "@lifewright/core/profile/server";
 import { createAccess } from "@lifewright/platform/access";
 import { createConfig } from "@lifewright/platform/config";
 import {
@@ -139,22 +137,6 @@ function startProfile(env: AppServerOptions<Schema>["env"]) {
 	return env.platform("NODE_TEST_CONTEXT") ? null : loadProfile();
 }
 
-/** Wrong answers stop the start, like a wrong profile: the app would silently use its defaults. */
-function checkAnswers(module: Module, profile: Profile | null) {
-	if (!profile) return;
-	const problems = Object.entries(profile.people).flatMap(([label, person]) =>
-		answerProblems(module, person.modules[module.id] ?? {})
-			// only the person setup talked to must have answered everything
-			.filter(
-				(p) =>
-					p.problem !== "missing" ||
-					(label === profile.owner && profile.modules.includes(module.id)),
-			)
-			.map((p) => `people.${label}.modules.${module.id}.${p.id}: ${p.problem}`),
-	);
-	if (problems.length) throw new ProfileError("the profile", problems);
-}
-
 /** The app's rules, then the person's: their words, their formats, what they never want. */
 function instructionsFor(rules: string, s: Subject, timeZone: string): string {
 	const lines = [
@@ -179,7 +161,6 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 		);
 	const env = o.env.platform;
 	const profile = o.profile === undefined ? startProfile(o.env) : o.profile;
-	checkAnswers(module, profile);
 
 	// ---- the person ----
 
@@ -262,7 +243,7 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 			subject: s,
 			timeZone: zone,
 			today: dayIn(zone),
-			answers: withDefaults(module, s.modules[id] ?? {}),
+			answers: usableAnswers(module, s.modules[id] ?? {}),
 		};
 		if (o.onFirstAccess) {
 			let first = firstAccess.get(owner);

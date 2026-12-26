@@ -24,8 +24,8 @@ const garden = {
 
 test("a new app is the template under its own id", () => {
 	const { path, module: m } = newApp(garden, copy.root);
-	assert.equal(path, "extensions/garden");
-	assert.equal(m.app?.port, 3301);
+	assert.equal(path, "extensions/my_garden");
+	assert.equal(m.app?.port, 3401);
 	const files = list(
 		git(["ls-files", "-z", "-o", "--exclude-standard", path], copy.root),
 	);
@@ -42,7 +42,7 @@ test("a new app is the template under its own id", () => {
 
 test("a second one takes another port and another colour", () => {
 	const { module: m } = newApp({ ...garden, id: "plants" }, copy.root);
-	assert.equal(m.app?.port, 3302);
+	assert.equal(m.app?.port, 3402);
 	assert.notEqual(
 		m.app?.accent,
 		readRegistry(copy.root).entries[0]?.module.app?.accent,
@@ -58,6 +58,7 @@ test("refused before anything is written", () => {
 	refused({ id: "Garden" });
 	refused({ id: "../up" });
 	refused({ id: "pg_x" });
+	refused({ id: "garden", origin: "apps", name: "" });
 	refused({ id: "blank", name: " " });
-	assert.equal(existsSync(join(copy.root, "extensions/blank")), false);
+	assert.equal(existsSync(join(copy.root, "extensions/my_blank")), false);
 });

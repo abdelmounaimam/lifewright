@@ -12,6 +12,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 
+import { loggable } from "../http/loggable";
 import type { PlatformOAuth } from "../oauth.server";
 import type { McpTool, ToolContext } from "./define";
 
@@ -82,7 +83,7 @@ export function createMcpServer<D>(o: McpServerOptions<D>) {
 					try {
 						return await t.run(args as never, ctx);
 					} catch (err) {
-						console.error(`[mcp] ${t.name}`, err);
+						console.error(`[mcp] ${t.name}`, loggable(err));
 						return {
 							content: [
 								{

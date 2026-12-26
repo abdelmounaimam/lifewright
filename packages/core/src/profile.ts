@@ -14,12 +14,20 @@ import { z } from "zod";
 /** The access label: the same word signs in, owns the rows and keys the profile. */
 export const PERSON_LABEL = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
-const supported = (key: "timeZone" | "currency") => {
-	const known = new Set<string>(Intl.supportedValuesOf(key));
-	// "UTC" is a valid zone that supportedValuesOf leaves out in some engines
-	if (key === "timeZone") known.add("UTC");
-	return (v: string) => known.has(v);
+/** What a clock can be set to. Not Intl.supportedValuesOf: it leaves out names that many computers give
+ * for their own zone (Asia/Kolkata, Europe/Kyiv). */
+const isTimeZone = (v: string) => {
+	try {
+		return (
+			/^(?:UTC|[A-Za-z_]+(?:\/[\w+-]+)+)$/.test(v) &&
+			Boolean(new Intl.DateTimeFormat("en", { timeZone: v }))
+		);
+	} catch {
+		return false;
+	}
 };
+
+const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 
 const isLocale = (v: string) => {
 	try {
@@ -42,10 +50,10 @@ const placeShape = {
 	language: z.string().refine(isLocale, "not a language tag"),
 	/** how numbers and dates are written: "en-GB", "fr-FR" */
 	locale: z.string().refine(isLocale, "not a locale tag"),
-	timeZone: z.string().refine(supported("timeZone"), "not a time zone"),
+	timeZone: z.string().refine(isTimeZone, "not a time zone"),
 	/** ISO 3166, two letters */
 	country: z.string().regex(/^[A-Z]{2}$/, "two capital letters"),
-	currency: z.string().refine(supported("currency"), "not a currency code"),
+	currency: z.string().refine((v) => CURRENCIES.has(v), "not a currency code"),
 	units: unitsSchema.prefault({}),
 	/** 1 is Monday, 7 is Sunday */
 	weekStartsOn: z.int().min(1).max(7).default(1),
@@ -62,7 +70,9 @@ export const personSchema = z.strictObject({
 	 * interest", "never message anyone for me". Read by the assistant, never overridden by a module.
 	 */
 	principles: z.array(z.string().trim().min(1).max(300)).max(50).default([]),
-	/** the answers to the questions of each module, by module id (module.ts) */
+	/** which of the chosen modules this person uses; null: all of them */
+	uses: z.array(z.string()).nullable().default(null),
+	/** the answers to the questions of each module, by module id (module.ts). null: asked, not known. */
 	modules: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
 });
 
@@ -149,6 +159,13 @@ export function subjectOf(profile: Profile | null, label: string): Subject {
 		pronouns: null,
 		...placeOf(owner ?? NEUTRAL_PLACE),
 		principles: [],
+		uses: null,
 		modules: {},
 	};
 }
+
+/** The labels of the people who use a module. */
+export const usersOf = (profile: Profile, module: string): string[] =>
+	Object.entries(profile.people)
+		.filter(([, person]) => person.uses?.includes(module) ?? true)
+		.map(([label]) => label);
