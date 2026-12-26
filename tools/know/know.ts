@@ -14,8 +14,10 @@ import {
 } from "@lifewright/core/knowledge";
 import {
 	byDate,
+	cite,
+	lineOf,
 	makeSearch,
-	standing,
+	topicOf,
 } from "@lifewright/core/knowledge/search";
 
 import { lockDown } from "../lw/personal.ts";
@@ -61,25 +63,7 @@ type Say = (text: string) => void;
 
 const LANGUAGES = new Intl.DisplayNames("en", { type: "language" });
 
-const short = (title: string) =>
-	title.length > 70 ? `${title.slice(0, 68)}…` : title;
-
-/** One statement, on two lines. */
-export function lineOf(s: Statement, pack: KnowledgePack): string {
-	const text = pack.texts.find((t) => t.id === textOf(s.id));
-	if (!text) return `${s.id}: ${s.says}`;
-	const { voice, guest, latest } = standing(s, text, pack);
-	const dated = (id: string) =>
-		pack.texts.find((t) => t.id === textOf(id))?.date ?? "unknown";
-	return [
-		`[${text.date === "unknown" ? "no date" : text.date}, ${s.kind}] ${voice}${guest ? " (GUEST, not one of the voices they chose)" : ""}: ${s.says}${s.for ? ` [holds for: ${s.for}]` : ""}`,
-		s.replacedBy &&
-			`      REPLACED, never as advice. The same voice later: ${latest ? `[${dated(latest.id)}] ${latest.says} (${latest.id})` : s.replacedBy}`,
-		`      ${short(text.title)}, ${s.place}  ${s.id}`,
-	]
-		.filter(Boolean)
-		.join("\n");
-}
+const lineIn = (s: Statement, pack: KnowledgePack) => lineOf(cite(s, pack));
 
 function loaded(folder: string, say: Say) {
 	const { pack, left } = load(folder);
@@ -249,7 +233,7 @@ const COMMANDS: Record<
 		const pack = loaded(folderOf(subject, root), say);
 		if (!rest.length) throw new Refusal("Search with 2 to 5 words.");
 		const { found, unknown } = makeSearch(pack)(rest.join(" "));
-		for (const { statement } of found.slice(0, n)) say(lineOf(statement, pack));
+		for (const { statement } of found.slice(0, n)) say(lineIn(statement, pack));
 		say(
 			`\n${found.length} statements share a word, ${Math.min(n, found.length)} shown.${unknown.length ? ` No statement has: ${unknown.join(", ")}.` : ""} If none answers, try other words in ${LANGUAGES.of(pack.subject.language) ?? pack.subject.language}, then pnpm lw know grep. Not covered by these sources: ${pack.subject.notCovered.join("; ") || "not written yet"}. What they did not say is said to be missing, never filled in.`,
 		);
@@ -267,17 +251,9 @@ const COMMANDS: Record<
 					)
 					.join("\n")}`,
 			);
-		const order = new Map(
-			[...pack.texts].sort(byDate).map((t, i) => [t.id, i]),
-		);
-		const about = pack.statements
-			.filter((s) => s.topic === topic)
-			.sort(
-				(a, b) =>
-					(order.get(textOf(a.id)) ?? 0) - (order.get(textOf(b.id)) ?? 0),
-			);
+		const about = topicOf(topic, pack);
 		say(`${topic}: ${topics[topic]}. ${about.length} statements.`);
-		for (const s of about) say(lineOf(s, pack));
+		for (const s of about) say(lineIn(s, pack));
 	},
 
 	quote([subject, id, ...place], say, root) {
@@ -316,7 +292,7 @@ const COMMANDS: Record<
 		if (!data) return say("Not distilled yet.");
 		const { pack } = load(folder);
 		say(data.summary);
-		for (const s of data.statements) say(lineOf(s, pack));
+		for (const s of data.statements) say(lineIn(s, pack));
 	},
 
 	grep([subject, ...words], say, root) {

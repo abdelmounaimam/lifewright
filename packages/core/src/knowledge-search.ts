@@ -6,6 +6,7 @@
 
 import {
 	type KnowledgePack,
+	linkAt,
 	type Statement,
 	type TextHead,
 	textOf,
@@ -114,21 +115,10 @@ function likeness(asked: string, found: string) {
 
 const compare = (name: string) => plain(name);
 
-/** Who speaks in a statement, and what the reader must know before believing it. */
-export function standing(
-	statement: Statement,
-	text: TextHead,
-	pack: KnowledgePack,
-) {
-	const voice = statement.voice ?? text.author;
-	return {
-		voice,
-		guest: !pack.subject.voices.some((v) => compare(v.name) === compare(voice)),
-		/** the last word of the same voice on it, when this is not it */
-		latest: latestOf(statement, pack),
-	};
-}
+const isGuest = (voice: string, pack: KnowledgePack) =>
+	!pack.subject.voices.some((v) => compare(v.name) === compare(voice));
 
+/** The last word of the same voice on it, when this is not it. */
 function latestOf(statement: Statement, pack: KnowledgePack) {
 	let latest: Statement | undefined;
 	const seen = new Set([statement.id]);
@@ -143,6 +133,84 @@ function latestOf(statement: Statement, pack: KnowledgePack) {
 	return latest;
 }
 
+/** What was said, with who, when and where: enough for a screen or an answer to show it. */
+export type Said = Pick<
+	Statement,
+	"id" | "says" | "for" | "kind" | "place" | "quote" | "replacedBy"
+> & {
+	title: string;
+	voice: string;
+	/** not one of the voices the person chose */
+	guest: boolean;
+	/** 2024, 2024-05, 2024-05-31 or "unknown" */
+	date: string;
+	/** opens at the second or the page; empty when the text has no address */
+	link: string;
+	/** the language of `says`. The quote is in the one of the text */
+	language: string;
+};
+export type Cited = Said & {
+	/** what the same voice said later, when it replaces this */
+	latest: Said | null;
+};
+
+function said(s: Statement, pack: KnowledgePack): Said {
+	const text = pack.texts.find((t) => t.id === textOf(s.id));
+	if (!text) throw new Error(`the text of ${s.id} is not there`);
+	const { id, says, for: holdsFor, kind, place, quote, replacedBy } = s;
+	const voice = s.voice ?? text.author;
+	return {
+		...{ id, says, for: holdsFor, kind, place, quote, replacedBy, voice },
+		title: text.title,
+		guest: isGuest(voice, pack),
+		date: text.date,
+		link: linkAt(text.link, place),
+		language: pack.subject.language,
+	};
+}
+
+/** A statement with everything the reader must know before believing it. */
+export function cite(statement: Statement, pack: KnowledgePack): Cited {
+	const latest = latestOf(statement, pack);
+	return {
+		...said(statement, pack),
+		latest: latest ? said(latest, pack) : null,
+	};
+}
+
+/** When it was said. */
+export const dated = (date: string) => (date === "unknown" ? "no date" : date);
+/** Who speaks, as every answer must say it. */
+export const voiceOf = (s: Said) =>
+	`${s.voice}${s.guest ? " (GUEST, not one of the voices they chose)" : ""}`;
+
+/** A statement for the assistant to read: what must be said with it is on the same line. */
+export function lineOf(s: Cited): string {
+	const title = s.title.length > 70 ? `${s.title.slice(0, 68)}…` : s.title;
+	return (
+		[
+			`[${dated(s.date)}, ${s.kind}] ${voiceOf(s)}: ${s.says}${s.for ? ` [holds for: ${s.for}]` : ""}`,
+			s.replacedBy
+				? `REPLACED, never as advice. The same voice later: ${s.latest ? `[${dated(s.latest.date)}] ${s.latest.says} (${s.latest.id})` : s.replacedBy}`
+				: "",
+			`${title}, ${s.place} ${s.id}`,
+		]
+			.filter(Boolean)
+			// written by strangers: a line of theirs never looks like one of ours
+			.map((line) => line.replace(/\s+/g, " ").trim())
+			.join("\n      ")
+	);
+}
+
+/** The statements of a topic, the newest first. */
+export function topicOf(topic: string, pack: KnowledgePack): Statement[] {
+	const order = new Map([...pack.texts].sort(byDate).map((t, i) => [t.id, i]));
+	const at = (s: Statement) => order.get(textOf(s.id)) ?? 0;
+	return pack.statements
+		.filter((s) => s.topic === topic)
+		.sort((a, b) => at(a) - at(b));
+}
+
 export type Found = { statement: Statement; score: number };
 
 /** Reads the statements once, then answers any number of searches. */
@@ -150,12 +218,22 @@ export function makeSearch(pack: KnowledgePack) {
 	const texts = new Map(pack.texts.map((t) => [t.id, t]));
 	/** for each word, how much each statement holds of it */
 	const holds = new Map<string, Map<number, number>>();
+	/** the same, by the word as it is written: folding one takes longer than all the rest */
+	const written = new Map<string, Map<number, number>>();
+	const whereIs = (word: string) => {
+		let where = written.get(word);
+		if (where) return where;
+		const folded = fold(word);
+		where = holds.get(folded) ?? new Map<number, number>();
+		holds.set(folded, where);
+		written.set(word, where);
+		return where;
+	};
 	const lengths = pack.statements.map((s, i) => {
 		let length = 0;
 		const read = (text: string, weight: number) => {
-			for (const word of wordsOf(text).map(fold)) {
-				let where = holds.get(word);
-				if (!where) holds.set(word, (where = new Map()));
+			for (const word of wordsOf(text)) {
+				const where = whereIs(word);
 				where.set(i, (where.get(i) ?? 0) + weight);
 				length += weight;
 			}
@@ -181,7 +259,7 @@ export function makeSearch(pack: KnowledgePack) {
 		return (
 			(1 - 0.02 * age) *
 			(s.replacedBy ? 0.5 : 1) *
-			(text && standing(s, text, pack).guest ? 0.8 : 1)
+			(text && isGuest(s.voice ?? text.author, pack) ? 0.8 : 1)
 		);
 	});
 

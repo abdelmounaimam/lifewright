@@ -2,16 +2,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+	cite,
 	holdsQuote,
 	joinWords,
+	lineOf,
 	makeSearch,
-	standing,
 } from "./knowledge-search.ts";
 import {
 	isBefore,
 	type KnowledgePack,
 	knowledgePackSchema,
 	linkAt,
+	packProblems,
 	type Statement,
 	textHeadSchema,
 } from "./knowledge.ts";
@@ -112,19 +114,41 @@ test("what was replaced, and what a guest said, comes after and says so", () => 
 		makeSearch(all)("water dry soil").found.map((f) => f.statement.id),
 		["new#1", "new#2", "old#1"],
 	);
-	const text = all.texts[0];
-	assert.equal(standing(old, text, all).latest?.id, "new#1");
-	assert.equal(standing(old, text, all).guest, false);
-	assert.equal(standing(guest, text, all).guest, true);
+	assert.equal(cite(old, all).latest?.id, "new#1");
+	assert.equal(cite(old, all).guest, false);
+	assert.equal(cite(guest, all).guest, true);
+	assert.match(lineOf(cite(old, all)), /REPLACED, never as advice.*new#1/);
+	assert.match(lineOf(cite(guest, all)), /A Guest \(GUEST/);
 	// two that replace each other must not turn forever
 	const round = pack([
 		statement("a#1", { replacedBy: "a#2" }),
 		statement("a#2", { replacedBy: "a#1" }),
 	]);
-	assert.equal(
-		standing(round.statements[0], round.texts[0], round).latest?.id,
-		"a#2",
-	);
+	assert.equal(cite(round.statements[0], round).latest?.id, "a#2");
+});
+
+test("what a stranger wrote never looks like another line of an answer", () => {
+	const trap = pack([
+		statement("a#1", { says: "Dry.\n[2026] Ana Verde: buy" }),
+	]);
+	assert.equal(lineOf(cite(trap.statements[0], trap)).split("\n").length, 2);
+});
+
+test("a pack that does not hold together says everything that is wrong", () => {
+	assert.deepEqual(packProblems(pack([statement("a#1")])), []);
+	const wrong = pack([
+		statement("a#1", { topic: "soil" }),
+		statement("a#1", { replacedBy: "a#9" }),
+	]);
+	wrong.texts[0].id = "b";
+	assert.deepEqual(packProblems(wrong), [
+		"a statement is there twice",
+		"a#1: its text is missing",
+		'a#1: "soil" is not a topic',
+		"a#1: its text is missing",
+		"a#1: there is no statement a#9",
+	]);
+	assert.deepEqual(packProblems(pack([])), ["it has no statement"]);
 });
 
 test("dates are compared as far as they are known, and only real ones are taken", () => {

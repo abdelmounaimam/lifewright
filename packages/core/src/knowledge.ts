@@ -152,6 +152,28 @@ export type KnowledgePack = z.infer<typeof knowledgePackSchema>;
 /** The text a statement comes from. */
 export const textOf = (statement: string) => statement.split("#")[0];
 
+/** What does not hold together in a pack whose shape is right: an app takes none of it then. */
+export function packProblems({
+	subject,
+	texts,
+	statements,
+}: KnowledgePack): string[] {
+	const problems: string[] = [];
+	const known = new Set(texts.map((t) => t.id));
+	const ids = new Set(statements.map((s) => s.id));
+	if (!statements.length) problems.push("it has no statement");
+	if (known.size < texts.length) problems.push("a text is there twice");
+	if (ids.size < statements.length) problems.push("a statement is there twice");
+	for (const s of statements) {
+		if (!known.has(textOf(s.id))) problems.push(`${s.id}: its text is missing`);
+		if (!Object.hasOwn(subject.topics, s.topic))
+			problems.push(`${s.id}: "${s.topic}" is not a topic`);
+		if (s.replacedBy && !ids.has(s.replacedBy))
+			problems.push(`${s.id}: there is no statement ${s.replacedBy}`);
+	}
+	return problems;
+}
+
 /** Whether one date is before another, as far as both are known: 2024 is not before 2024-05. */
 export function isBefore(a: string, b: string) {
 	if (a === "unknown" || b === "unknown") return false;
