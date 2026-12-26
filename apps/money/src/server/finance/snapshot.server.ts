@@ -1,5 +1,6 @@
 // loadSnapshot(me): every row of one person, shaped as the contract Snapshot the engine reads.
 
+import { dayIn } from "@lifewright/app/dates";
 import { asc, desc, eq } from "drizzle-orm";
 
 import {
@@ -36,7 +37,6 @@ import {
 } from "./rows";
 import { ensureSeeded } from "./seed.server";
 import { lastOkSyncAt } from "./sync.server";
-import { dayIn } from "./util";
 
 export type LoadOptions = { now?: Date };
 

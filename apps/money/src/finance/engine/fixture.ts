@@ -2,6 +2,8 @@
 // bank's lines through the categoriser, and Alex's own plan, goals and settings below. Used by the engine
 // tests and the previews of the screens. Nothing here is a default: a person starts from defaults.ts.
 
+import { addDays } from "@lifewright/app/dates";
+
 import { type CategoryOverrides, categorize } from "#/bank/categorize";
 import { DEMO_BANK, generateMockData, MOCK_ACCOUNT_IDS } from "#/bank/mock";
 import type { BankAccount, BankTransaction } from "#/bank/types";
@@ -20,7 +22,6 @@ import type {
 	TxRow,
 } from "../contract";
 import { envelopeOf } from "../envelopes";
-import { addDays } from "./dates";
 import { matchesLoan, matchesLoanReceived } from "./ledger";
 import { detectSalary } from "./months";
 

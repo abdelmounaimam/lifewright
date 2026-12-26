@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { addDays } from "@lifewright/app/dates";
 import type { Notify } from "@lifewright/app/server";
 import { and, eq } from "drizzle-orm";
 
@@ -45,7 +46,6 @@ import {
 	stubEngine,
 	synced,
 } from "./test-kit";
-import { addDays } from "./util";
 
 after(server.closeDb);
 const getDb = server.getDb;

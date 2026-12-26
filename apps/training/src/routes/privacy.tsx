@@ -1,4 +1,4 @@
-import { Privacy, pageHead } from "@lifewright/app/legal";
+import { pageHead, Privacy } from "@lifewright/app/legal";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/privacy")({

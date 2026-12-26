@@ -1,17 +1,10 @@
 // Calendar arithmetic on "YYYY-MM-DD" days and "YYYY-MM" months, UTC based (no time zones involved).
 
+import { addDays } from "@lifewright/app/dates";
+
 import type { Day, MonthKey } from "../contract";
 
-const DAY_MS = 86_400_000;
-
 export const dayMs = (d: Day) => Date.parse(`${d}T00:00:00Z`);
-export const fromMs = (ms: number): Day =>
-	new Date(ms).toISOString().slice(0, 10);
-export const addDays = (d: Day, n: number): Day =>
-	fromMs(dayMs(d) + n * DAY_MS);
-/** b - a in days */
-export const diffDays = (a: Day, b: Day) =>
-	Math.round((dayMs(b) - dayMs(a)) / DAY_MS);
 /** 0 Sunday .. 6 Saturday */
 export const weekday = (d: Day) => new Date(dayMs(d)).getUTCDay();
 export const ymOf = (d: Day): MonthKey => d.slice(0, 7);

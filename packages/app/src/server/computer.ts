@@ -11,6 +11,7 @@ import { randomBytes } from "node:crypto";
 import { issuesOf } from "@lifewright/core/profile/server";
 import {
 	type LastRun,
+	type Now,
 	type Request as Asked,
 	type Run,
 	type WaitingRequest,
@@ -86,6 +87,11 @@ export type ComputerOptions<Me, Item> = {
 	 * newer facts: update it, and leave alone what the person did to it.
 	 */
 	take: (me: Me, items: Item[], run: Run) => Promise<unknown>;
+	/**
+	 * What the person changed or added in the app and that a look needs: an answer that moved since setup,
+	 * the pages they follow. Read before each look. Leave it out when the answers of setup are enough.
+	 */
+	now?: (me: Me) => Promise<Now>;
 	/** what the person may ask for, by kind, each with what it means for the assistant who does it */
 	requests?: Readonly<Record<string, string>>;
 };
@@ -166,12 +172,24 @@ export function computerOf(
 			});
 		},
 
-		/** Takes a request back, as long as nobody is on it. */
-		async withdraw(id: string): Promise<Asked> {
+		/**
+		 * Takes a request back, as long as nobody is on it. `taken`: one that the assistant took too, for a
+		 * wish that must not stay stuck when that conversation stopped on the way.
+		 */
+		async withdraw(
+			id: string,
+			{ taken = false }: { taken?: boolean } = {},
+		): Promise<Asked> {
 			const [row] = await db
 				.update(requests)
 				.set({ status: "withdrawn", changedAt: new Date() })
-				.where(and(mine, eq(requests.id, id), eq(requests.status, "open")))
+				.where(
+					and(
+						mine,
+						eq(requests.id, id),
+						inArray(requests.status, taken ? WAITING : ["open"]),
+					),
+				)
 				.returning();
 			if (!row)
 				throw new UserError("conflict", "Too late: it is already dealt with.");
@@ -242,7 +260,8 @@ export const computerTool = {
 	},
 };
 
-/** /api/computer. GET: the requests that wait, everyone's. POST: a run and what it found. PATCH: a
+/** /api/computer. GET: the requests that wait, everyone's; with ?person=, what a look for them needs
+ * (`now`). POST: a run and what it found. PATCH: a
  * request is taken, or done. */
 export function createComputerDoor<
 	S extends Schema,
@@ -281,6 +300,14 @@ export function createComputerDoor<
 		async waiting(request: Request): Promise<Response> {
 			const entered = await enter(request);
 			if (entered instanceof Response) return entered;
+			const person = new URL(request.url).searchParams.get("person");
+			if (person !== null) {
+				if (!o.isPerson(person)) return refuse(`Nobody here is "${person}".`);
+				return jsonResponse(
+					200,
+					(await entered.work.now?.(await o.as(person))) ?? {},
+				);
+			}
 			const rows = await (
 				await o.getDb()
 			)

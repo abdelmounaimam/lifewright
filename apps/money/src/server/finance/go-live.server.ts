@@ -14,6 +14,7 @@
 // mock account is cleared and found again by role on the real accounts), manual entries, expected events (a
 // match to a purged line is undone), merchant rules, fin_jobs, leases.
 
+import { dayIn } from "@lifewright/app/dates";
 import {
 	and,
 	asc,
@@ -49,7 +50,6 @@ import { inTx, type Me } from "./me";
 import type { NotifyDeps } from "./notify.server";
 import { forgetDemoPay } from "./seed.server";
 import { runSync, type SyncResult } from "./sync.server";
-import { dayIn } from "./util";
 
 export type DemoPurge = {
 	accounts: number;

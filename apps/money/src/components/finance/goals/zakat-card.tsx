@@ -4,23 +4,27 @@
 // on silver prices of 17 Nov") and one row to the settings; both readings, the nisab, the wealth
 // counted, the hawl and how it is read open in a sheet.
 
-import { dayIn } from "@lifewright/app/dates";
-import { APP, RowList, useViewer } from "@lifewright/app/screen";
-import { Disclosure } from "@lifewright/app/settings";
+import { dayIn, daysBetween } from "@lifewright/app/dates";
+import { APP, useViewer } from "@lifewright/app/screen";
 import { ButtonBase } from "@lifewright/ui/button";
+import { Card } from "@lifewright/ui/card";
+import { Disclosure } from "@lifewright/ui/disclosure";
+import { Figure } from "@lifewright/ui/figure";
 import { ButtonLink, Link } from "@lifewright/ui/link";
+import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
+import { RowList } from "@lifewright/ui/rows";
 import { cn } from "@lifewright/ui/utils";
+import { Line } from "@lifewright/ui/well";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { ZakatReading, ZakatView } from "#/finance/contract";
 import { figureParts } from "#/lib/amounts";
-import { daysBetween, type MoneyFormat } from "#/lib/money";
+import { type MoneyFormat } from "#/lib/money";
 import { useFormat } from "#/lib/use-format";
-import { type ZakatLine as Line, zakatLines } from "#/lib/zakat-lines";
+import { type ZakatLine, zakatLines } from "#/lib/zakat-lines";
 
-import { ResponsiveSheet } from "../sheet";
-import { Figure, Money, Panel, Row } from "../ui";
+import { Money } from "../ui";
 
 const readingName = (r: ZakatReading, single: boolean) =>
 	single ? "Your zakat" : r.basis === "silver" ? "Silver nisab" : "Gold nisab";
@@ -80,7 +84,7 @@ function answer(zakat: ZakatView, today: string, f: MoneyFormat) {
 	};
 }
 
-function LineItem({ l }: { l: Line }) {
+function LineItem({ l }: { l: ZakatLine }) {
 	return (
 		<li className="flex flex-col gap-1">
 			<p className="text-pretty">
@@ -138,7 +142,7 @@ function ZakatSheet({
 							{readingName(r, single)}
 						</h3>
 						<dl className="flex flex-col divide-y divide-border">
-							<Row label={`Estimate (${percent(0.025, 1)})`}>
+							<Line label={`Estimate (${percent(0.025, 1)})`}>
 								{r.estimatedDueCents > 0 ? (
 									<Money
 										cents={r.estimatedDueCents}
@@ -148,19 +152,21 @@ function ZakatSheet({
 								) : (
 									"Nothing due"
 								)}
-							</Row>
-							<Row label={`Nisab (${r.basis === "silver" ? "595 g" : "85 g"})`}>
+							</Line>
+							<Line
+								label={`Nisab (${r.basis === "silver" ? "595 g" : "85 g"})`}
+							>
 								<span className="amount">{whole(r.nisabCents)}</span>
-							</Row>
-							<Row label="Wealth counted">
+							</Line>
+							<Line label="Wealth counted">
 								<span className="amount">{whole(r.zakatableCents)}</span>
-							</Row>
-							<Row label="Hawl started">
+							</Line>
+							<Line label="Hawl started">
 								{r.hawlStart ? formatDay(r.hawlStart, true) : "Not yet"}
-							</Row>
-							<Row label="Due">
+							</Line>
+							<Line label="Due">
 								{r.dueDay ? formatDay(r.dueDay, true) : "Not yet"}
-							</Row>
+							</Line>
 						</dl>
 					</section>
 				))}
@@ -225,7 +231,7 @@ export function ZakatCard({ zakat }: { zakat: ZakatView }) {
 	const a = answer(zakat, dayIn(useViewer().timeZone), format);
 	const settings = zakat.decided ? "Zakat settings" : "Choose nisab and hawl";
 	return (
-		<Panel id="zakat" bodyClassName="p-0 sm:p-0">
+		<Card id="zakat" bodyClassName="p-0 sm:p-0">
 			{/* the tab (phone) and the answer's own label ("Zakat due by 20 Mar", desktop) say it */}
 			<h2 className="sr-only">Zakat</h2>
 			<RowList inset={16}>
@@ -278,6 +284,6 @@ export function ZakatCard({ zakat }: { zakat: ZakatView }) {
 				</li>
 			</RowList>
 			<ZakatSheet zakat={zakat} open={open} onOpenChange={setOpen} />
-		</Panel>
+		</Card>
 	);
 }

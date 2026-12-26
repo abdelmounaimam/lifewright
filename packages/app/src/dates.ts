@@ -36,6 +36,16 @@ export function addDays(day: string, days: number): string {
 	return d.toISOString().slice(0, 10);
 }
 
+/** From one day to another: 1 is the next day, a minus is before. */
+export const daysBetween = (from: string, to: string): number =>
+	Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+
+/** The first day of the week that holds `day`. `startsOn`: 1 is Monday, 7 (or 0) is Sunday. */
+export function weekOf(day: string, startsOn: number): string {
+	const at = new Date(`${day}T00:00:00Z`).getUTCDay();
+	return addDays(day, -((at - startsOn + 7) % 7));
+}
+
 /** A day in words, in the person's own format: "Thu 9 Apr". */
 export const formatDay = (
 	day: string,

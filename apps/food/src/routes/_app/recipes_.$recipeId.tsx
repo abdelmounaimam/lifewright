@@ -1,9 +1,9 @@
 import { APP, cachedAt, ScreenError } from "@lifewright/app/screen";
+import { PageSkeleton } from "@lifewright/ui/page-skeleton";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { logForSearch } from "#/components/food/recipe-logic";
 import { RecipePage } from "#/components/food/recipe-page";
-import { ScreenSkeleton } from "#/components/kit/skeleton";
 import { diaryDay } from "#/food/engine";
 import { liveFood } from "#/lib/food-live";
 
@@ -27,7 +27,7 @@ export const Route = createFileRoute("/_app/recipes_/$recipeId")({
 	head: ({ loaderData }) => ({
 		meta: [{ title: `${loaderData?.recipe.name ?? "Recipe"} · ${APP.name}` }],
 	}),
-	pendingComponent: () => <ScreenSkeleton title="Recipe" />,
+	pendingComponent: () => <PageSkeleton title="Recipe" />,
 	errorComponent: (p) => <ScreenError title="Recipe" {...p} />,
 	component: Recipe,
 });

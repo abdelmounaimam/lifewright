@@ -14,7 +14,12 @@ export class Unreachable extends Refusal {}
 export async function askDoor(
 	id: string,
 	address: string,
-	door: "backup" | "computer" | "knowledge" | `knowledge?subject=${string}`,
+	door:
+		| "backup"
+		| "computer"
+		| `computer?person=${string}`
+		| "knowledge"
+		| `knowledge?subject=${string}`,
 	root = ROOT,
 	{ method = "GET", body }: { method?: string; body?: string } = {},
 ): Promise<string> {

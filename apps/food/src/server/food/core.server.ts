@@ -2,6 +2,7 @@
 // rows and hand them to the engine; writes validate, compute the entry snapshot with the engine and
 // keep food_usage in step, in one transaction. Business errors are FoodError (code + short message).
 
+import { addDays } from "@lifewright/app/dates";
 import {
 	and,
 	desc,
@@ -115,7 +116,7 @@ import {
 	mergeServings,
 	storeNutrients,
 } from "./rows";
-import { addDays, checkLogDay, newId, parseDay } from "./util";
+import { checkLogDay, newId, parseDay } from "./util";
 import { MAX_QUANTITY } from "./validate";
 
 export type FoodDeps = {

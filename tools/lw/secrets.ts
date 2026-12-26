@@ -17,6 +17,8 @@ export type Secrets = {
 	online: Record<string, string>;
 	/** the keys that sign notifications */
 	vapid: { publicKey: string; privateKey: string };
+	/** the password of the database in Docker. It keeps the one of its first start */
+	database: string;
 };
 
 const FILE = "secrets.json";
@@ -72,6 +74,7 @@ export function adoptSecrets(
 		backups: { ...mine.backups, ...(backup && { [app]: backup }) },
 		online: { ...mine.online, [app]: settings },
 		vapid: publicKey && privateKey ? { publicKey, privateKey } : mine.vapid,
+		database: mine.database,
 	};
 	writeLocal(root, FILE, all);
 }
@@ -102,6 +105,7 @@ export function secretsFor(
 		backups: { ...before.backups },
 		online: { ...before.online },
 		vapid: before.vapid ?? newVapid(),
+		database: before.database ?? randomBytes(24).toString("hex"),
 	};
 	for (const person of people) secrets.codes[person] ??= newCode();
 	for (const app of apps) {

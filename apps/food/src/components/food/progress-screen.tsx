@@ -8,16 +8,20 @@
 
 import { APP } from "@lifewright/app/screen";
 import { Button } from "@lifewright/ui/button";
+import { Disclosure } from "@lifewright/ui/disclosure";
+import { Figure } from "@lifewright/ui/figure";
+import { useDesktop } from "@lifewright/ui/hooks";
+import { NumberInput } from "@lifewright/ui/number-input";
 import { CARD_PAD, MainAside, SURFACE } from "@lifewright/ui/page";
 import { PageHeader } from "@lifewright/ui/page-header";
+import { Segmented } from "@lifewright/ui/segmented";
+import { StatusDot } from "@lifewright/ui/status-pill";
 import { cn } from "@lifewright/ui/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { NumberInput } from "#/components/kit/form";
 import { Nums } from "#/components/kit/nums";
-import { Disclosure, Figure, Segmented, StatusDot } from "#/components/kit/ui";
 import { weightInRange } from "#/food/bounds";
 import type { Day, ProgressView } from "#/food/contract";
 import {
@@ -30,7 +34,6 @@ import {
 } from "#/food/engine";
 import { NOT_COVERED } from "#/food/engine/start";
 import { useFormat } from "#/lib/use-format";
-import { useDesktop } from "#/lib/use-media";
 
 import { useFood, useOffline, useWrite } from "./actions";
 import { type BarMetric, DayBars, WeightChart } from "./charts";

@@ -8,12 +8,12 @@ import { endSessionIf } from "@lifewright/app/screen";
 import { Button } from "@lifewright/ui/button";
 import { Link } from "@lifewright/ui/link";
 import { CARD_PAD_X, SURFACE } from "@lifewright/ui/page";
+import { RowList } from "@lifewright/ui/rows";
 import { toast } from "@lifewright/ui/sonner";
 import { cn } from "@lifewright/ui/utils";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
-import { RowList } from "#/components/kit/ui";
 import type { RecipeSuggestions } from "#/food/contract";
 import { useFormat } from "#/lib/use-format";
 

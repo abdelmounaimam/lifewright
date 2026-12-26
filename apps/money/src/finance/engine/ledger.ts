@@ -2,6 +2,8 @@
 // set aside (pockets, repayments), money lent. Expected events are matched to the transactions that fulfil them,
 // so paid leave inside the last pay or the profit share stay out of the running savings rate.
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import { merchantKey } from "#/bank/merchant";
 import type { BankTransaction } from "#/bank/types";
 
@@ -19,7 +21,6 @@ import type {
 	TxRow,
 } from "../contract";
 import { envelopeOf } from "../envelopes";
-import { addDays, diffDays } from "./dates";
 import { type BudgetMonth, type Calendar, detectSalary } from "./months";
 import type { Recurring } from "./recurring";
 import { norm, scaleOf } from "./util";
@@ -269,13 +270,13 @@ export function matchExpected(
 			// booked lines only, as the server persists only those (a pending line changes id)
 			if (out.has(t.id) || t.internalTransfer || t.status !== "booked")
 				return false;
-			const lag = diffDays(ev.day, t.bookingDate);
+			const lag = daysBetween(ev.day, t.bookingDate);
 			return small ? Math.abs(lag) <= 3 : lag >= -10 && lag <= LATE_MATCH_DAYS;
 		});
 		// the wide tolerance only near the expected day: a week early or late, a 25 % different line is
 		// more likely another purchase (an expected item carries no category to tell them apart)
 		const tolAt = (tol: number, t: TxRow) => {
-			const lag = diffDays(ev.day, t.bookingDate);
+			const lag = daysBetween(ev.day, t.bookingDate);
 			if (small) return Math.min(tol, 0.1);
 			if (lag > 10) return Math.min(tol, 0.1);
 			if (Math.abs(lag) > 3) return Math.min(tol, 0.15);
@@ -287,8 +288,8 @@ export function matchExpected(
 		const nearest = (a: TxRow, b: TxRow) =>
 			Math.abs(Math.abs(a.amountCents) - ev.amountCents) -
 				Math.abs(Math.abs(b.amountCents) - ev.amountCents) ||
-			Math.abs(diffDays(ev.day, a.bookingDate)) -
-				Math.abs(diffDays(ev.day, b.bookingDate));
+			Math.abs(daysBetween(ev.day, a.bookingDate)) -
+				Math.abs(daysBetween(ev.day, b.bookingDate));
 		let best: TxRow | undefined;
 		let portion = ev.amountCents;
 		let insidePay = false;

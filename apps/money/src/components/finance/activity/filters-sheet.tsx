@@ -2,9 +2,13 @@
 // button; each active filter also shows as a chip that removes it. "To review" is not here: it is the
 // chip beside the Filters button (activeFilters still lists it, the screen leaves it out of the count).
 
-import { Button, ButtonBase } from "@lifewright/ui/button";
+import { addDays } from "@lifewright/app/dates";
+import { Button } from "@lifewright/ui/button";
+import { fieldClass, FormField, HiddenSubmit } from "@lifewright/ui/form";
 import { InputBase } from "@lifewright/ui/input";
+import { ResponsiveSheet, SheetActions } from "@lifewright/ui/responsive-sheet";
 import { Segmented } from "@lifewright/ui/segmented";
+import { SelectField } from "@lifewright/ui/select-field";
 import { useEffect, useId, useState } from "react";
 
 import type { CategoryCode } from "#/bank/categorize";
@@ -15,12 +19,11 @@ import {
 	type TransactionQuery,
 } from "#/finance/contract";
 import { categoryGroups, categoryLabel, envelopeLabel } from "#/lib/categories";
-import { addDays, type MoneyFormat } from "#/lib/money";
+import { type MoneyFormat } from "#/lib/money";
 import { useShown } from "#/lib/shown";
 import { useFormat } from "#/lib/use-format";
 
-import { fieldClass, MoneyInput, NativeSelect } from "../form";
-import { FormField, ResponsiveSheet, SheetActions } from "../sheet";
+import { MoneyInput } from "../form";
 
 export function activeFilters(
 	q: TransactionQuery,
@@ -245,54 +248,48 @@ export function FiltersSheet({
 					</div>
 				) : null}
 				<FormField label="Envelope" htmlFor={`${id}-env`}>
-					<NativeSelect
+					<SelectField
 						id={`${id}-env`}
 						value={envelope}
 						onChange={setEnvelope}
-					>
-						<option value="">All envelopes</option>
-						{ENVELOPES.map((e) => (
-							<option key={e.id} value={e.id}>
-								{e.label}
-							</option>
-						))}
-						<option value="none">
-							Not spending (income, savings, transfers)
-						</option>
-					</NativeSelect>
+						options={[
+							{ value: "", label: "All envelopes" },
+							...ENVELOPES.map((e) => ({ value: e.id, label: e.label })),
+							{
+								value: "none",
+								label: "Not spending (income, savings, transfers)",
+							},
+						]}
+					/>
 				</FormField>
 				<FormField label="Category" htmlFor={`${id}-cat`}>
-					<NativeSelect
+					<SelectField
 						id={`${id}-cat`}
 						value={category}
 						onChange={setCategory}
-					>
-						<option value="">All categories</option>
-						{categoryGroups(shown).map((g) => (
-							<optgroup key={g.label} label={g.label}>
-								{g.codes.map((c) => (
-									<option key={c} value={c}>
-										{categoryLabel(c)}
-									</option>
-								))}
-							</optgroup>
-						))}
-					</NativeSelect>
+						options={[
+							{ value: "", label: "All categories" },
+							...categoryGroups(shown).map((g) => ({
+								label: g.label,
+								options: g.codes.map((c) => ({
+									value: c,
+									label: categoryLabel(c),
+								})),
+							})),
+						]}
+					/>
 				</FormField>
 				{accounts.length > 1 ? (
 					<FormField label="Account" htmlFor={`${id}-acc`}>
-						<NativeSelect
+						<SelectField
 							id={`${id}-acc`}
 							value={account}
 							onChange={setAccount}
-						>
-							<option value="">All accounts</option>
-							{accounts.map((a) => (
-								<option key={a.id} value={a.id}>
-									{a.name}
-								</option>
-							))}
-						</NativeSelect>
+							options={[
+								{ value: "", label: "All accounts" },
+								...accounts.map((a) => ({ value: a.id, label: a.name })),
+							]}
+						/>
 					</FormField>
 				) : null}
 				<div className="grid grid-cols-2 gap-3">
@@ -308,7 +305,7 @@ export function FiltersSheet({
 						/>
 					</FormField>
 				</div>
-				<ButtonBase type="submit" hidden />
+				<HiddenSubmit />
 			</form>
 		</ResponsiveSheet>
 	);

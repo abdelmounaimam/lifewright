@@ -5,8 +5,18 @@
 // Go/Done) submits each form. Clear and move have Undo in their toast; a day never goes past tomorrow
 // (the server refuses it), and a future day has no completeness switch or weight.
 
+import { addDays } from "@lifewright/app/dates";
+import { plural } from "@lifewright/app/numbers";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { fieldClass, FormField, HiddenSubmit } from "@lifewright/ui/form";
 import { InputBase } from "@lifewright/ui/input";
+import { NumberInput } from "@lifewright/ui/number-input";
+import {
+	ResponsiveSheet,
+	SheetActions,
+	SheetFoot,
+} from "@lifewright/ui/responsive-sheet";
+import { RowList, RowTile } from "@lifewright/ui/rows";
 import { SwitchControl } from "@lifewright/ui/switch";
 import {
 	ArrowRightLeftIcon,
@@ -21,13 +31,6 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
-import { fieldClass, NumberInput } from "#/components/kit/form";
-import {
-	FormField,
-	ResponsiveSheet,
-	SheetActions,
-} from "#/components/kit/sheet";
-import { GlyphTile, RowList } from "#/components/kit/ui";
 import {
 	firstLogDay,
 	lastLogDay,
@@ -35,21 +38,18 @@ import {
 	weightInRange,
 } from "#/food/bounds";
 import type { Day, DayView, Meal, MealBlock } from "#/food/contract";
-import { addDays } from "#/food/engine";
 import { useFormat } from "#/lib/use-format";
 
-import { useFood, useLoad, useOffline, useWrite } from "./actions";
+import { useFood, useRead, useOffline, useWrite } from "./actions";
 import { DaySelect, dayName, MEAL_LABEL, MealPicker, mealWord } from "./bits";
 import {
 	clearEntries,
 	copyMeals,
 	moveTarget,
-	plural,
 	removeEntries,
 	unclearEntries,
 	unmoveEntries,
 } from "./ops";
-import { HiddenSubmit, SheetFooter } from "./sheet-footer";
 import { weightHint, weightJump } from "./weight-check";
 import { WeightHint } from "./weight-hint";
 
@@ -77,7 +77,7 @@ function ActionRow({
 				disabled={disabled}
 				className="pressable flex min-h-14 w-full items-center gap-3 px-5 py-2.5 text-left outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50 lg:px-6"
 			>
-				<GlyphTile icon={icon} />
+				<RowTile icon={icon} />
 				<span className="flex min-w-0 flex-1 flex-col gap-0.5">
 					<span className="text-body">{label}</span>
 					{detail ? (
@@ -191,7 +191,6 @@ export function MealMenuSheet({
 	const { fmtLongDay } = format;
 	const [shown, setShown] = useState<MealBlock | null>(block);
 	const [step, setStep] = useState<"menu" | "save" | "copy" | "move">("menu");
-	const [footer, setFooter] = useState<HTMLDivElement | null>(null);
 	useEffect(() => {
 		if (block) {
 			setShown(block);
@@ -305,7 +304,6 @@ export function MealMenuSheet({
 			backLabel={label}
 			bodyKey={step}
 			dirty={step === "save" && name.trim() !== ""}
-			footer={step === "menu" ? undefined : <div ref={setFooter} />}
 		>
 			{step === "menu" ? (
 				<div className="flex flex-col">
@@ -437,7 +435,7 @@ export function MealMenuSheet({
 						/>
 					</div>
 					<HiddenSubmit />
-					<SheetFooter el={footer}>
+					<SheetFoot>
 						<Button
 							size="lg"
 							className="h-11 w-full"
@@ -446,7 +444,7 @@ export function MealMenuSheet({
 						>
 							Save meal
 						</Button>
-					</SheetFooter>
+					</SheetFoot>
 				</form>
 			) : (
 				<div className="flex flex-col gap-4">
@@ -478,7 +476,7 @@ export function MealMenuSheet({
 							name={step === "move" ? "move-meal" : "copy-meal"}
 						/>
 					</div>
-					<SheetFooter el={footer}>
+					<SheetFoot>
 						<Button
 							size="lg"
 							className="h-11 w-full"
@@ -501,7 +499,7 @@ export function MealMenuSheet({
 							{step === "move" ? "Move" : "Copy"}{" "}
 							{plural(b.entries.length, "item")}
 						</Button>
-					</SheetFooter>
+					</SheetFoot>
 				</div>
 			)}
 		</ResponsiveSheet>
@@ -527,7 +525,6 @@ export function DayMenuSheet({
 	const [step, setStep] = useState<"menu" | "copy" | "weight" | "clear">(
 		"menu",
 	);
-	const [footer, setFooter] = useState<HTMLDivElement | null>(null);
 	const svc = useFood();
 	const offline = useOffline();
 	const { run, busy } = useWrite();
@@ -547,7 +544,7 @@ export function DayMenuSheet({
 		if (open) setStep("menu");
 	}, [open]);
 	// the trend the typo guard compares to, read when the weight step opens
-	const ref = useLoad(
+	const ref = useRead(
 		open && step === "weight" ? `weight-ref:${view.day}` : null,
 		() => svc.progress({ days: 28, to: view.day }),
 	);
@@ -600,7 +597,7 @@ export function DayMenuSheet({
 		if (kgValue !== null && !kgValid) setKgLeft(true);
 		if (!kgValid || !kgValue || !kgChanged || busy || offline) return;
 		// a value far from the trend is asked about once (a typo would skew the trend and the target check for weeks)
-		const w = ref.data?.weight;
+		const w = ref.value?.weight;
 		const far = w ? weightJump(format, kgValue, w) : null;
 		if (far && !jump) {
 			setJump(far.message);
@@ -644,7 +641,6 @@ export function DayMenuSheet({
 				kg !== "" &&
 				kg !== (view.weight ? weightField(view.weight.kg) : "")
 			}
-			footer={step === "menu" ? undefined : <div ref={setFooter} />}
 		>
 			{step === "menu" ? (
 				<div className="flex flex-col">
@@ -655,7 +651,7 @@ export function DayMenuSheet({
 									htmlFor={`${id}-complete`}
 									className="flex min-h-14 items-center gap-3 px-5 py-2.5 lg:px-6"
 								>
-									<GlyphTile icon={CalendarCheckIcon} />
+									<RowTile icon={CalendarCheckIcon} />
 									<span className="flex min-w-0 flex-1 flex-col gap-0.5">
 										<span className="text-body">{completeLabel}</span>
 										<span className="text-pretty text-meta text-muted-foreground">
@@ -728,7 +724,7 @@ export function DayMenuSheet({
 					<p className="text-pretty text-meta text-muted-foreground">
 						You can undo right after.
 					</p>
-					<SheetFooter el={footer}>
+					<SheetFoot>
 						<SheetActions
 							secondary={
 								<Button
@@ -753,7 +749,7 @@ export function DayMenuSheet({
 								</Button>
 							}
 						/>
-					</SheetFooter>
+					</SheetFoot>
 				</div>
 			) : step === "copy" ? (
 				<div className="flex flex-col gap-4">
@@ -769,7 +765,7 @@ export function DayMenuSheet({
 						Each meal goes into the same meal of that day, next to what is
 						there.
 					</p>
-					<SheetFooter el={footer}>
+					<SheetFoot>
 						<Button
 							size="lg"
 							className="h-11 w-full"
@@ -792,7 +788,7 @@ export function DayMenuSheet({
 						>
 							Copy to {dayName(format, toDay, today).toLowerCase()}
 						</Button>
-					</SheetFooter>
+					</SheetFoot>
 				</div>
 			) : (
 				<form
@@ -880,7 +876,7 @@ export function DayMenuSheet({
 						</div>
 					) : null}
 					<HiddenSubmit />
-					<SheetFooter el={footer}>
+					<SheetFoot>
 						<Button
 							size="lg"
 							className="h-11 w-full"
@@ -889,7 +885,7 @@ export function DayMenuSheet({
 						>
 							{jump ? "Save anyway" : "Save weight"}
 						</Button>
-					</SheetFooter>
+					</SheetFoot>
 				</form>
 			)}
 		</ResponsiveSheet>

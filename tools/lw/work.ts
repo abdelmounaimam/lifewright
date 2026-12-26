@@ -4,6 +4,9 @@
 //   judge    Claude says which things are worth showing, when the module has a judge
 //   send     what is kept goes to the app, in one step
 //
+// It never runs in a container, even when the apps do: it works with the Claude the person is signed in to on
+// this computer, and with their own access to the sites, and neither may leave it.
+//
 // The first two are in look.ts and judge.ts. A run that fails says so in three places: here, in the app, and
 // at the start of the next conversation. A run never sends anything to anybody else: what the person asks
 // for in the app waits for the assistant (`lw requests`).
@@ -24,6 +27,7 @@ import { type Profile, usersOf } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
 import {
 	type Item,
+	type Now,
 	type Run,
 	type Taken,
 	type WaitingRequest,
@@ -115,8 +119,26 @@ export async function work(
 	try {
 		const people = usersOf(profile, id);
 		// the app first: without it, the sources and the quota would be used for nothing
-		const requests = await withApp(entry, profile, root, (address) =>
-			readRequests(id, address, root),
+		const { requests, today } = await withApp(
+			entry,
+			profile,
+			root,
+			async (address) => ({
+				requests: await readRequests(id, address, root),
+				today: new Map(
+					await Promise.all(
+						people.map(async (person) => {
+							const answer = await askDoor(
+								id,
+								address,
+								`computer?person=${encodeURIComponent(person)}`,
+								root,
+							);
+							return [person, JSON.parse(answer) as Now] as const;
+						}),
+					),
+				),
+			}),
 		).catch((e: unknown) => {
 			if (!o.dry)
 				for (const person of people) writeNote(id, person, failedRun(e), root);
@@ -128,6 +150,7 @@ export async function work(
 				await look(entry, profile, worker, person, {
 					...o,
 					requests: requests.filter((r) => r.person === person),
+					now: today.get(person),
 					root,
 				}),
 			);
@@ -337,7 +360,7 @@ export async function requestsCommand(
 	});
 	if (change === "take")
 		return tools.say(
-			"Taken: the app says so, and they cannot take it back any more. When it is done, say it: requests <id> done.",
+			"Taken: no other conversation will do it. Do it now, then say it: requests <id> done.",
 		);
 	if (change) tools.say("Done: the app says so.");
 	if (!waiting.length) return tools.say("No request waits.");

@@ -2,6 +2,8 @@
 // 2.5 %. Until the person decides with the one they ask, both nisab readings are shown side by side.
 // Only for someone who follows zakat (settings.rules.zakat).
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import { toCents } from "#/lib/money";
 
 import type {
@@ -12,7 +14,6 @@ import type {
 	ZakatView,
 } from "../contract";
 import type { Ctx } from "./context";
-import { addDays, diffDays } from "./dates";
 
 const HAWL_DAYS = 354;
 const GOLD_GRAMS = 85;
@@ -114,7 +115,7 @@ export function zakatView(c: Ctx): ZakatView {
 				? readingsFor(c, bases, true, continuity, null)
 				: undefined;
 		const soon = readings.find(
-			(r) => r.dueDay && r.aboveNisab && diffDays(today, r.dueDay) <= 30,
+			(r) => r.dueDay && r.aboveNisab && daysBetween(today, r.dueDay) <= 30,
 		);
 		let status: StatusLevel = "neutral";
 		if (z.paidThisHawl) status = "good";

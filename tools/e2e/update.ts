@@ -2,11 +2,12 @@
 // version comes in and their data stays; one that breaks their app, or that changed the same file as they
 // did, leaves everything as it was.
 //
-//   node tools/e2e/update.ts [--keep]
+//   node tools/e2e/update.ts [--keep] [--docker: the app runs in Docker]
 //
 // It clones what is committed, into the folder for temporary files (TMPDIR to choose another one).
 
 import { execFileSync, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
 	mkdtempSync,
 	readFileSync,
@@ -22,13 +23,20 @@ import { writeProfileFile } from "@lifewright/core/profile/server";
 import { writeLocal } from "../lw/local.ts";
 import type { Secrets } from "../lw/secrets.ts";
 import { putPlan } from "../lw/test-plan.ts";
+import { removeSets } from "./sets.ts";
 
 const source = resolve(import.meta.dirname, "..", "..");
 const base = mkdtempSync(join(tmpdir(), "lifewright-update-"));
 const project = join(base, "project");
 const mine = join(base, "mine");
 const PORT = 3988;
-const env = { PATH: process.env.PATH, HOME: process.env.HOME };
+const inDocker = process.argv.includes("--docker");
+const set = `lifewright-e2e-${randomBytes(3).toString("hex")}`;
+const env = {
+	PATH: process.env.PATH,
+	HOME: process.env.HOME,
+	COMPOSE_PROJECT_NAME: set,
+};
 
 const started = Date.now();
 const step = (what: string) =>
@@ -125,10 +133,27 @@ try {
 			.length - 1;
 	git(mine, "add", "-A");
 	git(mine, "commit", "-q", "-m", "Mine");
-	lw(mine, "start");
+	lw(mine, "start", ...(inDocker ? ["--docker"] : []));
 	const { codes } = JSON.parse(
 		readFileSync(join(mine, ".local", "secrets.json"), "utf8"),
 	) as Secrets;
+	// an app that is not in the profile, in the same database
+	const FOOD = 3989;
+	const otherRuns = async () => {
+		const until = Date.now() + 20_000;
+		while (Date.now() < until) {
+			const r = await fetch(`http://127.0.0.1:${FOOD}/api/health`).catch(
+				() => null,
+			);
+			if (r?.ok) return true;
+			await new Promise((done) => setTimeout(done, 200));
+		}
+		return false;
+	};
+	if (inDocker) {
+		writeLocal(mine, "ports.json", { my_garden: PORT, food: FOOD });
+		lw(mine, "start", "food");
+	}
 	const smoke = (...write: string[]) =>
 		run(
 			mine,
@@ -173,6 +198,8 @@ try {
 	lw(mine, "update", "--yes");
 	const second = await answers();
 	expect(second !== null && second !== first, "the new version runs");
+	if (inDocker)
+		expect(await otherRuns(), "and what is not in the profile runs again");
 	expect(lw(mine, "modules").includes("Water"), "with what is new");
 	expect(lw(mine, "check", "my_garden").includes("all good"), "it works");
 	lw(mine, "backup");
@@ -222,6 +249,7 @@ try {
 		refused("update", "--yes").includes("did not start"),
 		"a version that does not run is refused",
 	);
+	if (inDocker) expect(await otherRuns(), "what is not in the profile runs");
 	expect(others() === "", "the copy is what it was");
 	expect(lw(mine, "check", "my_garden").includes("all good"), "their app runs");
 	lw(mine, "backup");
@@ -256,6 +284,7 @@ try {
 	} catch {
 		// nothing was started
 	}
+	if (inDocker) removeSets([set]);
 	if (!process.argv.includes("--keep"))
 		rmSync(base, { recursive: true, force: true });
 }

@@ -10,6 +10,9 @@ import { useViewer } from "@lifewright/app/screen";
 import { Button } from "@lifewright/ui/button";
 import { CARD_PAD, CARD_PAD_X, SURFACE } from "@lifewright/ui/page";
 import { PageHeader } from "@lifewright/ui/page-header";
+import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
+import { RowList } from "@lifewright/ui/rows";
+import { Segmented } from "@lifewright/ui/segmented";
 import { Toggle } from "@lifewright/ui/toggle";
 import { cn } from "@lifewright/ui/utils";
 import { useNavigate } from "@tanstack/react-router";
@@ -22,8 +25,6 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { ResponsiveSheet } from "#/components/kit/sheet";
-import { RowList, Segmented } from "#/components/kit/ui";
 import type {
 	Day,
 	Equipment,

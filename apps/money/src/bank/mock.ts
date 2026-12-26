@@ -12,6 +12,8 @@
 
 import { createHash } from "node:crypto";
 
+import { addDays } from "@lifewright/app/dates";
+
 import { currencyDigits } from "#/lib/money";
 
 import { cleanMerchant } from "./merchant";
@@ -76,8 +78,6 @@ const DAY_MS = 86_400_000;
 // ---------------------------------------------------------------- dates and randomness
 
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
-const addDays = (iso: string, n: number) =>
-	toIsoDay(new Date(dayMs(iso) + n * DAY_MS));
 const weekday = (iso: string) => new Date(dayMs(iso)).getUTCDay(); // 0 Sunday
 const ymOf = (iso: string) => iso.slice(0, 7);
 

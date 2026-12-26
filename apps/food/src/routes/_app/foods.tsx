@@ -1,8 +1,8 @@
 import { cachedAt, pageHead, ScreenError } from "@lifewright/app/screen";
+import { PageSkeleton } from "@lifewright/ui/page-skeleton";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { FoodsScreen } from "#/components/food/foods-screen";
-import { ScreenSkeleton } from "#/components/kit/skeleton";
 import { diaryDay } from "#/food/engine";
 import { liveFood } from "#/lib/food-live";
 
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_app/foods")({
 		};
 	},
 	head: pageHead("Foods"),
-	pendingComponent: () => <ScreenSkeleton title="Foods" />,
+	pendingComponent: () => <PageSkeleton title="Foods" />,
 	errorComponent: (p) => <ScreenError title="Foods" {...p} />,
 	component: Foods,
 });

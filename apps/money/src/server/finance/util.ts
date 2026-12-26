@@ -7,8 +7,7 @@ import { dayIn, hourIn } from "@lifewright/app/dates";
 import { ENVELOPES, type EnvelopeId } from "#/finance/contract";
 import { weekday } from "#/finance/engine/dates";
 
-export { dayIn } from "@lifewright/app/dates";
-export { addDays, addMonths } from "#/finance/engine/dates";
+export { addMonths } from "#/finance/engine/dates";
 export { norm } from "#/finance/engine/util";
 
 export const DAY_MS = 86_400_000;

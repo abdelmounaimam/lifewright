@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { addDays } from "@lifewright/app/dates";
+
 import type { Entry, Settings } from "../contract";
 import { dayEntries, makeQuickAdd, weighIns } from "./fixture";
-import { addDays, dayRange } from "./meal";
+import { dayRange } from "./meal";
 import {
 	type ProgressInput,
 	progressView,

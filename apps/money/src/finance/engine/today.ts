@@ -1,12 +1,13 @@
 // The Today screen: safe to spend, three stars, at most three nudges, the next 7 days, freshness.
 
+import { addDays } from "@lifewright/app/dates";
+
 import { isDerivedPocket } from "#/bank/pockets";
 
 import type { Metric, StatusLevel, TodayView } from "../contract";
 import { emergencyMonths, essentialMonthly } from "./budget";
 import { closingNetWorth, pastMonths } from "./close";
 import type { Ctx } from "./context";
-import { addDays } from "./dates";
 import { debtView } from "./debt";
 import { goalStatuses } from "./goals";
 import { leftOut } from "./left-out";

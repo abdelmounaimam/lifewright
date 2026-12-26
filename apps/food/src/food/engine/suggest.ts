@@ -7,6 +7,8 @@
 //   suggestRecipes  the whole answer, from the recipes, their kitchen and their day
 // Never a verdict on what they eat: a recipe above the meal's share is said as a figure, not refused.
 
+import { daysBetween } from "@lifewright/app/dates";
+
 import {
 	type Day,
 	type DayView,
@@ -24,7 +26,7 @@ import {
 } from "../contract";
 import { LINKING_WORDS, normalise, singular } from "../text";
 import { type FoodFormat, NBSP } from "./format";
-import { daysBetween, diaryDay, suggestMeal } from "./meal";
+import { diaryDay, suggestMeal } from "./meal";
 import {
 	canCookMethod,
 	methodIngredients,

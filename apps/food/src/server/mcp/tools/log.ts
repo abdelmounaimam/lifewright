@@ -3,6 +3,7 @@
 // Then the lines are written in order; if a write fails, the lines already written are removed, so
 // a call logs everything or nothing.
 
+import { addDays } from "@lifewright/app/dates";
 import { z } from "zod";
 
 import type {
@@ -19,7 +20,6 @@ import type {
 	SavedMealView,
 	Serving,
 } from "#/food/contract";
-import { addDays } from "#/food/engine/meal";
 import { sumNutrients } from "#/food/engine/nutrients";
 import { RECIPE_PORTIONS } from "#/food/engine/recipes";
 import { isFoodError } from "#/server/food/errors";

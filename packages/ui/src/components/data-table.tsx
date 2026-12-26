@@ -60,6 +60,9 @@ import {
 } from "./dropdown-menu";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "./input-group";
 
+/** The type of a column: an app takes it from here, never from the table library. */
+export type { ColumnDef };
+
 declare module "@tanstack/react-table" {
 	interface ColumnMeta<TData extends RowData, TValue> {
 		/** the column's name in the columns menu */

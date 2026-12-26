@@ -6,6 +6,7 @@
 // a sheet one row away.
 
 import { ButtonBase } from "@lifewright/ui/button";
+import { Card } from "@lifewright/ui/card";
 import {
 	Bar,
 	BarChart,
@@ -22,6 +23,8 @@ import {
 	XAxis,
 	YAxis,
 } from "@lifewright/ui/chart";
+import { Figure } from "@lifewright/ui/figure";
+import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
 import { cn } from "@lifewright/ui/utils";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
@@ -31,9 +34,6 @@ import { axisNumber, figureParts } from "#/lib/amounts";
 import type { MoneyFormat } from "#/lib/money";
 import { useShown } from "#/lib/shown";
 import { useFormat } from "#/lib/use-format";
-
-import { ResponsiveSheet } from "../sheet";
-import { Figure, Panel } from "../ui";
 
 /** A month without a pay: the engine's flag (an older server without it only says so in the label). */
 const noSalary = (h: HistoryPoint) => h.noSalary ?? h.label === "No salary";
@@ -384,7 +384,7 @@ function NetWorth({ history }: { history: HistoryPoint[] }) {
 	const parts =
 		shown !== null ? figureParts(format.whole(shown), format) : null;
 	return (
-		<Panel>
+		<Card>
 			<div className="flex flex-col gap-3">
 				{parts ? (
 					<Figure
@@ -403,7 +403,7 @@ function NetWorth({ history }: { history: HistoryPoint[] }) {
 				)}
 				<NetWorthChart history={history} />
 			</div>
-		</Panel>
+		</Card>
 	);
 }
 
@@ -516,11 +516,11 @@ export function HistorySection({
 	const { percent } = useFormat();
 	if (!history.length)
 		return (
-			<Panel title="Your last 12 months">
+			<Card title="Your last 12 months">
 				<p className="py-6 text-center text-body text-muted-foreground">
 					The history fills in month after month, from your first closed month.
 				</p>
-			</Panel>
+			</Card>
 		);
 	return (
 		<section aria-labelledby="history-title" className="flex flex-col gap-4">
@@ -528,7 +528,7 @@ export function HistorySection({
 				Your last 12 months
 			</h2>
 			<NetWorth history={history} />
-			<Panel
+			<Card
 				title="Savings rate by month"
 				description={
 					planRate != null && Number.isFinite(planRate) ? (
@@ -544,7 +544,7 @@ export function HistorySection({
 						<SpendingByMonth history={history} />
 					</div>
 				</div>
-			</Panel>
+			</Card>
 		</section>
 	);
 }

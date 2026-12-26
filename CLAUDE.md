@@ -45,6 +45,7 @@ So nothing is built, and no app is changed in depth, before the `first-principle
 | what they asked for from an app, when the first lines say that requests wait | `pnpm lw requests <id>`. A request is a wish, not a yes: show the exact text or action, wait for their yes, then `take`, do it, `done` |
 | a fact that only a site has, or a site followed for them | the `site-client` skill: official ways first. An empty answer proves nothing before `pnpm lw client <site> doctor` |
 | to use the apps on this computer | `pnpm lw start`, `pnpm lw stop`, `pnpm lw code` for the sign in code |
+| the apps in Docker, or not any more | `pnpm lw start --docker`, `pnpm lw start --no-docker`. What they hold goes with them, it is remembered, and every other command stays the same. Say before that Claude, notifications and a bank are connected again after it |
 | to give an app a key (bank, image service) | `pnpm lw keys <id>`: a page opens where they type it. Never ask for a key in the conversation |
 | the apps on their phone, or Claude connected to them everywhere | the `online` skill (`pnpm lw deploy`) |
 | something back that was lost or broken in an app | `pnpm lw restore <id>`: it says which day it would bring back. Not a backup first: it would save the broken state over the good one, and a restore already keeps what the app holds now. Ask before `--yes`: it replaces everything the app holds |
@@ -53,9 +54,11 @@ So nothing is built, and no app is changed in depth, before the `first-principle
 
 What the apps hold is saved by `pnpm lw backup` in `backups/`, which goes to their private repository. The first lines of the conversation say when it is time: do it without asking. When it refuses because an app holds much less than before, that is a question for the person, never something to force.
 
+An app is in one place at a time: a folder of `.data/`, Docker, or the internet. `lw` knows which, and never starts a second copy beside the first. Do not start one by hand either.
+
 An app that is not on the internet lives on one computer. Someone who wants it on two puts it online: two copies would each go their own way.
 
-Nothing is deleted at the host by you: not a project, not a service, not a database.
+Nothing is deleted at the host by you: not a project, not a service, not a database. The same for Docker on this computer: never `docker compose down -v`, `docker volume rm` or a `prune`. Its volume holds what the apps know.
 
 ## The code
 | Folder | What it is |
@@ -68,7 +71,8 @@ Nothing is deleted at the host by you: not a project, not a service, not a datab
 | `templates/life` | the first `life/` folder |
 | `apps/` | the apps that come with Lifewright |
 | `extensions/` | the apps this person added. Same contract, never touched by an update |
-| `tools/lw` | the `pnpm lw` command |
+| `Dockerfile`, `compose.yaml` | one image for one app, here and at Railway; all of `apps/` with Docker alone. `compose.yaml` is written by `pnpm lw compose` from the `module.json` files: never by hand |
+| `tools/lw` | the `pnpm lw` command. `run.ts` starts and stops an app, in a folder or in Docker (`containers.ts`): nothing else needs to know where it is |
 | `tools/know` | its `know` part: texts, statements, search |
 | `tools/clients` | the kit a client for a site is written with: it holds the limits |
 

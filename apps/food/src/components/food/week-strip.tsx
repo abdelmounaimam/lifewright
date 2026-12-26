@@ -4,6 +4,7 @@
 // when not logged. The day shown is filled, today is in the accent. A swipe on the strip moves a week;
 // the header arrows move a day. Days after tomorrow are off (the diary stops at tomorrow).
 
+import { addDays } from "@lifewright/app/dates";
 import { useViewer } from "@lifewright/app/screen";
 import { ButtonBase } from "@lifewright/ui/button";
 import { cn } from "@lifewright/ui/utils";
@@ -11,7 +12,6 @@ import { useRef } from "react";
 
 import { lastLogDay } from "#/food/bounds";
 import type { Day, DayPoint, DayView } from "#/food/contract";
-import { addDays } from "#/food/engine";
 
 import { weekStart } from "./bits";
 

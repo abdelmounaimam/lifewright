@@ -4,22 +4,27 @@
 // footer adds the meal to today (the meal suggested) or, once something changed, saves it. Delete at
 // the end (the toast offers Undo).
 
+import { plural } from "@lifewright/app/numbers";
 import { useViewer } from "@lifewright/app/screen";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import {
+	fieldClass,
+	FormField,
+	HiddenSubmit,
+	searchFieldClass,
+} from "@lifewright/ui/form";
 import { InputBase } from "@lifewright/ui/input";
+import { NumberInput } from "@lifewright/ui/number-input";
+import { ResponsiveSheet, SheetFoot } from "@lifewright/ui/responsive-sheet";
+import { RowList } from "@lifewright/ui/rows";
+import { SelectField } from "@lifewright/ui/select-field";
+import { SheetSkeleton } from "@lifewright/ui/sheet-skeleton";
 import { Spinner } from "@lifewright/ui/spinner";
 import { cn } from "@lifewright/ui/utils";
 import { PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 
-import {
-	fieldClass,
-	NativeSelect,
-	NumberInput,
-	searchFieldClass,
-} from "#/components/kit/form";
-import { FormField, ResponsiveSheet } from "#/components/kit/sheet";
-import { RowList } from "#/components/kit/ui";
+import { ReadError } from "#/components/food/actions";
 import type {
 	Day,
 	Food,
@@ -39,7 +44,7 @@ import {
 } from "#/food/engine";
 import { useFormat } from "#/lib/use-format";
 
-import { useFood, useLoad, useOffline, useWrite } from "./actions";
+import { useFood, useRead, useOffline, useWrite } from "./actions";
 import {
 	MacroColumns,
 	MEAL_LABEL,
@@ -50,10 +55,8 @@ import {
 	suggestion,
 } from "./bits";
 import { asShown } from "./foods-order";
-import { plural, removeEntries } from "./ops";
+import { removeEntries } from "./ops";
 import { FoodHitRow, ListLabel } from "./rows";
-import { HiddenSubmit, SheetFooter } from "./sheet-footer";
-import { LoadError, SheetSkeleton } from "./sheet-states";
 
 /** What the sheet shows: a saved meal, a new one, or nothing (closed). */
 export type OpenMeal = SavedMealView | "new" | null;
@@ -129,7 +132,6 @@ function MealEditor({
 	const targetDay = s.day > today ? today : s.day;
 
 	const [view, setView] = useState<View>({ k: "form" });
-	const [footer, setFooter] = useState<HTMLDivElement | null>(null);
 	const [name, setName] = useState(base?.name ?? "");
 	const [defaultMeal, setDefaultMeal] = useState<Meal | null>(
 		base ? base.defaultMeal : s.meal,
@@ -237,15 +239,12 @@ function MealEditor({
 			}
 			backLabel={view.k === "search" ? title : "Search"}
 			bodyKey={view.k === "quantity" ? `q:${view.hit.id}` : view.k}
-			// the search has no main button: no empty footer band under it
-			footer={view.k === "search" ? undefined : <div ref={setFooter} />}
 		>
 			{view.k === "search" ? (
 				<FoodSearch onPick={(hit) => setView({ k: "quantity", hit })} />
 			) : view.k === "quantity" ? (
 				<QuantityStep
 					hit={view.hit}
-					footer={footer}
 					onAdd={(line) => {
 						setLines((ls) => [...ls, line]);
 						setView({ k: "form" });
@@ -382,7 +381,7 @@ function MealEditor({
 							</Button>
 						</div>
 					) : null}
-					<SheetFooter el={footer}>
+					<SheetFoot>
 						{dirty || !base ? (
 							<Button
 								size="lg"
@@ -403,7 +402,7 @@ function MealEditor({
 								{targetDay !== today ? ", yesterday" : ""}
 							</Button>
 						)}
-					</SheetFooter>
+					</SheetFoot>
 				</div>
 			)}
 		</ResponsiveSheet>
@@ -447,21 +446,21 @@ function FoodSearch({ onPick }: { onPick: (h: FoodHit) => void }) {
 		const t = setTimeout(() => setDebounced(q), DEBOUNCE_MS);
 		return () => clearTimeout(t);
 	}, [q]);
-	const recents = useLoad(q ? null : "recents", () =>
+	const recents = useRead(q ? null : "recents", () =>
 		svc.recents({ limit: 12 }),
 	);
-	const local = useLoad(debounced ? `search:${debounced}` : null, () =>
+	const local = useRead(debounced ? `search:${debounced}` : null, () =>
 		svc.search({ query: debounced, remote: false, limit: 25 }),
 	);
 	const [remoteQ, setRemoteQ] = useState<string | null>(null);
-	const remote = useLoad(remoteQ ? `remote:${remoteQ}` : null, () =>
+	const remote = useRead(remoteQ ? `remote:${remoteQ}` : null, () =>
 		svc.search({ query: remoteQ ?? "", remote: true, limit: 25 }),
 	);
-	const localHits = debounced === q ? (local.data ?? []) : [];
+	const localHits = debounced === q ? (local.value ?? []) : [];
 	const seen = new Set(localHits.map((h) => h.id));
 	const remoteHits =
-		remoteQ === q ? (remote.data ?? []).filter((h) => !seen.has(h.id)) : [];
-	const hits = q ? [...localHits, ...remoteHits] : (recents.data ?? []);
+		remoteQ === q ? (remote.value ?? []).filter((h) => !seen.has(h.id)) : [];
+	const hits = q ? [...localHits, ...remoteHits] : (recents.value ?? []);
 	const loading = q ? debounced !== q || local.loading : recents.loading;
 	const error = q ? local.error : recents.error;
 	return (
@@ -496,7 +495,7 @@ function FoodSearch({ onPick }: { onPick: (h: FoodHit) => void }) {
 			</div>
 			<div className="flex flex-col" aria-live="polite" aria-busy={loading}>
 				{error ? (
-					<LoadError error={error} onRetry={q ? local.retry : recents.retry} />
+					<ReadError error={error} onRetry={q ? local.retry : recents.retry} />
 				) : loading && hits.length === 0 ? (
 					<div className="py-2">
 						<SheetSkeleton rows={4} />
@@ -530,7 +529,7 @@ function FoodSearch({ onPick }: { onPick: (h: FoodHit) => void }) {
 							Searching packaged products…
 						</p>
 					) : remoteQ === q && remote.error ? (
-						<LoadError
+						<ReadError
 							error={remote.error}
 							onRetry={remote.retry}
 							message="Open Food Facts is not answering. Try again later."
@@ -558,37 +557,26 @@ const unitKey = (unit: SavedMealItem["unit"], servingId: string | null) =>
 
 function QuantityStep({
 	hit,
-	footer,
 	onAdd,
 }: {
 	hit: FoodHit;
-	footer: HTMLElement | null;
 	onAdd: (line: Line) => void;
 }) {
 	const svc = useFood();
-	const detail = useLoad(`food:${hit.id}`, () => svc.food(hit.id));
+	const detail = useRead(`food:${hit.id}`, () => svc.food(hit.id));
 	if (detail.error)
-		return <LoadError error={detail.error} onRetry={detail.retry} />;
-	if (!detail.data) return <SheetSkeleton rows={1} />;
-	return (
-		<QuantityForm
-			hit={hit}
-			detail={detail.data}
-			footer={footer}
-			onAdd={onAdd}
-		/>
-	);
+		return <ReadError error={detail.error} onRetry={detail.retry} />;
+	if (!detail.value) return <SheetSkeleton rows={1} />;
+	return <QuantityForm hit={hit} detail={detail.value} onAdd={onAdd} />;
 }
 
 function QuantityForm({
 	hit,
 	detail,
-	footer,
 	onAdd,
 }: {
 	hit: FoodHit;
 	detail: FoodDetail;
-	footer: HTMLElement | null;
 	onAdd: (line: Line) => void;
 }) {
 	const { fmtAmount, parseDecimal, fmtEnergy, energyUnit } = useFormat();
@@ -665,19 +653,19 @@ function QuantityForm({
 					</div>
 				</FormField>
 				{food.servings.length ? (
-					<NativeSelect
+					<SelectField
 						aria-label="Unit"
 						value={unit}
 						onChange={changeUnit}
 						className="w-40 shrink-0"
-					>
-						<option value={base}>{base}</option>
-						{food.servings.map((x) => (
-							<option key={x.id} value={`serving:${x.id}`}>
-								{x.label}
-							</option>
-						))}
-					</NativeSelect>
+						options={[
+							{ value: base, label: base },
+							...food.servings.map((x) => ({
+								value: `serving:${x.id}`,
+								label: x.label,
+							})),
+						]}
+					/>
 				) : null}
 			</div>
 			<div className="flex flex-col gap-2">
@@ -693,7 +681,7 @@ function QuantityForm({
 				/>
 			</div>
 			<HiddenSubmit />
-			<SheetFooter el={footer}>
+			<SheetFoot>
 				<Button
 					size="lg"
 					className="h-11 w-full"
@@ -702,7 +690,7 @@ function QuantityForm({
 				>
 					Add to meal
 				</Button>
-			</SheetFooter>
+			</SheetFoot>
 		</form>
 	);
 }

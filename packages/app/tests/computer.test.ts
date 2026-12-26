@@ -29,6 +29,10 @@ const server = exampleApp({
 					.onConflictDoUpdate({ target: notes.id, set: { body } });
 			}
 		},
+		now: async (me) => ({
+			answers: { goal: me.owner === "alex" ? 7 : null },
+			given: { notes: (await me.db.select().from(notes)).length },
+		}),
 		requests: { apply: "They want to apply: write it, show it, wait." },
 	},
 });
@@ -134,6 +138,24 @@ test("a thing in another shape is left out and counted; a run that breaks is not
 	assert.equal(counts?.leftOut["not in a shape the app takes"], 1);
 });
 
+test("a look asks what changed in the app, for one person", async () => {
+	const ask = async (person: string, token = TOKEN) => {
+		const res = await computer.GET({
+			request: new Request(`${BASE}/api/computer?person=${person}`, {
+				headers: { authorization: `Bearer ${token}` },
+			}),
+		});
+		return { status: res.status, said: await res.text() };
+	};
+	assert.equal((await ask("alex", "guess")).status, 401);
+	assert.equal((await ask("nobody")).status, 422);
+	assert.deepEqual(JSON.parse((await ask("alex")).said), {
+		answers: { goal: 7 },
+		given: { notes: 0 },
+	});
+	assert.deepEqual(JSON.parse((await ask("sam")).said).answers, { goal: null });
+});
+
 test("the same run sent twice counts once", async () => {
 	const r = run();
 	await send([{ id: "a", body: "one" }], "alex", r);
@@ -195,6 +217,15 @@ test("a request: one for each thing, taken back while nobody is on it, done once
 	assert.match(late.said, /withdrawn/);
 	assert.equal((await change("nope", "taken")).status, 404);
 	assert.deepEqual(await theirs.requests(), []);
+
+	// the assistant took it and stopped on the way: an app may give it back to the person
+	const fourth = await mine.ask({ kind: "apply", about: "c" });
+	await change(fourth.id, "taken");
+	const taken = { taken: true };
+	await assert.rejects(theirs.withdraw(fourth.id, taken), /Too late/);
+	assert.equal((await mine.withdraw(fourth.id, taken)).status, "withdrawn");
+	assert.equal((await change(fourth.id, "done", "Sent.")).status, 409);
+	await assert.rejects(mine.withdraw(second.id, taken), /Too late/);
 });
 
 test("Claude reads what the last run did and what waits", async () => {

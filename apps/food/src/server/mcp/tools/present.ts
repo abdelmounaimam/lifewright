@@ -8,6 +8,8 @@
 // are trusted text; otherwise "the Open Food Facts product" ("the scanned product" only right after a
 // barcode). Ciqual names and the owner's own foods are spoken as they are.
 
+import { addDays } from "@lifewright/app/dates";
+
 import type {
 	Day,
 	DayView,
@@ -23,7 +25,6 @@ import type {
 } from "#/food/contract";
 import { isImpossible } from "#/food/engine/energy";
 import { NBSP } from "#/food/engine/format";
-import { addDays } from "#/food/engine/meal";
 import { rateWords } from "#/food/engine/progress";
 
 import { format } from "./service";

@@ -6,10 +6,16 @@
 // on Month.
 // Desktop: no tabs, the month on the left and the history beside it.
 
-import { RowList, useWrite } from "@lifewright/app/screen";
+import { addDays } from "@lifewright/app/dates";
+import { plural } from "@lifewright/app/numbers";
+import { useWrite } from "@lifewright/app/screen";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Figure } from "@lifewright/ui/figure";
+import { useContentHeight } from "@lifewright/ui/hooks";
 import { CARD_PAD, SURFACE } from "@lifewright/ui/page";
 import { PageHeader } from "@lifewright/ui/page-header";
+import { ResponsiveSheet, SheetActions } from "@lifewright/ui/responsive-sheet";
+import { RowList } from "@lifewright/ui/rows";
 import {
 	ScreenTabPanel,
 	ScreenTabs,
@@ -18,6 +24,7 @@ import {
 import { Segmented } from "@lifewright/ui/segmented";
 import { toast } from "@lifewright/ui/sonner";
 import { cn } from "@lifewright/ui/utils";
+import { Line, Well } from "@lifewright/ui/well";
 import {
 	CheckIcon,
 	ChevronLeftIcon,
@@ -25,7 +32,7 @@ import {
 	SparklesIcon,
 	TrendingUpIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
 	AccountRow,
@@ -40,13 +47,7 @@ import type {
 import { actions } from "#/lib/actions";
 import { amountSource, figureParts, readAmount } from "#/lib/amounts";
 import { categoryLabel, ENVELOPE_BY_ID } from "#/lib/categories";
-import {
-	addDays,
-	addMonths,
-	glueNumbers,
-	type MoneyFormat,
-	plural,
-} from "#/lib/money";
+import { addMonths, glueNumbers, type MoneyFormat } from "#/lib/money";
 import { readDone, writeDone } from "#/lib/review-done";
 import { useShown } from "#/lib/shown";
 import { useFormat } from "#/lib/use-format";
@@ -54,8 +55,7 @@ import { useFormat } from "#/lib/use-format";
 import { TxDetail, useTxDetailState } from "../activity/tx-detail";
 import { EnvelopeGlyph } from "../icons";
 import { EditPlanSheet } from "../month/edit-plan-sheet";
-import { ResponsiveSheet, SheetActions } from "../sheet";
-import { Figure, Money, Row, Well } from "../ui";
+import { Money } from "../ui";
 import { HistorySection, PercentText } from "./history";
 
 /** A screen tab's panel: its cards in a column (all panels side by side from 1024 px). */
@@ -231,44 +231,6 @@ const ANSWER_LABEL: Record<ReviewAnswer["worthIt"], string> = {
 	more: "More",
 };
 
-/**
- * The step's natural height, measured, so the card grows or shrinks smoothly from one step to the next
- * (height: auto cannot transition). The first measure does not animate; while the height moves the
- * box clips its content, then lets focus rings show again. Reduced motion: the height snaps.
- */
-function useStepHeight() {
-	const [height, setHeight] = useState<number | null>(null);
-	const [animate, setAnimate] = useState(false);
-	const [resizing, setResizing] = useState(false);
-	const ref = useCallback((el: HTMLDivElement | null) => {
-		if (!el) return;
-		let last = -1;
-		let frame = 0;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const ro = new ResizeObserver(() => {
-			const h = el.offsetHeight;
-			if (Math.abs(h - last) < 1) return;
-			const first = last < 0;
-			last = h;
-			setHeight(h);
-			if (first) {
-				frame = requestAnimationFrame(() => setAnimate(true));
-				return;
-			}
-			setResizing(true);
-			clearTimeout(timer);
-			timer = setTimeout(() => setResizing(false), 320);
-		});
-		ro.observe(el);
-		return () => {
-			ro.disconnect();
-			cancelAnimationFrame(frame);
-			clearTimeout(timer);
-		};
-	}, []);
-	return { ref, height, animate, resizing };
-}
-
 type Decision = "applied" | "kept" | "skipped";
 
 const DECIDED: Record<Decision, string> = {
@@ -353,7 +315,7 @@ function MonthlyReview({
 	);
 	// on a phone the step's buttons sit below a tall card: a new step starts at the card's top
 	const cardRef = useRef<HTMLElement>(null);
-	const stepBox = useStepHeight();
+	const stepBox = useContentHeight();
 	const firstStep = useRef(true);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs on a step change only
 	useEffect(() => {
@@ -944,7 +906,7 @@ function MovedRow({ label, text }: { label: string; text: string }) {
 	if (p && !p.target && p.done <= 0) return null;
 	return (
 		<dl>
-			<Row label={label}>
+			<Line label={label}>
 				<span className="amount">
 					{!p ? (
 						prose(text, format)
@@ -961,7 +923,7 @@ function MovedRow({ label, text }: { label: string; text: string }) {
 						whole(p.done)
 					)}
 				</span>
-			</Row>
+			</Line>
 		</dl>
 	);
 }
@@ -1021,11 +983,11 @@ function Verdict({
 				<RowList as="div" inset={0} className="border-border border-t">
 					{rate ? (
 						<dl>
-							<Row label="Savings rate">
+							<Line label="Savings rate">
 								<span className="amount font-medium">
 									<PercentText text={rate} />
 								</span>
-							</Row>
+							</Line>
 						</dl>
 					) : null}
 					{moved ? <MovedRow label="Set aside" text={moved[1]} /> : null}

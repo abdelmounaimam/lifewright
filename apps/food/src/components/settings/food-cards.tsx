@@ -12,8 +12,11 @@ import {
 	useDraft,
 } from "@lifewright/app/settings";
 import { Button } from "@lifewright/ui/button";
+import { fieldClass, FormField, useFieldErrors } from "@lifewright/ui/form";
 import { InputBase } from "@lifewright/ui/input";
 import { Anchor } from "@lifewright/ui/link";
+import { NumberInput } from "@lifewright/ui/number-input";
+import { Segmented } from "@lifewright/ui/segmented";
 import { SwitchControl } from "@lifewright/ui/switch";
 import { useRouterState } from "@tanstack/react-router";
 import {
@@ -37,10 +40,7 @@ import { useEffect, useId, useState } from "react";
 
 import { useFood, useOffline, useWrite } from "#/components/food/actions";
 import { ATTRIBUTION } from "#/components/food/attribution";
-import { fieldClass, NumberInput, useFieldErrors } from "#/components/kit/form";
 import { nums } from "#/components/kit/nums";
-import { FormField } from "#/components/kit/sheet";
-import { Segmented } from "#/components/kit/ui";
 import {
 	EQUIPMENT,
 	type Equipment,

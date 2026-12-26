@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { after, describe, test } from "node:test";
 
+import { addDays } from "@lifewright/app/dates";
 import { backup } from "@lifewright/app/routes";
 import { and, eq } from "drizzle-orm";
 
@@ -54,7 +55,6 @@ import {
 	synced,
 	TODAY,
 } from "./test-kit";
-import { addDays } from "./util";
 
 after(server.closeDb);
 

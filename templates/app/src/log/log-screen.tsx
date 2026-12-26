@@ -2,12 +2,13 @@
 // (useOptimistic); if the write fails it goes away and a message says why.
 
 import { formatDay } from "@lifewright/app/dates";
-import { RowList, useViewer, useWrite } from "@lifewright/app/screen";
+import { useViewer, useWrite } from "@lifewright/app/screen";
 import { Button } from "@lifewright/ui/button";
 import { EmptyState } from "@lifewright/ui/empty-state";
 import { Input } from "@lifewright/ui/input";
 import { PageBody, Section, SURFACE } from "@lifewright/ui/page";
 import { PageHeader } from "@lifewright/ui/page-header";
+import { RowList } from "@lifewright/ui/rows";
 import { cn } from "@lifewright/ui/utils";
 import { ListIcon, XIcon } from "lucide-react";
 import { startTransition, useOptimistic, useState } from "react";

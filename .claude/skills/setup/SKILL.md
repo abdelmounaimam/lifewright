@@ -68,6 +68,8 @@ One compact summary: them, their principles, your name, the apps and the answers
 
 ## 7. Start
 
+- Two ways to run them, and you choose from what is there. Docker is not on the computer, or does not answer (`docker info`): `pnpm lw start`, and do not install Docker for this. The person already uses Docker, or asks for it: `pnpm lw start --docker`, once. It is remembered, everything else is the same, and `pnpm lw start --no-docker` comes back. Tell them in one sentence only if they know what Docker is.
+- They looked at the apps before with `docker compose up`: that set belongs to nobody and stays apart. If its ports are taken, the command says how to stop it. What they wrote in it does not come along: say it, and write again with them what matters.
 - `pnpm lw start` builds and starts the apps. The first time takes a few minutes: say so before.
 - Open the first app in their browser and give them the code (`pnpm lw code`). Wait until they say they are in.
 - Connect yourself, for each app with `"connector": true`: `claude mcp add --transport http <id> http://127.0.0.1:<port>/api/mcp`, then `claude mcp login <id>`. Their browser opens, they type the same code and accept. You see the tools of the app in the next conversation.
@@ -76,7 +78,7 @@ One compact summary: them, their principles, your name, the apps and the answers
 
 - Do one real thing with them in the first app (their first meal, their first expense): they learn by seeing it appear on the screen.
 - Tell them the three sentences they are the most likely to say to you tomorrow, taken from their own goals.
-- Tell them how to come back tomorrow: open Claude Code **in this folder** (give its full path, and show them how on their computer). Anywhere else, you do not know them. After the computer restarts, the apps start again when they ask you.
+- Tell them how to come back tomorrow: open Claude Code **in this folder** (give its full path, and show them how on their computer). Anywhere else, you do not know them. After the computer restarts, the apps start again when they ask you (in Docker, with Docker by themselves).
 - `pnpm lw backup`, the first one.
 - Say plainly what was put aside, and that the apps open on this computer only. To have them on a phone, there is the `online` skill: it needs an account and costs a little. Offer it, do not push it.
 - End with `pnpm lw doctor`. If a line is not `ok`, it is not finished: say which.

@@ -2,6 +2,7 @@
 // ingredients and steps of one, for the servings asked), save_recipe (one of their own: every ingredient
 // matched to a food, so it logs like the book's), rate_recipe (keep or drop). Logging one is log_food.
 
+import { addDays } from "@lifewright/app/dates";
 import { z } from "zod";
 
 import {
@@ -14,7 +15,6 @@ import {
 	type RecipeView,
 	type SaveRecipeInput,
 } from "#/food/contract";
-import { addDays } from "#/food/engine/meal";
 import { scaleNutrients } from "#/food/engine/nutrients";
 import {
 	BOOK_RULES,

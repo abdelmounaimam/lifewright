@@ -6,8 +6,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { addDays } from "@lifewright/app/dates";
+
 import type { DayPoint, Entry, FoodHit, WeightEntry } from "#/food/contract";
-import { addDays } from "#/food/engine/meal";
 import { averageWindow } from "#/food/engine/progress";
 import { stateRank } from "#/food/text";
 

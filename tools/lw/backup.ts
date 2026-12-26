@@ -15,16 +15,20 @@ import { join } from "node:path";
 import type { Profile } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
 
+import { hasHeld, isInDocker, whyLost } from "./containers.ts";
 import { askDoor } from "./door.ts";
 import { onlineAddress, refuseIfMovingElsewhere } from "./hosting.ts";
 import { forgetTold } from "./look.ts";
 import { lockDown } from "./personal.ts";
 import {
 	addressOf,
+	folderOf,
+	isReallyHere,
 	runningApp,
 	startApp,
 	type Started,
 	stopApp,
+	withDocker,
 } from "./run.ts";
 import { git, read, Refusal, ROOT } from "./shell.ts";
 
@@ -91,21 +95,27 @@ function save(root: string, folder: string, name: string, text: string) {
 /**
  * Starts an app on this computer. One that has no data here but has a backup gets it back first: this is a
  * new computer, or the app came back from the internet. An empty app in its place would be saved over it.
+ * One whose data in Docker is gone, without a backup, is refused.
  */
 export async function startHere(
 	entry: Entry,
 	profile: Profile,
 	root = ROOT,
+	/** the person knows that it is lost, and starts again */
+	{ empty = false } = {},
 ): Promise<Started & { back: string | null }> {
 	const { id, name } = entry.module;
 	refuseIfMovingElsewhere(id, root);
-	const folder = join(root, ".data", id);
 	const saved = join(root, backupFile(id));
 	// there until the backup is in: a command that is cut does it again
-	const waiting = `${folder}.empty`;
-	if (!existsSync(folder) && existsSync(saved)) {
-		mkdirSync(join(root, ".data"), { recursive: true });
-		writeFileSync(waiting, "");
+	const waiting = `${folderOf(id, root)}.empty`;
+	const held = isInDocker(id, root) && hasHeld(id, root);
+	if ((existsSync(saved) || held) && !(await isReallyHere(id, root))) {
+		if (existsSync(saved)) {
+			mkdirSync(join(root, ".data"), { recursive: true });
+			writeFileSync(waiting, "");
+		} else if (!empty)
+			throw new Refusal(await withDocker(root, () => whyLost(id, name, root)));
 	}
 	const started = await startApp(entry, profile, root);
 	if (!existsSync(waiting)) return { ...started, back: null };

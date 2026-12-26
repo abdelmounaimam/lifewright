@@ -3,6 +3,9 @@
 // TypeScript, no JSX) so node tests them: what a list row says, how recents and search results are
 // grouped, where a saved meal goes, what a scan failure says, the order of a meal's lines.
 
+import { addDays } from "@lifewright/app/dates";
+import { plural } from "@lifewright/app/numbers";
+
 import type { ScanResult } from "#/food/barcode";
 import { firstLogDay, lastLogDay } from "#/food/bounds";
 import {
@@ -22,7 +25,6 @@ import {
 	type Serving,
 } from "#/food/contract";
 import {
-	addDays,
 	computedKcal,
 	densityFor,
 	type FoodFormat,
@@ -192,10 +194,6 @@ export function nameHasBrand(name: string, brand: string) {
 /** The brand a row's second line adds, or null when the name already says it. */
 export const brandAfter = (name: string, brand: string | null | undefined) =>
 	brand && !nameHasBrand(name, brand) ? brand : null;
-
-/** "1 meal", "3 meals"; "1 item", "4 items". */
-export const plural = (n: number, word: string) =>
-	`${n} ${word}${n === 1 ? "" : "s"}`;
 
 // ------------------------------------------------------------------ the add flow
 

@@ -5,6 +5,7 @@
 //   weekly check-in, monthly review: the frame sends at most one of them a day to a person
 // Whether a person wants a kind is asked by the frame (Settings, Notifications).
 
+import { addDays } from "@lifewright/app/dates";
 import type { NotificationKind, Notify } from "@lifewright/app/server";
 import { and, eq, isNotNull, isNull, like, sql } from "drizzle-orm";
 
@@ -13,7 +14,7 @@ import type { Engine, MonthClose, Nudge, Snapshot } from "#/finance/contract";
 import { textsFor } from "#/finance/engine/text";
 
 import { type Me, styleOf } from "./me";
-import { addDays, clockIn } from "./util";
+import { clockIn } from "./util";
 
 export const NOTIFICATIONS = [
 	{

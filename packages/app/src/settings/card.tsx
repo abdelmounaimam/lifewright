@@ -4,10 +4,9 @@
 
 import { ButtonBase } from "@lifewright/ui/button";
 import { SURFACE } from "@lifewright/ui/page";
+import { RowList, RowTile } from "@lifewright/ui/rows";
 import { cn } from "@lifewright/ui/utils";
 import { ChevronRightIcon, type LucideIcon } from "lucide-react";
-
-import { RowList, RowTile } from "../client/rows";
 
 export function SettingsCard({
 	title,

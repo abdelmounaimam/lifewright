@@ -8,6 +8,9 @@
 //   way out (Escape, a drag, the backdrop, the close button, the way back) loses it;
 // - a body that scrolls on its own and whose height follows its content smoothly, and a footer pinned
 //   under it for the main action;
+// - content that speaks for itself: a form or a step swapped in as `children` pins its own buttons with
+//   `<SheetFoot>` and says with `useUnsaved(changed)` that closing would lose something, so the sheet
+//   around it holds neither its state nor its footer;
 // - focus: a desktop sheet opens on its first field; a phone sheet opens on its title (no keyboard
 //   jumping up over the sheet) unless a field claims it with `data-autofocus`.
 //
@@ -26,10 +29,11 @@ import {
 } from "@ui-sdk/react/drawer";
 import { ChevronLeftIcon, XIcon } from "lucide-react";
 import * as React from "react";
+import { createPortal } from "react-dom";
 
+import { useContentHeight, useDesktop } from "../hooks";
 import { cn } from "../lib/utils";
 import { Button, ButtonBase } from "./button";
-import { useDesktop } from "./media";
 import { useBodyContainer } from "./portal";
 
 /** The sheet's header buttons (back, close): a 44 px round hit area, the ring drawn inside it. */
@@ -38,18 +42,73 @@ const navButton =
 
 const FIELD = "input, textarea, select";
 
+type SheetContent = {
+	/** the box of the footer, when a SheetFoot asked for it and it is on screen */
+	foot: HTMLElement | null;
+	setFeet: React.Dispatch<React.SetStateAction<number>>;
+	setUnsaved: React.Dispatch<React.SetStateAction<number>>;
+};
+const SheetContentContext = React.createContext<SheetContent | null>(null);
+
+/**
+ * The sheet's side of `SheetFoot` and `useUnsaved`, for a frame that shows the content of a sheet
+ * without being one (a panel in the page). Wrap the frame in `provide`, and use the `footer` and
+ * `dirty` it gives back.
+ */
+function useSheetContent({
+	footer,
+	dirty = false,
+}: {
+	footer?: React.ReactNode;
+	dirty?: boolean;
+} = {}) {
+	const [foot, setFoot] = React.useState<HTMLElement | null>(null);
+	const [feet, setFeet] = React.useState(0);
+	const [unsaved, setUnsaved] = React.useState(0);
+	const value = React.useMemo(() => ({ foot, setFeet, setUnsaved }), [foot]);
+	return {
+		footer: feet > 0 ? <div ref={setFoot} className="contents" /> : footer,
+		dirty: dirty || unsaved > 0,
+		provide: (frame: React.ReactNode) => (
+			<SheetContentContext value={value}>{frame}</SheetContentContext>
+		),
+	};
+}
+
+/** The main action of what is in the sheet, pinned in its footer in place of the `footer` prop. */
+function SheetFoot({ children }: { children: React.ReactNode }) {
+	const sheet = React.useContext(SheetContentContext);
+	const setFeet = sheet?.setFeet;
+	// before the paint: the sheet never shows a frame without its footer
+	React.useLayoutEffect(() => {
+		setFeet?.((n) => n + 1);
+		return () => setFeet?.((n) => n - 1);
+	}, [setFeet]);
+	return sheet?.foot ? createPortal(children, sheet.foot) : null;
+}
+
+/** Something typed in the sheet is not saved yet: closing it, or going back, asks first. */
+function useUnsaved(unsaved: boolean) {
+	const setUnsaved = React.useContext(SheetContentContext)?.setUnsaved;
+	React.useLayoutEffect(() => {
+		if (!unsaved) return;
+		setUnsaved?.((n) => n + 1);
+		return () => setUnsaved?.((n) => n - 1);
+	}, [unsaved, setUnsaved]);
+}
+
 function ResponsiveSheet({
 	open,
 	onOpenChange,
 	title,
 	description,
 	children,
-	footer,
+	footer: ownFooter,
 	className,
 	wide = false,
 	onBack,
 	backLabel,
-	dirty = false,
+	dirty: ownDirty = false,
 	guardBack = true,
 	bodyKey,
 	fill = false,
@@ -93,6 +152,10 @@ function ResponsiveSheet({
 	 */
 	returnFocus?: boolean;
 }) {
+	const { footer, dirty, provide } = useSheetContent({
+		footer: ownFooter,
+		dirty: ownDirty,
+	});
 	// what the confirm bar is guarding: closing the sheet, or going back to the previous content
 	const [confirm, setConfirm] = React.useState<false | "close" | "back">(false);
 	// a sheet closed or reopened by its parent never comes back asking
@@ -127,7 +190,7 @@ function ResponsiveSheet({
 	const sheet = React.useRef<HTMLDivElement>(null);
 	const heading = React.useRef<HTMLHeadingElement>(null);
 	const keepEditing = React.useRef<HTMLButtonElement>(null);
-	const measured = useBodyHeight();
+	const measured = useContentHeight();
 	const body = fill
 		? { ref: undefined, height: null, animate: false, resizing: false }
 		: measured;
@@ -179,7 +242,7 @@ function ResponsiveSheet({
 			<XIcon className="size-5" aria-hidden="true" />
 		</ButtonBase>
 	);
-	return (
+	return provide(
 		<DrawerPrimitive
 			container={useBodyContainer()}
 			open={open}
@@ -331,7 +394,7 @@ function ResponsiveSheet({
 					</div>
 				) : null}
 			</DrawerContent>
-		</DrawerPrimitive>
+		</DrawerPrimitive>,
 	);
 }
 
@@ -437,47 +500,11 @@ function useFooterHeight(active: boolean) {
 	return setEl;
 }
 
-/**
- * The body's height, measured, so the sheet grows or shrinks smoothly whenever its content does: the
- * scroll box gets the inner content's pixel height and a height transition (`height: auto` cannot
- * transition). The first measure does not animate; while the height moves the body does not scroll,
- * so no scrollbar flashes on a desktop.
- */
-function useBodyHeight() {
-	const [height, setHeight] = React.useState<number | null>(null);
-	const [animate, setAnimate] = React.useState(false);
-	const [resizing, setResizing] = React.useState(false);
-	const ref = React.useCallback((el: HTMLDivElement | null) => {
-		if (!el) return;
-		let last = -1;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		let frame = 0;
-		const ro = new ResizeObserver(() => {
-			const h = el.offsetHeight;
-			// a sub pixel change (a font settling) is not a resize worth freezing the scroll for
-			if (Math.abs(h - last) < 1) return;
-			const first = last < 0;
-			last = h;
-			setHeight(h);
-			if (first) {
-				frame = requestAnimationFrame(() => setAnimate(true));
-				return;
-			}
-			setResizing(true);
-			clearTimeout(timer);
-			timer = setTimeout(() => setResizing(false), 320);
-		});
-		ro.observe(el);
-		return () => {
-			ro.disconnect();
-			cancelAnimationFrame(frame);
-			clearTimeout(timer);
-			setHeight(null);
-			setAnimate(false);
-			setResizing(false);
-		};
-	}, []);
-	return { ref, height, animate, resizing };
-}
-
-export { ResponsiveSheet, SheetActions, SheetConfirm };
+export {
+	ResponsiveSheet,
+	SheetActions,
+	SheetConfirm,
+	SheetFoot,
+	useSheetContent,
+	useUnsaved,
+};

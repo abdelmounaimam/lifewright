@@ -8,12 +8,19 @@
 // and stars, then nudges and upcoming), so the card edges line up; the hero's strip and buttons sit
 // together at its foot. Phone: one short column, about one screen tall.
 
-import { APP, RowList } from "@lifewright/app/screen";
+import { addDays, daysBetween } from "@lifewright/app/dates";
+import { plural } from "@lifewright/app/numbers";
+import { APP } from "@lifewright/app/screen";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Card } from "@lifewright/ui/card";
 import { EmptyState } from "@lifewright/ui/empty-state";
+import { Figure } from "@lifewright/ui/figure";
 import { ButtonLink } from "@lifewright/ui/link";
 import { CARD_PAD, CARD_PAD_X, PageBody, SURFACE } from "@lifewright/ui/page";
 import { PageHeader } from "@lifewright/ui/page-header";
+import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
+import { RowList } from "@lifewright/ui/rows";
+import { STATUS, StatusPill } from "@lifewright/ui/status-pill";
 import { cn } from "@lifewright/ui/utils";
 import {
 	CalendarClockIcon,
@@ -30,21 +37,14 @@ import type {
 	UpcomingCharge,
 } from "#/finance/contract";
 import { type FigureParts, figureParts } from "#/lib/amounts";
-import {
-	addDays,
-	daysBetween,
-	glueNumbers,
-	type MoneyFormat,
-	plural,
-} from "#/lib/money";
+import { glueNumbers, type MoneyFormat } from "#/lib/money";
 import { useShown } from "#/lib/shown";
 import { useFormat } from "#/lib/use-format";
 
 import { Freshness } from "../freshness";
 import { StatusLine } from "../goals/goal-sheet";
 import { NudgeRow } from "../nudge-card";
-import { ResponsiveSheet } from "../sheet";
-import { Figure, Money, Panel, STATUS, StatusPill } from "../ui";
+import { Money, STATUS_WORD } from "../ui";
 import { AffordSheet } from "./afford-sheet";
 import { BreakdownSheet } from "./breakdown-sheet";
 import { NudgeSheet, nudgeChanges } from "./nudge-sheet";
@@ -355,7 +355,7 @@ function StarTile({ metric, onOpen }: { metric: Metric; onOpen: () => void }) {
 		figure,
 		unit,
 		qualifier,
-		flagged(metric) ? `(${STATUS[status].label})` : "",
+		flagged(metric) ? `(${STATUS_WORD[status]})` : "",
 	]
 		.filter(Boolean)
 		.join(" ");
@@ -518,7 +518,7 @@ function Upcoming({ view, today }: { view: TodayView; today: string }) {
 	const shown = all ? view.upcoming : view.upcoming.slice(0, 3);
 	const more = view.upcoming.length - shown.length;
 	return (
-		<Panel
+		<Card
 			title="Next 7 days"
 			action={
 				view.upcoming.length > 1 ? (
@@ -537,7 +537,7 @@ function Upcoming({ view, today }: { view: TodayView; today: string }) {
 			{view.upcoming.length ? (
 				<>
 					{/* hairlines from the text column (after the 36px date tile) to the card edge */}
-					<RowList inset={64} className="sm:[--row-inset:68px]!">
+					<RowList insetSm={68}>
 						{shown.map((c) => (
 							<UpcomingRow key={`${c.day}-${c.label}`} c={c} today={today} />
 						))}
@@ -566,7 +566,7 @@ function Upcoming({ view, today }: { view: TodayView; today: string }) {
 					Nothing due in the next 7 days.
 				</div>
 			)}
-		</Panel>
+		</Card>
 	);
 }
 
@@ -660,7 +660,7 @@ export function TodayScreen({
 				{/* the top row's columns, so the cards' edges line up across both rows */}
 				<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
 					{/* one card like "Next 7 days": each nudge a row opening its sheet, the hairline at the title's column */}
-					<Panel
+					<Card
 						id="nudges"
 						title={nudges.length ? "Worth a look" : "All calm"}
 						className="overflow-hidden"
@@ -668,7 +668,7 @@ export function TodayScreen({
 					>
 						{nudges.length ? (
 							// hairlines from the text column (after the 20px icon) to the card edge
-							<RowList inset={48} className="sm:[--row-inset:52px]!">
+							<RowList inset={48} insetSm={52}>
 								{nudges.map((n) => (
 									<li key={n.key}>
 										<NudgeRow nudge={n} onOpen={() => openNudge(n)} />
@@ -681,7 +681,7 @@ export function TodayScreen({
 								help.
 							</p>
 						)}
-					</Panel>
+					</Card>
 
 					<Upcoming view={view} today={day} />
 				</div>

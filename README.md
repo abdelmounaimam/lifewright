@@ -16,13 +16,27 @@ You need [Claude Code](https://claude.com/claude-code), and nothing else that yo
    > Clone https://github.com/abdelmounaimam/lifewright into a new folder, read its CLAUDE.md, and set me up.
 2. Answer its questions, about twenty minutes. "I don't know" is a good answer.
 
-It installs what is missing, makes a private copy for you, starts the apps you chose and connects itself to them.
+It installs what is missing, makes a private copy for you, starts the apps you chose and connects itself to them. With or without [Docker](https://www.docker.com): it looks at what your computer has, and you can change your mind later. What your apps hold goes with them; Claude, notifications and a bank are then connected again.
+
+### Or only look at the apps, with Docker alone
+
+An up to date Docker Desktop, or Docker Engine 28 or later with Compose 2.20.3 or later, and nothing else. With an older engine, the other computers of your network could reach the apps.
+
+```
+git clone https://github.com/abdelmounaimam/lifewright
+cd lifewright
+docker compose up
+```
+
+The first time takes a few minutes. It then says the address of each app and the code to sign in; `docker compose run --rm first-start code` says the code again. The apps open on your computer only, know nothing about you, and keep what you write in them. After an update of the code: `docker compose up --build`.
+
+There is no assistant in it yet. When you want yours, do step 1 above: it asks its questions and starts a set of your own, empty.
 
 ## Thinking comes first
 
 An assistant can build an app in an hour. That does not make it a good one. Before it builds anything, yours works out with you what result you want, what really produces it, **whose knowledge should be behind it** (a coach you follow, books you trust, an official table), how this kind of app usually fails, and how you will both know that it works. It ends with one page that you say yes to, or with "you do not need an app for this". Without that page, the command that creates an app refuses.
 
-Three of these pages to read: [training](apps/training/WHY.md), [money](apps/money/WHY.md), [food](apps/food/WHY.md).
+Five of these pages to read: [training](apps/training/WHY.md), [money](apps/money/WHY.md), [food](apps/food/WHY.md), [jobs](apps/jobs/WHY.md), [housing](apps/housing/WHY.md).
 
 ## What makes it work
 

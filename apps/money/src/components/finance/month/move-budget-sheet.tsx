@@ -6,15 +6,23 @@
 // Uncategorised) neither give nor take. Only envelopes with money free this month are offered. When
 // nothing can give to the envelope chosen, the sheet says why with a Done button instead of an empty
 // picker and a disabled Move. A move the server still refuses says why under the form. Amounts keep
-// their cents, the amount filled in. Nothing is framed as a failure. The form (useCoverForm) is also
+// their cents, the amount filled in. Nothing is framed as a failure. The form (CoverForm) is also
 // swapped into an envelope's sheet in place, with "‹ Groceries" back to the envelope.
 
 import { APP, errorText } from "@lifewright/app/screen";
-import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Button } from "@lifewright/ui/button";
+import { FormField, HiddenSubmit, useFieldErrors } from "@lifewright/ui/form";
+import {
+	ResponsiveSheet,
+	SheetActions,
+	SheetFoot,
+	useUnsaved,
+} from "@lifewright/ui/responsive-sheet";
+import { SelectField } from "@lifewright/ui/select-field";
 import { toast } from "@lifewright/ui/sonner";
 import { Spinner } from "@lifewright/ui/spinner";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import type { EnvelopeId, EnvelopeStatus, MonthView } from "#/finance/contract";
 import {
@@ -29,8 +37,7 @@ import { actions } from "#/lib/actions";
 import type { MoneyFormat } from "#/lib/money";
 import { useFormat } from "#/lib/use-format";
 
-import { MoneyInput, NativeSelect, useFieldErrors } from "../form";
-import { FormField, ResponsiveSheet, SheetActions } from "../sheet";
+import { MoneyInput } from "../form";
 
 /** money free this month: what is left of the plan, or of a provision's pot (the server's cap too) */
 const room = donorLeft;
@@ -142,23 +149,41 @@ function pickDonor(
 	);
 }
 
+/** What the form opens on: the envelope to cover, the donor the engine advises (else the one with the most
+ * room) and the gap. */
+function startOf(
+	view: MonthView,
+	toInitial: EnvelopeId | null,
+	format: MoneyFormat,
+) {
+	const ctx = moveContextOf(view);
+	const movable = view.envelopes.filter(movableKind);
+	const over = movable.filter((e) => room(e) < 0);
+	// the first overrun something can cover, else the first overrun (the sheet then says why)
+	const to: EnvelopeId | "" =
+		toInitial ??
+		over.find((e) => allowedDonors(movable, e.envelope, ctx).length > 0)
+			?.envelope ??
+		over[0]?.envelope ??
+		"";
+	const from: EnvelopeId | "" = pickDonor(movable, to, ctx);
+	return { to, from, amount: startAmount(movable, to, from, ctx, format) };
+}
+
 /**
- * The cover form's state, body and footer, so it can sit in its own sheet (MoveBudgetSheet, from the
- * Envelopes card) or be swapped into an envelope's sheet in place ("‹ Groceries" back to it). `active`
- * starts it over (the sheet opening, or the envelope sheet switching to it); `lockTo` hides the "Cover"
- * picker when the envelope is already the subject. `dirty` is true once what was filled in has changed.
+ * The cover form, in its own sheet (MoveBudgetSheet, from the Envelopes card) or swapped into an
+ * envelope's sheet in place ("‹ Groceries" back to it). `lockTo` hides the "Cover" picker when the
+ * envelope is already the subject.
  */
-export function useCoverForm({
+export function CoverForm({
 	view,
 	to: toInitial,
-	active,
 	lockTo = false,
 	onDone,
 }: {
 	view: MonthView;
 	/** the envelope to cover, when opened from its row or its sheet */
 	to: EnvelopeId | null;
-	active: boolean;
 	lockTo?: boolean;
 	/** after the move (or "Done" when nothing can give): close the sheet */
 	onDone: () => void;
@@ -175,39 +200,16 @@ export function useCoverForm({
 	const short = ctx.short === true;
 	const movable = view.envelopes.filter(movableKind);
 	const over = movable.filter((e) => room(e) < 0);
-	const [to, setTo] = useState<EnvelopeId | "">("");
-	const [from, setFrom] = useState<EnvelopeId | "">("");
-	const [amount, setAmount] = useState("");
-	// what was filled in on opening: changing any of it makes the form dirty (the discard guard)
-	const [initial, setInitial] = useState({ to: "", from: "", amount: "" });
+	const [initial] = useState(() => startOf(view, toInitial, format));
+	const [to, setTo] = useState(initial.to);
+	const [from, setFrom] = useState(initial.from);
+	const [amount, setAmount] = useState(initial.amount);
 	const { formRef, errors, check, clear, reset } = useFieldErrors<
 		"to" | "from" | "amount"
 	>();
-
-	// on open: the envelope to cover, its gap, and the donor the engine advises (else the most room)
-	useEffect(() => {
-		if (!active) return;
-		// the first overrun something can cover, else the first overrun (the sheet then says why)
-		const target =
-			toInitial ??
-			over.find((e) => allowedDonors(movable, e.envelope, ctx).length > 0)
-				?.envelope ??
-			over[0]?.envelope ??
-			"";
-		const donor = pickDonor(movable, target, ctx);
-		const start = startAmount(movable, target, donor, ctx, format);
-		setTo(target);
-		setFrom(donor);
-		setAmount(start);
-		setInitial({ to: target, from: donor, amount: start });
-		setRefusal(null);
-		reset();
-		// oxlint-disable-next-line react-hooks/exhaustive-deps -- computed once per opening
-	}, [active, toInitial]);
-
-	const dirty =
-		active &&
-		(to !== initial.to || from !== initial.from || amount !== initial.amount);
+	useUnsaved(
+		to !== initial.to || from !== initial.from || amount !== initial.amount,
+	);
 	const cents = parseAmount(amount);
 	const donors = allowedDonors(movable, to, ctx);
 	const source = donors.find((e) => e.envelope === from);
@@ -299,7 +301,7 @@ export function useCoverForm({
 		</>
 	);
 
-	const body = (
+	return (
 		<form
 			ref={formRef}
 			noValidate
@@ -311,7 +313,7 @@ export function useCoverForm({
 		>
 			{over.length && !(lockTo && toInitial) ? (
 				<FormField label="Cover" htmlFor={`${id}-to`} error={errors.to}>
-					<NativeSelect
+					<SelectField
 						id={`${id}-to`}
 						value={to}
 						invalid={Boolean(errors.to)}
@@ -326,16 +328,11 @@ export function useCoverForm({
 							// empty when it is not over: never the last envelope's gap
 							setAmount(startAmount(movable, next, donor, ctx, format));
 						}}
-					>
-						<option value="" disabled>
-							Choose an envelope
-						</option>
-						{movable.map((e) => (
-							<option key={e.envelope} value={e.envelope}>
-								{option(e)}
-							</option>
-						))}
-					</NativeSelect>
+						options={[
+							{ value: "", label: "Choose an envelope", disabled: true },
+							...movable.map((e) => ({ value: e.envelope, label: option(e) })),
+						]}
+					/>
 				</FormField>
 			) : null}
 			{empty ? (
@@ -354,7 +351,7 @@ export function useCoverForm({
 								: undefined
 						}
 					>
-						<NativeSelect
+						<SelectField
 							id={`${id}-from`}
 							value={from}
 							invalid={Boolean(errors.from)}
@@ -368,16 +365,11 @@ export function useCoverForm({
 								clear("from");
 								clear("amount");
 							}}
-						>
-							<option value="" disabled>
-								Choose an envelope
-							</option>
-							{donors.map((e) => (
-								<option key={e.envelope} value={e.envelope}>
-									{option(e)}
-								</option>
-							))}
-						</NativeSelect>
+							options={[
+								{ value: "", label: "Choose an envelope", disabled: true },
+								...donors.map((e) => ({ value: e.envelope, label: option(e) })),
+							]}
+						/>
 					</FormField>
 					<FormField
 						label="Amount"
@@ -397,11 +389,10 @@ export function useCoverForm({
 					</FormField>
 				</>
 			)}
-			<ButtonBase type="submit" hidden />
+			<HiddenSubmit />
+			<SheetFoot>{footer}</SheetFoot>
 		</form>
 	);
-
-	return { body, footer, dirty };
 }
 
 /** One line under the cover form's title, wherever it is shown. */
@@ -420,22 +411,14 @@ export function MoveBudgetSheet({
 	/** the envelope to cover, when opened from its row */
 	to: EnvelopeId | null;
 }) {
-	const form = useCoverForm({
-		view,
-		to,
-		active: open,
-		onDone: () => onOpenChange(false),
-	});
 	return (
 		<ResponsiveSheet
 			open={open}
 			onOpenChange={onOpenChange}
 			title="Cover overspending"
 			description={COVER_DESCRIPTION}
-			dirty={form.dirty}
-			footer={form.footer}
 		>
-			{form.body}
+			<CoverForm view={view} to={to} onDone={() => onOpenChange(false)} />
 		</ResponsiveSheet>
 	);
 }

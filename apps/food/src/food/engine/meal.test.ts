@@ -1,16 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import {
-	addDays,
-	dayInTz,
-	dayRange,
-	daysBetween,
-	isDay,
-	diaryDay,
-	suggestMeal,
-	wallClock,
-} from "./meal";
+import { dayInTz, dayRange, diaryDay, suggestMeal, wallClock } from "./meal";
 
 /** one hour ahead of UTC, two in summer */
 const BERLIN = "Europe/Berlin";
@@ -91,30 +82,11 @@ describe("dayInTz", () => {
 	});
 });
 
-describe("day arithmetic", () => {
-	it("addDays across months, years and DST", () => {
-		assert.equal(addDays("2026-11-30", 1), "2026-12-01");
-		assert.equal(addDays("2026-12-31", 1), "2027-01-01");
-		assert.equal(addDays("2026-03-01", -1), "2026-02-28");
-		assert.equal(addDays("2028-03-01", -1), "2028-02-29");
-		assert.equal(addDays("2026-03-28", 2), "2026-03-30");
-		assert.equal(addDays("2026-10-24", 2), "2026-10-26");
-	});
-	it("daysBetween and dayRange", () => {
-		assert.equal(daysBetween("2026-11-15", "2026-11-21"), 6);
-		assert.equal(daysBetween("2026-11-21", "2026-11-15"), -6);
-		assert.equal(daysBetween("2026-03-28", "2026-03-30"), 2);
-		assert.deepEqual(dayRange("2026-10-24", "2026-10-26"), [
-			"2026-10-24",
-			"2026-10-25",
-			"2026-10-26",
-		]);
-		assert.deepEqual(dayRange("2026-10-26", "2026-10-24"), []);
-	});
-	it("isDay", () => {
-		assert.ok(isDay("2026-11-21"));
-		assert.ok(!isDay("2026-02-30"));
-		assert.ok(!isDay("2026-11-21T00:00"));
-		assert.ok(!isDay("21/11/2026"));
-	});
+it("every day from one to another", () => {
+	assert.deepEqual(dayRange("2026-10-24", "2026-10-26"), [
+		"2026-10-24",
+		"2026-10-25",
+		"2026-10-26",
+	]);
+	assert.deepEqual(dayRange("2026-10-26", "2026-10-24"), []);
 });

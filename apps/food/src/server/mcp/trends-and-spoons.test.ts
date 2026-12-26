@@ -5,8 +5,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { addDays } from "@lifewright/app/dates";
+
 import type { FoodHit, ProgressView, WeightEntry } from "#/food/contract";
-import { addDays } from "#/food/engine/meal";
 import { stateRank } from "#/food/text";
 
 import { asked, on, sp } from "./test-kit.ts";

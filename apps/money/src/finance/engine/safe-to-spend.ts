@@ -1,5 +1,7 @@
 // Safe to spend: main balance minus everything already promised before the next payday.
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import type {
 	Cents,
 	Day,
@@ -19,7 +21,7 @@ import {
 	RESERVED_POTS,
 } from "./budget";
 import type { Ctx } from "./context";
-import { addDays, diffDays, weekday } from "./dates";
+import { weekday } from "./dates";
 import type { BudgetMonth } from "./months";
 import { dueBetween } from "./recurring";
 import { ratio } from "./util";
@@ -228,7 +230,7 @@ export function flexiblePace(c: Ctx): Cents {
 	const flex = plan.lines
 		.filter((l) => envelopeKind(l.envelope) === "flexible")
 		.reduce((t, l) => t + l.amountCents, 0);
-	return Math.round(flex / (diffDays(m.start, m.end) + 1));
+	return Math.round(flex / (daysBetween(m.start, m.end) + 1));
 }
 
 /**
@@ -296,7 +298,7 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 		const plan = c.plan(m.key);
 		const t = c.ledger.monthUpTo(m, today);
 		const nextPayday = addDays(m.end, 1);
-		const daysLeft = Math.max(1, diffDays(today, nextPayday));
+		const daysLeft = Math.max(1, daysBetween(today, nextPayday));
 		const salaryPending = !m.payday && m.expected && c.cal.paydays.length > 0;
 
 		const main = c.balances.mainNow();

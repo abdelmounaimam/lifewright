@@ -5,19 +5,23 @@
 // scan finds it first. Nothing is sent to Open Food Facts.
 
 import { Button } from "@lifewright/ui/button";
-import { InputBase } from "@lifewright/ui/input";
-import { TriangleAlertIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
-
+import { Disclosure } from "@lifewright/ui/disclosure";
 import {
 	fieldClass,
+	FormField,
+	HiddenSubmit,
 	invalidProps,
-	NativeSelect,
-	NumberInput,
 	useFieldErrors,
-} from "#/components/kit/form";
-import { FormField } from "#/components/kit/sheet";
-import { Disclosure, Segmented, Well } from "#/components/kit/ui";
+} from "@lifewright/ui/form";
+import { InputBase } from "@lifewright/ui/input";
+import { NumberInput } from "@lifewright/ui/number-input";
+import { SheetFoot, useUnsaved } from "@lifewright/ui/responsive-sheet";
+import { Segmented } from "@lifewright/ui/segmented";
+import { SelectField } from "@lifewright/ui/select-field";
+import { Well } from "@lifewright/ui/well";
+import { TriangleAlertIcon } from "lucide-react";
+import { useId, useRef, useState } from "react";
+
 import type { Basis, Food, FoodState, Macros, Serving } from "#/food/contract";
 import { computedKcal, energyCheck, labelErrors, NBSP } from "#/food/engine";
 import { useFormat } from "#/lib/use-format";
@@ -25,7 +29,6 @@ import { useFormat } from "#/lib/use-format";
 import { useFood, useWrite } from "./actions";
 import type { LabelPrefill } from "./food-panel";
 import { kcalFix } from "./ops";
-import { HiddenSubmit, SheetFooter } from "./sheet-footer";
 
 const STATES: { value: string; label: string }[] = [
 	{ value: "", label: "Not set" },
@@ -50,14 +53,10 @@ type Key =
 
 export function LabelForm({
 	prefill,
-	footer,
 	onSaved,
-	onDirty,
 }: {
 	prefill: LabelPrefill;
-	footer: HTMLElement | null;
 	onSaved: (f: Food) => void;
-	onDirty?: (d: boolean) => void;
 }) {
 	const {
 		energyOf,
@@ -107,9 +106,7 @@ export function LabelForm({
 	}));
 	const [f, setF] = useState(start);
 	const dirty = JSON.stringify(f) !== JSON.stringify(start);
-	useEffect(() => {
-		onDirty?.(dirty);
-	}, [dirty, onDirty]);
+	useUnsaved(dirty);
 	const set =
 		<K extends keyof typeof f>(k: K) =>
 		(v: (typeof f)[K]) => {
@@ -369,17 +366,12 @@ export function LabelForm({
 				</div>
 			) : null}
 			<FormField label="State when weighed" htmlFor={`${id}-state`}>
-				<NativeSelect
+				<SelectField
 					id={`${id}-state`}
 					value={f.state ?? ""}
 					onChange={(v) => set("state")(v as typeof f.state)}
-				>
-					{STATES.map((s) => (
-						<option key={s.value} value={s.value}>
-							{s.label}
-						</option>
-					))}
-				</NativeSelect>
+					options={STATES}
+				/>
 			</FormField>
 			<Disclosure
 				label="More values"
@@ -421,7 +413,7 @@ export function LabelForm({
 				</div>
 			</Disclosure>
 			<HiddenSubmit />
-			<SheetFooter el={footer}>
+			<SheetFoot>
 				<Button
 					type="button"
 					size="lg"
@@ -431,7 +423,7 @@ export function LabelForm({
 				>
 					{asking ? "Save anyway" : "Save food"}
 				</Button>
-			</SheetFooter>
+			</SheetFoot>
 		</form>
 	);
 }

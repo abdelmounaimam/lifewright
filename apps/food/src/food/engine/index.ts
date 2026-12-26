@@ -31,11 +31,8 @@ export {
 	NNBSP,
 } from "./format";
 export {
-	addDays,
 	dayInTz,
 	dayRange,
-	daysBetween,
-	isDay,
 	LATE_NIGHT_END,
 	MEAL_BOUNDS,
 	diaryDay,

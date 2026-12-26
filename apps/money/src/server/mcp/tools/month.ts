@@ -1,10 +1,10 @@
 // get_month and search_transactions: the "understand" tools.
 
+import { addDays } from "@lifewright/app/dates";
 import { z } from "zod";
 
 import { CATEGORIES, type CategoryCode } from "#/bank/categorize";
 import type { MonthView, Shown, TransactionQuery } from "#/finance/contract";
-import { addDays } from "#/finance/engine/dates";
 import { categoryIsTheirs } from "#/lib/categories";
 
 import { data, defineTool, READ } from "../define";

@@ -1,11 +1,12 @@
 // Savings: E1 to E7 (the savings transfer, exceptional income, a raise, the 10 % floor, an ended charge),
 // and W8 (an ended bill, as a win).
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import type { Nudge } from "../../contract";
 import { ENVELOPE_BY_ID } from "../../envelopes";
 import { envelopeStatuses, hasMealVouchers, mealVouchersFor } from "../budget";
 import type { Ctx } from "../context";
-import { addDays, diffDays } from "../dates";
 import { monthNumbers } from "../month-view";
 import { replacementOf } from "../recurring";
 import {
@@ -230,7 +231,7 @@ function floorRule(c: Ctx): Nudge[] {
 	if (
 		num.incomeProjected > 0 &&
 		num.rateProjected < 0.1 &&
-		diffDays(m.start, today) >= 4
+		daysBetween(m.start, today) >= 4
 	) {
 		const kept = num.incomeProjected - num.spentProjected;
 		const floor = Math.round(num.incomeProjected * 0.1);
@@ -300,7 +301,7 @@ function endedChargeRules(c: Ctx): Nudge[] {
 			ENVELOPE_BY_ID[r.envelope].kind !== "fixed"
 		)
 			continue;
-		if (diffDays(r.lastDay, today) > 120 || replacementOf(r, c.recurring))
+		if (daysBetween(r.lastDay, today) > 120 || replacementOf(r, c.recurring))
 			continue;
 		const monthly =
 			r.cadence === "yearly"

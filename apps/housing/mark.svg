@@ -1,0 +1,9 @@
+<!-- The logo, and every icon made from it: a door ajar and its step on a 32 by 32 grid, in currentColor. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 22V9.5A1.5 1.5 0 0 1 11.5 8h9A1.5 1.5 0 0 1 22 9.5V22" stroke-width="1.75" />
+    <path d="M10 8.75l6.5 2.25v13L10 22" stroke-width="1.5" />
+    <path d="M7 25.25h18" stroke-width="1.75" />
+  </g>
+  <circle cx="14" cy="17" r="1.1" fill="currentColor" />
+</svg>

@@ -8,7 +8,7 @@ import {
 } from "@lifewright/app/screen";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { ScreenSkeleton } from "#/components/finance/skeleton";
+import { TodaySkeleton } from "#/components/finance/skeleton";
 import { TodayScreen } from "#/components/finance/today/today-screen";
 import { getToday } from "#/server/finance/api.functions";
 
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_app/")({
 		const asOf = cachedAt(view);
 		return { view, asOf, fromCache: asOf !== undefined };
 	},
-	pendingComponent: () => <ScreenSkeleton title="Today" kind="today" />,
+	pendingComponent: TodaySkeleton,
 	errorComponent: (p) => <ScreenError {...p} title="Today" />,
 	component: Today,
 });

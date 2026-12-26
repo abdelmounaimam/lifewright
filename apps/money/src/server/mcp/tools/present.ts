@@ -6,6 +6,7 @@
 // cleaned (one line, capped, IBANs and card numbers masked), never inside a summary sentence.
 // No tool returns an IBAN, an account id or any other bank identifier.
 
+import { addDays, isDay } from "@lifewright/app/dates";
 import { z } from "zod";
 
 import { CATEGORY_BY_CODE, type CategoryCode } from "#/bank/categorize";
@@ -24,7 +25,6 @@ import {
 	type TxRow,
 	type UpcomingCharge,
 } from "#/finance/contract";
-import { addDays } from "#/finance/engine/dates";
 import { plain, textsFor } from "#/finance/engine/text";
 import { formatFor, type MoneyStyle, toCents as centsOf } from "#/lib/money";
 
@@ -56,9 +56,6 @@ export const kitOf = (o: {
 	currency: o.style.currency,
 	...wordsFor(o.style, o.today),
 });
-
-const isDay = (d: unknown): d is Day =>
-	typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
 
 /** Amounts, days and months as this person reads them. */
 function wordsFor(style: MoneyStyle, today: Day) {
@@ -113,7 +110,7 @@ function wordsFor(style: MoneyStyle, today: Day) {
 
 	/** "today", "tomorrow", "Mon 30 Nov", "Thu 31 Dec 2027" (year only when it is not this year). */
 	function dayText(day: Day | null | undefined): string {
-		if (!isDay(day)) return "an unknown date";
+		if (!day || !isDay(day)) return "an unknown date";
 		if (day === today) return "today";
 		if (day === addDays(today, 1)) return "tomorrow";
 		if (day === addDays(today, -1)) return "yesterday";

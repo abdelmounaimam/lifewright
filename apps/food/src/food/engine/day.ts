@@ -1,6 +1,8 @@
 // The day view: the four meals, totals, what is left against the targets, the day's status
 // and one neutral sentence.
 
+import { addDays } from "@lifewright/app/dates";
+
 import {
 	type Day,
 	type DayStatus,
@@ -14,7 +16,6 @@ import {
 	type WeightEntry,
 } from "../contract";
 import type { FoodFormat } from "./format";
-import { addDays } from "./meal";
 import { sumNutrients } from "./nutrients";
 
 /** A day is complete when marked by hand, or with at least MIN_MEALS meals holding a line and

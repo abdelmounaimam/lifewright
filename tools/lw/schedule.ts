@@ -66,7 +66,7 @@ export function lastDue(times: string[], now = new Date()): Date {
 /** Where the programs are. A version manager puts its folder behind a link that dies with the terminal:
  * the folder itself is kept. */
 export function pathForTimer(): string {
-	const found = ["claude", "git", "pnpm", "railway"].flatMap(
+	const found = ["claude", "docker", "git", "pnpm", "railway"].flatMap(
 		(name) => findProgram(name) ?? [],
 	);
 	return [

@@ -66,6 +66,9 @@ export const collectedSchema = z.strictObject({
 	sources: z.array(sourceSchema).min(1).max(50),
 	/** what the code itself left out, counted by reason: "too expensive": 12 */
 	leftOut: leftOutSchema.default({}),
+	/** what only the app needs of this look, as `run.back` in its `take`, which parses it: the things that
+	 * are gone, the titles left out. The answer to `given` */
+	back: z.unknown().optional(),
 });
 
 export const runSchema = z.strictObject({
@@ -84,12 +87,14 @@ export const runSchema = z.strictObject({
 		before: count,
 		/** new, and sent */
 		kept: count,
-		/** new, and left for the next run: a run judges a limited number */
+		/** left for the next run, which judges a limited number: new, or judged with rules that changed */
 		waiting: count,
 		leftOut: leftOutSchema,
 	}),
 	/** ids that an earlier run sent and that are left out now, because the rules changed */
 	dropped: z.array(z.string()).max(5000),
+	/** what the collect gives back to its app. Strangers wrote some of it */
+	back: z.unknown().optional(),
 });
 export type Run = z.output<typeof runSchema>;
 
@@ -118,7 +123,7 @@ export const workSchema = z.strictObject({
 });
 
 /** The last run, as the app shows it. */
-export type LastRun = Omit<Run, "dropped"> & {
+export type LastRun = Omit<Run, "dropped" | "back"> & {
 	/** the last time all went well; null: never */
 	lastGoodAt: string | null;
 	staleAfterHours: number;
@@ -147,14 +152,29 @@ export type WaitingRequest = Request & {
 	means: string;
 };
 
+/** What the app knows today and the profile does not (createAppServer, `computer.now`). */
+export type Now = {
+	/** answers changed in the app since setup, by the id of their question. They win over the profile, for
+	 * the collect and for the judge; null: the default again */
+	answers?: Answers;
+	/** what only the collect needs: the pages they follow, the ids it need not read */
+	given?: unknown;
+	/** ids of the things they decided on: rules that change judge none of them again */
+	decided?: string[];
+};
+
 export type CollectContext = {
-	/** their answers to the questions of module.json, defaults included; null: not answered */
+	/** their answers to the questions of module.json, as they are in the app today, defaults included;
+	 * null: not answered */
 	answers: Answers;
+	/** what the app gives to its collect (`computer.now`); null: nothing. Parse it */
+	given: unknown;
 	/** place, language, currency, principles */
 	subject: Subject;
 	/** what they asked for in the app and that waits */
 	requests: WaitingRequest[];
-	/** which of these ids an earlier run dealt with: no need to read their page again, nor to return them */
+	/** which of these ids an earlier run dealt with: no need to read their page again, nor to return them.
+	 * Returned all the same, they bring their newer facts and cost no verdict */
 	known: (ids: string[]) => Set<string>;
 	/** a line for whoever reads the run */
 	log: (text: string) => void;

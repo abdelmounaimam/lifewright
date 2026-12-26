@@ -1,4 +1,4 @@
-import { Terms, pageHead } from "@lifewright/app/legal";
+import { pageHead, Terms } from "@lifewright/app/legal";
 import { Anchor } from "@lifewright/ui/link";
 import { createFileRoute } from "@tanstack/react-router";
 

@@ -1,18 +1,19 @@
+import { addDays, isDay } from "@lifewright/app/dates";
 import {
 	cachedAt,
 	networkFailure,
 	pageHead,
 	ScreenError,
 } from "@lifewright/app/screen";
+import { PageSkeleton } from "@lifewright/ui/page-skeleton";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { weekStart } from "#/components/food/bits";
 import { TodayOffline, TodayScreen } from "#/components/food/today-screen";
-import { ScreenSkeleton } from "#/components/kit/skeleton";
 import { lastLogDay } from "#/food/bounds";
 import type { DayPoint } from "#/food/contract";
-import { addDays, diaryDay, isDay } from "#/food/engine";
+import { diaryDay } from "#/food/engine";
 import { liveFood } from "#/lib/food-live";
 
 // Today (/?day=2026-11-20 for another day): the day's view, and the statuses of its week for the strip.
@@ -58,7 +59,7 @@ export const Route = createFileRoute("/_app/")({
 		return { view, week, ideas, today, day, asOf, fromCache };
 	},
 	head: pageHead("Today"),
-	pendingComponent: () => <ScreenSkeleton title="Today" kind="hero" />,
+	pendingComponent: () => <PageSkeleton title="Today" kind="hero" />,
 	errorComponent: (p) => <ScreenError title="Today" {...p} />,
 	component: Today,
 });

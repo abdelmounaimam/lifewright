@@ -85,8 +85,18 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 		await import("@lifewright/core/profile/server");
 	const { readRegistry, profileProblems } =
 		await import("@lifewright/core/registry");
+	const { dockerProblem, needsDocker } = await import("./containers.ts");
 	const { entries, problems } = readRegistry(root);
 	for (const p of problems) checks.push({ what: "Modules", ok: false, fix: p });
+
+	if (needsDocker(root)) {
+		const problem = dockerProblem();
+		checks.push({
+			what: "Docker, where the apps of this copy run",
+			ok: problem === null,
+			fix: problem ?? undefined,
+		});
+	}
 
 	if (isDeveloper(root)) return checks;
 	try {

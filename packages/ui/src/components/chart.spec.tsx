@@ -3,6 +3,7 @@
 // value.
 
 import { render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, test, vi } from "vite-plus/test";
 
 import {
@@ -40,6 +41,18 @@ const data = [
 ];
 
 describe("chart", () => {
+	test("is an empty box on the server, which has no size to draw it in", () => {
+		const html = renderToString(
+			<ChartContainer id="flow" config={config} className="h-52">
+				<BarChart data={data}>
+					<Bar dataKey="saved" />
+				</BarChart>
+			</ChartContainer>,
+		);
+		expect(html).toContain("h-52");
+		expect(html).not.toContain("<svg");
+	});
+
 	test("writes each series' colour as a variable, for the light and the dark theme", () => {
 		const { container } = render(
 			<ChartContainer id="flow" config={config}>

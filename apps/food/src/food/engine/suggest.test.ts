@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { addDays } from "@lifewright/app/dates";
+
 import type {
 	DayView,
 	Equipment,
@@ -15,7 +17,6 @@ import { RECIPES } from "#/food/recipes/book";
 import { CIQUAL, ciqualFood } from "#/food/sources/ciqual";
 
 import { dayView } from "./day";
-import { addDays } from "./meal";
 import type { RecipeFoods } from "./recipes";
 import {
 	mealBudget,

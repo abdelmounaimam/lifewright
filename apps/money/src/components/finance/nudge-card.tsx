@@ -6,6 +6,7 @@
 // and the buttons. Rows share one card, separated by hairlines set by the list.
 
 import { ButtonBase } from "@lifewright/ui/button";
+import { STATUS } from "@lifewright/ui/status-pill";
 import { cn } from "@lifewright/ui/utils";
 import { ChevronRightIcon, SparklesIcon } from "lucide-react";
 
@@ -14,7 +15,7 @@ import { amountSource } from "#/lib/amounts";
 import { glueNumbers, type MoneyFormat } from "#/lib/money";
 import { useFormat } from "#/lib/use-format";
 
-import { STATUS } from "./ui";
+import { STATUS_WORD } from "./ui";
 
 /**
  * The title said as the move when the message names exactly one, without its amount (the hero already
@@ -87,7 +88,6 @@ export function NudgeRow({
 	onOpen: () => void;
 }) {
 	const format = useFormat();
-	const s = STATUS[nudge.status];
 	const title = glueNumbers(actionTitle(nudge, format));
 	const over = overTitle(title, format);
 	return (
@@ -96,7 +96,11 @@ export function NudgeRow({
 			onClick={onOpen}
 			aria-haspopup="dialog"
 			// an overrun row is said as one phrase: "Needs a move: Eating out & fun, £8 over"
-			aria-label={over ? `${s.label}: ${over[0]}, ${over[1]}` : undefined}
+			aria-label={
+				over
+					? `${STATUS_WORD[nudge.status]}: ${over[0]}, ${over[1]}`
+					: undefined
+			}
 			className="pressable flex min-h-13 w-full items-center gap-3 px-4 py-3 text-left font-medium text-body leading-snug outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-muted sm:px-5"
 		>
 			<NudgeIcon nudge={nudge} />
@@ -112,7 +116,7 @@ export function NudgeRow({
 			) : (
 				<span className="min-w-0 flex-1 text-pretty">
 					<span className="sr-only">
-						{nudge.win ? "Win: " : `${s.label}: `}
+						{nudge.win ? "Win: " : `${STATUS_WORD[nudge.status]}: `}
 					</span>
 					{title}
 				</span>

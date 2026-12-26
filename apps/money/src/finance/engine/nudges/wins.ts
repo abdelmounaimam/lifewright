@@ -1,10 +1,11 @@
 // Wins: W1 to W7, what went well, said once.
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import type { Nudge } from "../../contract";
 import { envelopeStatuses, FLEXIBLE } from "../budget";
 import { closeMonth, closingNetWorth, pastMonths } from "../close";
 import type { Ctx } from "../context";
-import { addDays, diffDays } from "../dates";
 import { debtView } from "../debt";
 import { monthNumbers } from "../month-view";
 import { firstLevelTarget } from "../safe-to-spend";
@@ -81,7 +82,7 @@ export function winRules(c: Ctx): Nudge[] {
 	const prev = pastMonths(c, 12);
 	const last = prev[0];
 	// net worth is read at month end (closingNetWorth, as the history), never day to day
-	if (last && prev[1] && diffDays(m.start, today) <= 14) {
+	if (last && prev[1] && daysBetween(m.start, today) <= 14) {
 		const nw = closingNetWorth(c, last);
 		if (nw > 0 && closingNetWorth(c, prev[1]) <= 0) {
 			let first = today;
@@ -106,7 +107,7 @@ export function winRules(c: Ctx): Nudge[] {
 			);
 		}
 	}
-	if (last && diffDays(m.start, today) <= 14 && last.payday) {
+	if (last && daysBetween(m.start, today) <= 14 && last.payday) {
 		const lastNum = monthNumbers(c, last);
 		const rates = prev
 			.filter((p) => p.payday)

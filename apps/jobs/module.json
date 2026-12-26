@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "id": "jobs",
+  "name": "Callback",
+  "tagline": "The few offers worth an application, and what the search really gives.",
+  "kinds": ["app", "worker"],
+  "status": "draft",
+  "app": { "port": 3304, "accent": 118, "connector": true },
+  "worker": {
+    "does": "Reads the public job boards of the companies you follow, one after the other and slowly, and keeps the offers that pass your own rules. It applies to nothing and writes to nobody.",
+    "staleAfterHours": 36,
+    "judge": {
+      "atMost": 40,
+      "reasons": [
+        "another kind of work",
+        "too far",
+        "pays too little",
+        "something you refuse"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "work",
+      "ask": "What work are you looking for, in your own words? A few job titles are enough.",
+      "why": "Your computer leaves out the offers whose title has no word of this kind, and the judge reads the others with your words in hand.",
+      "type": "list"
+    },
+    {
+      "id": "places",
+      "ask": "Where could you work? Towns, regions or countries, as an offer would write them.",
+      "why": "The judge leaves out an offer that is too far, and the ones that name a place of yours are read first.",
+      "type": "list"
+    },
+    {
+      "id": "remote",
+      "ask": "Would you work from home?",
+      "why": "It decides what happens to an offer that is far away but can be done from home.",
+      "type": "choice",
+      "options": [
+        { "value": "possible", "label": "Yes, or in one of my places" },
+        { "value": "only", "label": "Only from home" },
+        { "value": "no", "label": "No, I want to be there" }
+      ],
+      "default": "possible"
+    },
+    {
+      "id": "payFloor",
+      "ask": "Under which pay for a year, before tax, would you not move?",
+      "why": "An offer that says it pays less is left out, and the figures show your applications against this line.",
+      "type": "number",
+      "min": 0,
+      "max": 100000000000
+    },
+    {
+      "id": "refuse",
+      "ask": "What do you refuse, whatever the pay?",
+      "why": "The judge leaves out an offer that has it: a trade, a rhythm, a kind of contract.",
+      "type": "list"
+    },
+    {
+      "id": "silenceDays",
+      "ask": "After how many days without an answer do you take it as a no?",
+      "why": "An application that is older leaves the list of what is still possible and counts as unanswered.",
+      "type": "number",
+      "unit": "days",
+      "min": 7,
+      "max": 180,
+      "default": 28
+    },
+    {
+      "id": "quiet",
+      "ask": "Which companies must not learn that you are looking?",
+      "why": "Their offers are left out, and the app asks you, by its name, before you apply to a company that may be one of them.",
+      "type": "list"
+    },
+    {
+      "id": "companies",
+      "ask": "Which companies do you want to follow first? Paste the link of their careers page when you have it.",
+      "why": "Your computer reads the job boards of the companies you follow and nothing else. You can add more in Settings.",
+      "type": "list"
+    }
+  ]
+}

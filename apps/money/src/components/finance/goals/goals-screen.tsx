@@ -8,18 +8,25 @@
 // Desktop: no tabs, goals on the left, zakat and recurring under it on the right.
 
 import { dayIn } from "@lifewright/app/dates";
-import { APP, RowList, useViewer } from "@lifewright/app/screen";
+import { plural } from "@lifewright/app/numbers";
+import { APP, useViewer } from "@lifewright/app/screen";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Card } from "@lifewright/ui/card";
 import { EmptyState } from "@lifewright/ui/empty-state";
+import { Figure } from "@lifewright/ui/figure";
 import { ButtonLink } from "@lifewright/ui/link";
 import { headerButton, PageHeader } from "@lifewright/ui/page-header";
+import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
+import { RowList } from "@lifewright/ui/rows";
 import {
 	ScreenTabPanel,
 	ScreenTabs,
 	useScreenTab,
 } from "@lifewright/ui/screen-tabs";
 import { Spinner } from "@lifewright/ui/spinner";
+import { STATUS, StatusDot, StatusPill } from "@lifewright/ui/status-pill";
 import { cn } from "@lifewright/ui/utils";
+import { Line } from "@lifewright/ui/well";
 import { useRouterState } from "@tanstack/react-router";
 import {
 	CalendarClockIcon,
@@ -50,12 +57,11 @@ import type {
 } from "#/finance/contract";
 import { actions } from "#/lib/actions";
 import { figureParts } from "#/lib/amounts";
-import { type MoneyFormat, plural } from "#/lib/money";
+import { type MoneyFormat } from "#/lib/money";
 import { useFormat } from "#/lib/use-format";
 
 import { EnvelopeGlyph } from "../icons";
-import { ResponsiveSheet } from "../sheet";
-import { Figure, Money, Panel, Row, STATUS, StatusPill } from "../ui";
+import { Money, STATUS_WORD } from "../ui";
 import { DebtSheet, debtTitle } from "./debt-card";
 import {
 	GoalDetailSheet,
@@ -141,11 +147,8 @@ function GoalRow({
 									STATUS[flag].text,
 								)}
 							>
-								<span
-									aria-hidden="true"
-									className={cn("size-2 rounded-full", STATUS[flag].fill)}
-								/>
-								{flagWord ?? STATUS[flag].label}
+								<StatusDot status={flag} />
+								{flagWord ?? STATUS_WORD[flag]}
 							</span>
 						) : null}
 					</span>
@@ -389,17 +392,17 @@ function RecurringDetail({
 			/>
 			<dl className="flex flex-col divide-y divide-border">
 				{item.stopped ? (
-					<Row label="Last payment">{formatDay(item.lastDay, true)}</Row>
+					<Line label="Last payment">{formatDay(item.lastDay, true)}</Line>
 				) : (
-					<Row label="Next payment">{formatDay(item.nextDay, true)}</Row>
+					<Line label="Next payment">{formatDay(item.nextDay, true)}</Line>
 				)}
-				<Row label={item.stopped ? "Back each year" : "Over a year"}>
+				<Line label={item.stopped ? "Back each year" : "Over a year"}>
 					<Money cents={item.annualCents} whole className="font-medium" />
-				</Row>
+				</Line>
 				{item.priceChange ? (
-					<Row label="Before the change">
+					<Line label="Before the change">
 						<span className="amount">{money(item.priceChange.fromCents)}</span>
-					</Row>
+					</Line>
 				) : null}
 			</dl>
 			<section className="flex flex-col gap-1">
@@ -623,7 +626,7 @@ function Subscriptions({ items }: { items: RecurringItem[] }) {
 		active.reduce((s, i) => s + i.annualCents, 0) / 12,
 	);
 	return (
-		<Panel id="recurring" bodyClassName="p-0 sm:p-0">
+		<Card id="recurring" bodyClassName="p-0 sm:p-0">
 			{/* a list card's header: the title left, the total right. On a phone the tab already says
 			    "Recurring": one line, "£835 a month · 11 active" */}
 			<div className="flex items-baseline justify-between gap-3 px-4 pt-3.5 pb-1.5 lg:pt-5">
@@ -686,7 +689,7 @@ function Subscriptions({ items }: { items: RecurringItem[] }) {
 				open={stoppedOpen}
 				onOpenChange={setStoppedOpen}
 			/>
-		</Panel>
+		</Card>
 	);
 }
 
@@ -826,7 +829,7 @@ export function GoalsScreen({
 						<ScreenTabPanel value="goals" className={TAB_PANEL}>
 							<section aria-label="Goals" className="flex flex-col gap-4">
 								{debt || all.length ? (
-									<Panel bodyClassName="p-0 sm:p-0">
+									<Card bodyClassName="p-0 sm:p-0">
 										{/* the tab (phone) and the page title (desktop) already say "Goals" */}
 										<h2 className="sr-only">Goals</h2>
 										<RowList inset={64}>
@@ -869,7 +872,7 @@ export function GoalsScreen({
 												/>
 											) : null}
 										</RowList>
-									</Panel>
+									</Card>
 								) : null}
 								{all.length === 0 ? (
 									<EmptyState

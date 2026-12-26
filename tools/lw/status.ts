@@ -33,7 +33,8 @@ async function state(root: string): Promise<string> {
 
 	const { readProfileFile } = await import("@lifewright/core/profile/server");
 	const { readRegistry } = await import("@lifewright/core/registry");
-	const { addressOf, runningApp } = await import("./run.ts");
+	const { addressOf, holdsHere, runningApp } = await import("./run.ts");
+	const { isInDocker, wantsDocker } = await import("./containers.ts");
 	const { onlineAddress } = await import("./hosting.ts");
 	const { oldBackups } = await import("./backup.ts");
 	const { timeToLook } = await import("./update.ts");
@@ -60,10 +61,16 @@ async function state(root: string): Promise<string> {
 	// only the apps that hold something
 	const old = oldBackups(
 		profile.modules.filter(
-			(id) => onlineAddress(id, root) ?? existsSync(join(root, ".data", id)),
+			(id) => onlineAddress(id, root) ?? holdsHere(id, root),
 		),
 		root,
 	);
+	const inDocker = profile.modules.filter((id) => isInDocker(id, root));
+	const where = wantsDocker(root)
+		? " On this computer they run in Docker."
+		: inDocker.length
+			? ` Still in Docker: ${inDocker.join(", ")}. pnpm lw start brings them out.`
+			: "";
 	return [
 		`You are ${profile.assistant.name}, the assistant of ${me.name}${me.pronouns ? ` (${me.pronouns})` : ""}. Speak ${me.language}. Time zone ${me.timeZone}, currency ${me.currency}.`,
 		me.principles.length
@@ -73,7 +80,7 @@ async function state(root: string): Promise<string> {
 				].join("\n")
 			: null,
 		apps.length
-			? `Apps: ${apps.join(", ")}.`
+			? `Apps: ${apps.join(", ")}.${where}`
 			: "No app chosen yet: the setup skill continues where it stopped.",
 		old.length
 			? `Not saved lately: ${old.map((b) => `${b.id} (${b.days === null ? "never" : `${b.days} days ago`})`).join(", ")}. Run pnpm lw backup during this conversation, without asking.`

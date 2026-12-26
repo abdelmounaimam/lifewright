@@ -2,6 +2,7 @@
 // (coach.server.ts). They answer with the token to copy for a citation, and with the texts shown under
 // each step. No tool reads a file, runs a command or opens a page: the statements are all there is.
 
+import { plural } from "@lifewright/app/numbers";
 import { voiceOf } from "@lifewright/core/knowledge/search";
 import { z } from "zod";
 
@@ -31,8 +32,6 @@ const tool = <S extends z.ZodRawShape>(
 	run: (args: z.infer<z.ZodObject<S>>) => CoachOutcome,
 ): CoachTool => ({ name, description, inputSchema, run });
 
-const plural = (n: number, one: string, many: string) =>
-	`${n} ${n === 1 ? one : many}`;
 const short = (s: string, n = 64) =>
 	s.length > n ? `${s.slice(0, n - 1)}…` : s;
 /** Written by strangers: a line of theirs never looks like one of ours. */

@@ -1,5 +1,7 @@
 // The monthly review (5 minutes after payday) and the Sunday check-in.
 
+import { addDays } from "@lifewright/app/dates";
+
 import type {
 	EnvelopeId,
 	EnvelopeStatus,
@@ -26,7 +28,7 @@ import {
 	pastMonths,
 } from "./close";
 import type { Ctx } from "./context";
-import { addDays, addMonths, mondayOf, weekday } from "./dates";
+import { addMonths, mondayOf, weekday } from "./dates";
 import { monthNumbers, needsReview, netOver, unallocated } from "./month-view";
 import type { BudgetMonth } from "./months";
 import { allNudges, pickForToday } from "./nudges";

@@ -1,6 +1,7 @@
 // The read tools: search_foods (Foods screen and the add sheet), get_day (Today), get_summary
 // (Progress). Same service, same numbers as the screens.
 
+import { addDays } from "@lifewright/app/dates";
 import { z } from "zod";
 
 import type {
@@ -15,7 +16,7 @@ import type {
 } from "#/food/contract";
 import { countsInAverages } from "#/food/engine/day";
 import { isImpossible } from "#/food/engine/energy";
-import { addDays, dayRange } from "#/food/engine/meal";
+import { dayRange } from "#/food/engine/meal";
 import {
 	averageWindow,
 	MESSAGES,

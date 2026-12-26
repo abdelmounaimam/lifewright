@@ -24,8 +24,8 @@ import {
 } from "@ui-sdk/react/tabs";
 import { createContext, useContext, useEffect, useState } from "react";
 
+import { useDesktop } from "../hooks";
 import { cn } from "../lib/utils";
-import { useDesktop } from "./media";
 import { PinnedBand } from "./pinned-band";
 
 export type ScreenTab<T extends string> = { value: T; label: string };

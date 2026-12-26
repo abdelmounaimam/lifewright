@@ -3,6 +3,8 @@
 // is missing from their kitchen and how it is said, the quantities of "Cook for", the lines a row and a
 // page show, the meal and day the log sheet starts on, and its toast.
 
+import { addDays, isDay } from "@lifewright/app/dates";
+
 import { lastLogDay } from "#/food/bounds";
 import {
 	type Day,
@@ -18,7 +20,7 @@ import {
 	type RecipeSuggestions,
 	type RecipeTag,
 } from "#/food/contract";
-import { addDays, type FoodFormat, isDay, NBSP } from "#/food/engine";
+import { type FoodFormat, NBSP } from "#/food/engine";
 
 // ------------------------------------------------------------------ the book's filter
 

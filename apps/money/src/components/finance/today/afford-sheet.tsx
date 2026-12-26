@@ -8,9 +8,13 @@
 // titled with the gap after the purchase ("£201 short"), with "‹ Can I afford it?" back to the answer.
 
 import { errorText } from "@lifewright/app/screen";
-import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Button } from "@lifewright/ui/button";
+import { FormField, HiddenSubmit, useFieldErrors } from "@lifewright/ui/form";
+import { ResponsiveSheet, SheetActions } from "@lifewright/ui/responsive-sheet";
 import { Spinner } from "@lifewright/ui/spinner";
+import { STATUS } from "@lifewright/ui/status-pill";
 import { cn } from "@lifewright/ui/utils";
+import { Well } from "@lifewright/ui/well";
 import { ArrowRightIcon } from "lucide-react";
 import { useId, useState } from "react";
 
@@ -25,9 +29,8 @@ import { envelopeLabel } from "#/lib/categories";
 import { glueNumbers, type MoneyFormat } from "#/lib/money";
 import { useFormat } from "#/lib/use-format";
 
-import { EnvelopeSelect, MoneyInput, useFieldErrors } from "../form";
-import { FormField, ResponsiveSheet, SheetActions } from "../sheet";
-import { Money, STATUS, Well } from "../ui";
+import { EnvelopeSelect, MoneyInput } from "../form";
+import { Money } from "../ui";
 import { nudgeTitle, useNudgeParts } from "./nudge-sheet";
 
 /** The engine's words in the answer: every figure of the block is in whole units, its text too. */
@@ -425,7 +428,7 @@ export function AffordSheet({
 							{error}
 						</p>
 					) : null}
-					<ButtonBase type="submit" hidden />
+					<HiddenSubmit />
 				</form>
 			)}
 		</ResponsiveSheet>

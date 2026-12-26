@@ -4,15 +4,16 @@
 
 import { dayIn } from "@lifewright/app/dates";
 import { useViewer, useWrite } from "@lifewright/app/screen";
-import { Disclosure, SettingsCard, useDraft } from "@lifewright/app/settings";
+import { SettingsCard, useDraft } from "@lifewright/app/settings";
 import { ButtonBase } from "@lifewright/ui/button";
+import { Disclosure } from "@lifewright/ui/disclosure";
+import { fieldClass, FormField } from "@lifewright/ui/form";
 import { InputBase } from "@lifewright/ui/input";
+import { numberChars } from "@lifewright/ui/number-input";
 import { Segmented } from "@lifewright/ui/segmented";
 import { SwitchControl } from "@lifewright/ui/switch";
 import { useEffect, useId, useState } from "react";
 
-import { amountChars, fieldClass } from "#/components/finance/form";
-import { FormField } from "#/components/finance/sheet";
 import type { Settings } from "#/finance/contract";
 import { actions } from "#/lib/actions";
 import type { MoneyFormat } from "#/lib/money";
@@ -235,7 +236,7 @@ export function ZakatSettingsCard({ settings }: { settings: Settings }) {
 									inputMode="decimal"
 									value={gold}
 									onChange={(e) => {
-										setGold(amountChars(e.target.value));
+										setGold(numberChars(e.target.value));
 										setPriceError((p) => ({ ...p, gold: undefined }));
 									}}
 									aria-invalid={priceError.gold ? true : undefined}
@@ -255,7 +256,7 @@ export function ZakatSettingsCard({ settings }: { settings: Settings }) {
 									inputMode="decimal"
 									value={silver}
 									onChange={(e) => {
-										setSilver(amountChars(e.target.value));
+										setSilver(numberChars(e.target.value));
 										setPriceError((p) => ({ ...p, silver: undefined }));
 									}}
 									aria-invalid={priceError.silver ? true : undefined}

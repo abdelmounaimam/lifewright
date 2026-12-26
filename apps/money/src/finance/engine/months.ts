@@ -2,11 +2,11 @@
 // days fall in. Past paydays come from detected salaries, future ones from settings.payday.rule. A past
 // month without salary (between jobs) falls back to calendar boundaries.
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import type { Day, MonthKey, Settings, Snapshot, TxRow } from "../contract";
 import {
-	addDays,
 	addMonths,
-	diffDays,
 	dom,
 	firstDay,
 	lastDay,
@@ -91,7 +91,7 @@ function firstKey(start: Day, rule: PayRule, country: string): MonthKey {
 	const ym = ymOf(start);
 	const near = [-1, 0, 1]
 		.map((n) => addMonths(ym, n))
-		.find((m) => Math.abs(diffDays(start, paydayIn(m, rule, country))) <= 7);
+		.find((m) => Math.abs(daysBetween(start, paydayIn(m, rule, country))) <= 7);
 	const day = !near ? dom(start) : rule === "last_business_day" ? 31 : rule;
 	return addMonths(near ?? ym, day <= NAMED_AFTER_ITS_START ? 0 : 1);
 }
@@ -112,7 +112,10 @@ function monthsOfPays(
 		let key: MonthKey;
 		if (!last) key = firstKey(p.day, rule, country);
 		else {
-			const months = Math.max(1, Math.round(diffDays(last.day, p.day) / 30.44));
+			const months = Math.max(
+				1,
+				Math.round(daysBetween(last.day, p.day) / 30.44),
+			);
 			key = addMonths(last.key, months);
 			if (key < lands) key = lands;
 			if (key > addMonths(lands, 1)) key = addMonths(lands, 1);
@@ -128,7 +131,7 @@ function monthsOfPays(
  * days early or late. Returns the calendar month it is expected in. */
 function nextPayMonth(day: Day, rule: PayRule, country: string): MonthKey {
 	let ym = ymOf(day);
-	while (diffDays(day, paydayIn(ym, rule, country)) <= 14)
+	while (daysBetween(day, paydayIn(ym, rule, country)) <= 14)
 		ym = addMonths(ym, 1);
 	return ym;
 }

@@ -26,7 +26,7 @@ In their language, in a few lines:
 
 - Everyone who uses the apps lets go of them for these few minutes. Commit what is not (`git status`).
 - `pnpm lw deploy`, or `pnpm lw deploy <id>` for some of the apps. The first time takes three minutes or so, then a minute for each app: say so before. If it stops halfway, run it again: it goes on from there.
-- It closes each app here, moves what it holds, compares both sides, and only then leaves this computer's copy aside in `.data/<id>.before-online-<date>`. Do not delete that folder: say that it exists.
+- It closes each app here, moves what it holds, compares both sides, and only then leaves this computer's copy aside in `.data/<id>.before-online-<date>`, or in the database of Docker as `<id>_before_<number>` when the apps ran there. Do not delete it: say that it exists.
 - `pnpm lw check <id>` for each app. It must say all good.
 - Commit `profile/hosting.json`: it says where the apps are, and holds no secret.
 - `pnpm lw backup`.

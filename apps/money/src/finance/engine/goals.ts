@@ -1,8 +1,9 @@
 // Goals: progress, needed and real monthly pace, projected date.
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import type { Day, Goal, GoalStatus, StatusLevel } from "../contract";
 import type { Ctx } from "./context";
-import { addDays, diffDays } from "./dates";
 import { debtPayoff, debtView } from "./debt";
 import { emergencyOutlook, reachDay } from "./projection";
 import { firstLevelGoal } from "./safe-to-spend";
@@ -40,7 +41,7 @@ export function goalStatus(c: Ctx, g: Goal): GoalStatus {
 	const from = g.activeFrom && g.activeFrom > today ? g.activeFrom : today;
 	const later = from > today;
 	const monthsLeft = g.targetDay
-		? Math.max(1, Math.round(diffDays(from, g.targetDay) / MONTH_DAYS))
+		? Math.max(1, Math.round(daysBetween(from, g.targetDay) / MONTH_DAYS))
 		: null;
 	// the first level plan relies on the money on its way (paid leave, leftover cash, the savings transfer
 	// still to make): the same outlook as D3 and can I afford it
@@ -134,13 +135,13 @@ export function goalStatus(c: Ctx, g: Goal): GoalStatus {
 		status = "good";
 	else if (
 		g.targetDay &&
-		diffDays(today, g.targetDay) <= 92 &&
+		daysBetween(today, g.targetDay) <= 92 &&
 		ratio(effective, g.targetCents) < 0.8
 	)
 		status = "alert";
 	else if (g.kind === "emergency" && g.targetDay)
 		status =
-			projectedDay && diffDays(g.targetDay, projectedDay) <= 62
+			projectedDay && daysBetween(g.targetDay, projectedDay) <= 62
 				? "watch"
 				: "alert";
 	else if (actual >= needed) status = "good";

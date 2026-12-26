@@ -4,6 +4,7 @@
 // turned with the arrows. Only the top places and the person's own row are shown: no count of who is
 // ranked and no last place, here or in the answer's rows.
 
+import { plural } from "@lifewright/app/numbers";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -390,8 +391,6 @@ function weekLabel(week: string, today: string) {
 	if (week === addDays(now, -7)) return "Last week";
 	return `Week of ${short(week)}`;
 }
-
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 function Discipline({ view }: { view: JoinedView }) {
 	return (

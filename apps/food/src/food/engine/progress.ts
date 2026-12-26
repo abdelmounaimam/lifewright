@@ -2,6 +2,8 @@
 // averages over complete days, protein per kg, data quality signals, the weight trend and the
 // "Is my target right?" estimate.
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import type {
 	Day,
 	DayPoint,
@@ -14,7 +16,7 @@ import type {
 } from "../contract";
 import { countsInAverages, dayStatus } from "./day";
 import type { FoodFormat } from "./format";
-import { addDays, dayRange, daysBetween } from "./meal";
+import { dayRange } from "./meal";
 import { targetsFor } from "./targets";
 
 /** Averages need this many complete days. An average under this share of the target (or, without a

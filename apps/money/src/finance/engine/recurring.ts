@@ -1,11 +1,13 @@
 // Recurring charges: same merchant at least 3 times (2 for yearly), amount within ±10 %, regular
 // cadence of 7, 30 or 365 days. A trailing run at a new stable price is a price change, not a new item.
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import { merchantKey } from "#/bank/merchant";
 
 import type { Cents, Day, RecurringItem, Snapshot, TxRow } from "../contract";
 import { envelopeOf } from "../envelopes";
-import { addDays, addMonthsToDay, diffDays } from "./dates";
+import { addMonthsToDay } from "./dates";
 import { median } from "./util";
 
 export interface Recurring extends RecurringItem {
@@ -73,7 +75,7 @@ export function detectRecurring(s: Snapshot): Recurring[] {
 		const gaps: number[] = [];
 		const days = inc.map((t) => t.bookingDate);
 		for (let i = 1; i < days.length; i++)
-			gaps.push(diffDays(days[i - 1] as Day, days[i] as Day));
+			gaps.push(daysBetween(days[i - 1] as Day, days[i] as Day));
 		const mg = median(gaps);
 		const c = CADENCES.find((x) => Math.abs(mg - x.days) <= x.tol);
 		if (!c || inc.length < c.minCount) continue;
@@ -99,7 +101,7 @@ export function detectRecurring(s: Snapshot): Recurring[] {
 			const from = -prevLast.amountCents;
 			if (prevRun.length >= 2 && Math.abs(amountCents - from) > 0.05 * from) {
 				const start = curFirst.bookingDate;
-				if (diffDays(start, s.today) <= 2.5 * c.days) {
+				if (daysBetween(start, s.today) <= 2.5 * c.days) {
 					priceChange = { fromCents: from, toCents: amountCents };
 					priceChangeDay = start;
 				}
@@ -118,9 +120,9 @@ export function detectRecurring(s: Snapshot): Recurring[] {
 			nextDay,
 			priceChange,
 			isNew:
-				diffDays(firstDay, s.today) <=
+				daysBetween(firstDay, s.today) <=
 				(c.cadence === "yearly" ? c.days : 2 * c.days),
-			stopped: diffDays(lastDay, s.today) > stopLimit,
+			stopped: daysBetween(lastDay, s.today) > stopLimit,
 			firstDay,
 			cycleDays: c.days,
 			priceChangeDay,
@@ -180,7 +182,7 @@ export function replacementOf(
 				o !== r &&
 				!o.stopped &&
 				o.envelope === r.envelope &&
-				Math.abs(diffDays(r.lastDay, o.firstDay)) <= 60 &&
+				Math.abs(daysBetween(r.lastDay, o.firstDay)) <= 60 &&
 				o.amountCents >= 0.5 * r.amountCents,
 		) ?? null
 	);

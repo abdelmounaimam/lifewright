@@ -2,10 +2,10 @@
 // row of a folded list.
 
 import { Button } from "@lifewright/ui/button";
+import { StatusDot as Dot } from "@lifewright/ui/status-pill";
 import { cn } from "@lifewright/ui/utils";
 import { ChevronRightIcon } from "lucide-react";
 
-import { StatusDot as Dot } from "#/components/finance/ui";
 import type { StatusLevel } from "#/finance/contract";
 
 /** A status said with a dot and a word (Connected, Expired): the dot carries the colour, the word stays ink. */

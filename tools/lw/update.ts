@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+import { closeSet, databaseCopy, isInDocker, openAgain } from "./containers.ts";
 import { readLocal, writeLocal } from "./local.ts";
 import { git, isDeveloper, list, read, Refusal, ROOT } from "./shell.ts";
 
@@ -148,18 +149,29 @@ function goBack(root: string, before: string, merged: string | null) {
 	install(root);
 }
 
-/** The folders of the apps that ran, as they were before the new version opened them. */
-function foldersOf(ids: string[], root: string) {
+/** What the apps that ran held, as it was before the new version opened it: their folders, or the database
+ * that is in Docker. */
+function dataOf(ids: string[], root: string) {
 	const data = (id: string) => join(root, ".data", id);
 	const copy = (id: string) => `${data(id)}.before-update`;
-	const there = ids.filter((id) => existsSync(data(id)));
+	const inDocker = ids.some((id) => isInDocker(id, root));
+	const there = ids.filter((id) => !isInDocker(id, root));
+	let kept = false;
+	// they are not in the profile any more, and run their version until someone starts them
+	let others: string[] = [];
 	return {
-		/** the apps must be stopped */
+		isKept: () => kept,
+		/** the apps must be stopped. The others that use the same database are closed until the end */
 		keep() {
 			for (const id of there) {
 				rmSync(copy(id), { recursive: true, force: true });
 				cpSync(data(id), copy(id), { recursive: true });
 			}
+			if (inDocker) {
+				others = closeSet(root);
+				databaseCopy.keep(root);
+			}
+			kept = true;
 		},
 		bringBack() {
 			for (const id of there) {
@@ -167,11 +179,14 @@ function foldersOf(ids: string[], root: string) {
 				renameSync(data(id), `${data(id)}.failed-update-${Date.now()}`);
 				renameSync(copy(id), data(id));
 			}
+			if (inDocker) databaseCopy.bringBack(root);
 		},
 		forget() {
 			for (const id of there)
 				rmSync(copy(id), { recursive: true, force: true });
+			if (inDocker) databaseCopy.forget(root);
 		},
+		openOthers: () => openAgain(others, root),
 	};
 }
 
@@ -193,7 +208,7 @@ export function update(
 	refuseUnfinished(root);
 	const before = must(root, "rev-parse", "HEAD");
 	const { here, online } = apps;
-	const folders = foldersOf(here, root);
+	const held = dataOf(here, root);
 	let merged: string | null = null;
 	try {
 		say("Bringing the new version in");
@@ -204,7 +219,7 @@ export function update(
 		if (here.length) {
 			say("Starting the apps again");
 			lw(root, "stop", ...here);
-			folders.keep();
+			held.keep();
 			lw(root, "start", ...here);
 		}
 	} catch (e) {
@@ -212,16 +227,19 @@ export function update(
 		goBack(root, before, merged);
 		if (here.length) {
 			// a new version may have changed the tables: the old one gets its own back
-			if (existsSync(join(root, ".data", `${here[0]}.before-update`)))
+			if (held.isKept()) {
 				lw(root, "stop", ...here);
-			folders.bringBack();
+				held.bringBack();
+			}
+			held.openOthers();
 			lw(root, "start", ...here);
 		}
 		throw new Refusal(
 			`The update was not kept: this copy is what it was, and so are its apps.\n${why}`,
 		);
 	}
-	folders.forget();
+	held.forget();
+	held.openOthers();
 	if (!online.length) return;
 	say("Sending the apps that are on the internet");
 	try {

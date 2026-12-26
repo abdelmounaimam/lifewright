@@ -1,6 +1,8 @@
 // Time helpers: the meal to propose at a given instant, and calendar days in the person's time zone.
 // The clock is always an argument; days are "YYYY-MM-DD" and their arithmetic is UTC based.
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import type { Day, Meal } from "../contract";
 
 /** Wall clock limits in minutes after midnight: before 10:30
@@ -56,20 +58,6 @@ export function diaryDay(at: Date, tz: string): Day {
 	const { day, minutes } = wallClock(at, tz);
 	return minutes < LATE_NIGHT_END ? addDays(day, -1) : day;
 }
-
-const DAY_MS = 86_400_000;
-const dayMs = (d: Day) => Date.parse(`${d}T00:00:00Z`);
-
-export const isDay = (d: string): d is Day =>
-	/^\d{4}-\d{2}-\d{2}$/.test(d) &&
-	new Date(dayMs(d)).toISOString().slice(0, 10) === d;
-
-export const addDays = (d: Day, n: number): Day =>
-	new Date(dayMs(d) + n * DAY_MS).toISOString().slice(0, 10);
-
-/** b - a in calendar days. */
-export const daysBetween = (a: Day, b: Day) =>
-	Math.round((dayMs(b) - dayMs(a)) / DAY_MS);
 
 /** Every day from `from` to `to`, both included (empty when to < from). */
 export function dayRange(from: Day, to: Day): Day[] {

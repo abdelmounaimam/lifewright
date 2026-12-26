@@ -1,0 +1,34 @@
+# What an image may be made from, and nothing else: a new folder of the person is out without a line here.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!patches
+!packages
+!apps
+!extensions
+!tools
+tools/*
+!tools/lw
+tools/lw/*
+!tools/lw/first-start.ts
+!tools/lw/secrets.ts
+!tools/lw/local.ts
+!tools/lw/shell.ts
+
+# never, wherever it is
+**/node_modules
+**/.output
+**/.running
+**/.data
+**/.local
+**/.tanstack
+**/.nitro
+**/dist
+**/.git
+**/.env
+**/.env.*
+**/*.pem
+**/*.har
+**/*session.json

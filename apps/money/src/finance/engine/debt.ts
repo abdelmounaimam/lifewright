@@ -1,8 +1,10 @@
 // The loan: repaid, left, plan at today, pace and payoff month.
 
+import { addDays } from "@lifewright/app/dates";
+
 import type { Cents, DebtView, MonthKey, StatusLevel } from "../contract";
 import type { Ctx } from "./context";
-import { addDays, addMonths, monthsBetween } from "./dates";
+import { addMonths, monthsBetween } from "./dates";
 import { ratio } from "./util";
 
 export interface DebtPayoff {

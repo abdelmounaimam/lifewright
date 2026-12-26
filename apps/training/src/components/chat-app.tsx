@@ -1,5 +1,6 @@
 import { APP } from "@lifewright/app/identity";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { useMedia } from "@lifewright/ui/hooks";
 import { Link } from "@lifewright/ui/link";
 import { PageHeader } from "@lifewright/ui/page-header";
 import { ScrollArea } from "@lifewright/ui/scroll-area";
@@ -16,7 +17,6 @@ import {
 	useMemo,
 	useRef,
 	useState,
-	useSyncExternalStore,
 } from "react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
 
@@ -28,7 +28,6 @@ import {
 	PromptInputProvider,
 	usePromptInputController,
 } from "#/components/ai-elements/prompt-input";
-import { useIsMobile } from "#/hooks/use-mobile";
 import {
 	regenerate,
 	resumeMissed,
@@ -76,20 +75,12 @@ const disclaimer = ({ held, name }: ReturnType<typeof useCoach>) =>
 	held
 		? `Answers come only from what ${name} said in public or in a text you own. Unofficial, can make mistakes, not medical advice.`
 		: "Answers come from your log and speak for no coach. They can make mistakes and are not medical advice.";
+// Phones, in landscape too: under 500 px of height a docked sidebar and the full composer leave no room
+// for the conversation.
+const PHONE = "(max-width: 767px), (max-height: 499px)";
 // Below this width a docked player would leave the conversation under ~560px: the player opens as a
 // bottom sheet instead (phones, and tablets in portrait).
 const SHEET_QUERY = "(max-width: 939px), (max-height: 499px)";
-function useMedia(query: string) {
-	return useSyncExternalStore(
-		(l) => {
-			const mq = window.matchMedia(query);
-			mq.addEventListener("change", l);
-			return () => mq.removeEventListener("change", l);
-		},
-		() => window.matchMedia(query).matches,
-		() => false,
-	);
-}
 const coarse = () => window.matchMedia("(pointer: coarse)").matches;
 
 // The scrolling element around a node (the conversation).
@@ -141,7 +132,7 @@ function Shell({ threadId }: { threadId?: string }) {
 	const runs = useRuns();
 	const navigate = useNavigate();
 	const router = useRouter();
-	const mobile = useIsMobile();
+	const mobile = useMedia(PHONE);
 	const sheetMode = useMedia(SHEET_QUERY) || mobile;
 	const retryAt = useRetryAt();
 	const { textInput } = usePromptInputController();

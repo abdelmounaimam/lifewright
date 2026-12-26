@@ -130,6 +130,8 @@ export type Caller<T extends Schema = Schema> = {
 	computer: Computer;
 	/** what the people they trust said, once it was given to the app (knowledge.ts): the same for everyone */
 	knowledge: Knowledge;
+	/** the same person inside a transaction: `me.db.transaction((tx) => work(me.within(tx)))` */
+	within: (tx: Db<AllTables<T>>) => Caller<T>;
 };
 
 /** What a background job works with. */
@@ -320,6 +322,14 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		knowledgeIn(db as unknown as Db<Schema>);
 	const held = async () => knowledgeFor(await getDb()).held();
 
+	const within = (me: Caller<T>, db: Db<AllTables<T>>): Caller<T> => ({
+		...me,
+		db,
+		computer: computerFor(db, me.owner),
+		knowledge: knowledgeFor(db),
+		within: (tx) => within(me, tx),
+	});
+
 	/** Everything the app's code needs to work for `owner`. */
 	async function as(owner: string): Promise<Caller<T>> {
 		const s = subject(owner);
@@ -335,6 +345,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 			timeZone: zone,
 			today: dayIn(zone),
 			answers: usableAnswers(module, s.modules[id] ?? {}),
+			within: (tx) => within(me, tx),
 		};
 		if (o.onFirstAccess) {
 			let first = firstAccess.get(owner);
@@ -373,12 +384,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		getDb,
 		isPerson: (label) => access.labelList().includes(label),
 		as,
-		within: (me, tx) => ({
-			...me,
-			db: tx,
-			computer: computerFor(tx, me.owner),
-			knowledge: knowledgeFor(tx),
-		}),
+		within,
 	});
 
 	const knowledge = createKnowledgeDoor({

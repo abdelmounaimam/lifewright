@@ -6,11 +6,17 @@
 // useTxDetailState so the sheet that holds the detail can set its title and back button. The note saves
 // itself (blur, or the sheet closing), so closing never asks.
 
-import { RowList, useWrite } from "@lifewright/app/screen";
+import { useWrite } from "@lifewright/app/screen";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Figure } from "@lifewright/ui/figure";
+import { fieldClass, FormField } from "@lifewright/ui/form";
+import { SheetActions } from "@lifewright/ui/responsive-sheet";
+import { RowList } from "@lifewright/ui/rows";
+import { SelectField } from "@lifewright/ui/select-field";
 import { SwitchControl } from "@lifewright/ui/switch";
 import { Textarea } from "@lifewright/ui/textarea";
 import { cn } from "@lifewright/ui/utils";
+import { Well } from "@lifewright/ui/well";
 import { ChevronRightIcon, SparkleIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -25,10 +31,8 @@ import { inCurrency } from "#/lib/money";
 import { useShown } from "#/lib/shown";
 import { useFormat } from "#/lib/use-format";
 
-import { CategoryPicker, fieldClass, NativeSelect } from "../form";
+import { CategoryPicker } from "../form";
 import { EnvelopeGlyph } from "../icons";
-import { FormField, SheetActions } from "../sheet";
-import { Figure, Well } from "../ui";
 
 export function needsReview(t: TxRow) {
 	return (
@@ -316,7 +320,7 @@ export function TxDetail({
 								: "The bank does not say. Pick it so its balance is right."
 						}
 					>
-						<NativeSelect
+						<SelectField
 							id={`${id}-pocket`}
 							value={picked?.id ?? ""}
 							onChange={(v) => {
@@ -326,14 +330,11 @@ export function TxDetail({
 									v ? "Pocket saved" : "Pocket not known",
 								);
 							}}
-						>
-							<option value="">Not known</option>
-							{pockets.map((a) => (
-								<option key={a.id} value={a.id}>
-									{a.name}
-								</option>
-							))}
-						</NativeSelect>
+							options={[
+								{ value: "", label: "Not known" },
+								...pockets.map((a) => ({ value: a.id, label: a.name })),
+							]}
+						/>
 					</FormField>
 				</div>
 			) : null}

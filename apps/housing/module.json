@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "id": "housing",
+  "name": "Doorstep",
+  "tagline": "Every home, message and visit in one place, until you have the keys.",
+  "kinds": ["app", "worker"],
+  "status": "draft",
+  "app": { "port": 3305, "accent": 335, "connector": true },
+  "worker": {
+    "does": "Reads the sites you made a client for, slowly, and sends the homes they show to the app. It writes to nobody.",
+    "staleAfterHours": 36,
+    "judge": null
+  },
+  "questions": [
+    {
+      "id": "moveBy",
+      "ask": "By which day do you need the keys?",
+      "why": "The first screen counts the days left. You can change it in Settings.",
+      "type": "date"
+    },
+    {
+      "id": "rentMax",
+      "ask": "What is the most you can really pay each month, charges included?",
+      "why": "A home above it says so. It is compared with the rent with charges, never with the rent alone.",
+      "type": "number",
+      "min": 0
+    },
+    {
+      "id": "surfaceMin",
+      "ask": "What is the smallest surface you would live in, in square metres?",
+      "why": "A smaller home says so.",
+      "type": "number",
+      "min": 0,
+      "max": 1000
+    },
+    {
+      "id": "furnished",
+      "ask": "Do you want it furnished?",
+      "why": "A home that is the other way says so.",
+      "type": "choice",
+      "options": [
+        { "value": "yes", "label": "Furnished" },
+        { "value": "no", "label": "Not furnished" },
+        { "value": "any", "label": "Either" }
+      ],
+      "default": "any"
+    },
+    {
+      "id": "places",
+      "ask": "Which towns or districts do you accept?",
+      "why": "A home somewhere else says so. Leave it empty to accept everywhere.",
+      "type": "list"
+    },
+    {
+      "id": "dailyPlace",
+      "ask": "Where do you go every day: an office, a school, someone you look after?",
+      "why": "Each home shows how far it is from there.",
+      "type": "text"
+    },
+    {
+      "id": "mustHave",
+      "ask": "What will you not live without? One or two words each: a lift, a balcony, a bath.",
+      "why": "Each home shows which of these it has, which it does not, and which nobody said.",
+      "type": "list"
+    },
+    {
+      "id": "giveUpFirst",
+      "ask": "When nothing fits, what would you give up first?",
+      "why": "A home that misses only this is still shown as close to what you asked.",
+      "type": "choice",
+      "options": [
+        { "value": "rent", "label": "The rent: I would pay a little more" },
+        {
+          "value": "surface",
+          "label": "The surface: I would take a smaller one"
+        },
+        {
+          "value": "distance",
+          "label": "The distance: I would live further away"
+        }
+      ]
+    }
+  ]
+}

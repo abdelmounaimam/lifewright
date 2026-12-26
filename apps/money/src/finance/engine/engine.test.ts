@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { addDays } from "@lifewright/app/dates";
+
 import { MOCK_ACCOUNT_IDS } from "#/bank/mock";
 
 import type { AffordVerdict, Snapshot, TxRow } from "../contract";
-import { addDays } from "./dates";
 import { alexPlans, mockSnapshot } from "./fixture";
 import { engine } from "./index";
 

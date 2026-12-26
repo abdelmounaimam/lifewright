@@ -13,6 +13,7 @@
     "./styles.css": "./src/styles.css",
     "./env": "./src/env.ts",
     "./dates": "./src/dates.ts",
+    "./numbers": "./src/numbers.ts",
     "./server": "./src/server/index.ts",
     "./boot": "./src/nitro/boot.ts",
     "./routes": "./src/server/routes.ts",

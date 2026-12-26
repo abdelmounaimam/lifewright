@@ -822,6 +822,14 @@ function buildTools({
 			if (weight == null)
 				return `Give the weight for ${e.name}: no earlier set and no target to take it from. Nothing was logged.`;
 			lastW = weight;
+			// started as assisted because the last time was: the first weight says which it is today
+			if (
+				ex?.progression === "bodyweight" &&
+				weight &&
+				Boolean(cur.assisted) !== weight < 0 &&
+				cur.sets.every((x) => !x.w)
+			)
+				b = actions.setAssisted(b, w.id, e.id, weight < 0, c.now);
 			b = actions.updateSet(
 				b,
 				w.id,

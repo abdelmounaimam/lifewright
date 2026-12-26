@@ -7,6 +7,8 @@
 // Rounding only happens here. The words are English like the rest of the app; the order of a date
 // follows the locale when it is an English one.
 
+import { parseNumber } from "@lifewright/app/numbers";
+
 import type { Day, QuantityUnit } from "../contract";
 import { KJ_PER_KCAL } from "./energy";
 
@@ -74,7 +76,6 @@ function build(style: FoodStyle) {
 		nf(1, 1)
 			.formatToParts(1234567.5)
 			.find((p) => p.type === type)?.value;
-	const group = part("group") ?? ",";
 	const decimal = part("decimal") ?? ".";
 
 	/** A number with exactly `decimals` decimals, or at most `decimals` when `trim` is set. */
@@ -189,25 +190,8 @@ function build(style: FoodStyle) {
 		return `${q}${NBSP}${TIMES}${NBSP}${bare}`;
 	}
 
-	/**
-	 * A number typed on a phone keyboard, or null when it is not one. A comma and a point both work for
-	 * the decimals, whatever the locale, unless exactly three digits follow the one that groups thousands
-	 * there ("1,500" is 1500 in English and 1.5 in French). Spaces group thousands, a separator may be
-	 * first or last while typing ("12," is 12). No sign, no letter.
-	 */
-	function parseDecimal(raw: string): number | null {
-		let s = raw.trim().replace(/(?<=\d)[\s\u00a0\u202f'’](?=\d{3}(\D|$))/g, "");
-		if (
-			(group === "," || group === ".") &&
-			new RegExp(
-				`^[1-9]\\d{0,2}(\\${group}\\d{3})+(\\${group === "," ? "." : ","}\\d*)?$`,
-			).test(s)
-		)
-			s = s.replaceAll(group, "");
-		if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(s)) return null;
-		const n = Number(s.replace(",", "."));
-		return Number.isFinite(n) ? n : null;
-	}
+	/** A number typed on a phone keyboard, or null when it is not one. */
+	const parseDecimal = (typed: string) => parseNumber(typed, { locale });
 
 	// ---- days
 

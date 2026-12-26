@@ -13,11 +13,12 @@ The package is consumed as source: no build. The file name is the import path (`
 | `src/styles.css` | ui-sdk's CSS layer, the theme, the package's Tailwind sources | `/styles.css` |
 | `src/shell.css` | measures and surfaces of the frame (`--tabbar-space`, `--sidebar-w`, `glass`, `veil`, `pressable`) | `/shell.css`, right after Tailwind |
 | `src/keyboard.ts` | `watchKeyboard`: the phone's keyboard in `--vv-top`, `--vv-h` and `data-keyboard` (the `kb:` variant) | `/keyboard` |
+| `src/hooks.ts` | `useMedia`, `useDesktop`, `useLast` (what was shown, while its sheet slides away), `useContentHeight` | `/hooks` |
 | `src/agent-bridge.ts` | ui-sdk's agent bridge (`window.agent`, WebMCP) | `/agent-bridge` |
 | `vite.ts` | `uiOptimizeDeps`, for an app's `vite.config.ts` | `/vite` |
 | `src/**/*.spec.tsx`, `src/test/setup.ts` | the tests | none |
 
-`plain-props.ts`, `portal.ts` and `media.ts` are internal.
+`plain-props.ts` and `portal.ts` are internal.
 
 ## Theme and accent
 - An app sets one variable, `--accent-hue` in `:root`: the primary colour, its shades, the focus ring and the first charts follow, in light and dark.
@@ -29,11 +30,12 @@ The package is consumed as source: no build. The file name is the import path (`
 Search here first; the head of each file says how to use it.
 
 - **Controls**: `button` (`Button`, with a `quiet` variant for bar actions, and `ButtonBase` without style), `link` (`Link`, `Anchor`, `ButtonLink`, `ButtonAnchor`), `input`, `textarea`, `input-group`, `field`, `label`, `select`, `checkbox`, `radio-group`, `switch` (`SwitchControl` is the styled one), `toggle`, `file-input`, `button-group`.
+- **A form**: `form` (`FormField`, the look of a field in `fieldClass` and `areaClass`, `useFieldErrors` for the first field to correct, `HiddenSubmit`), `number-input` (a number with its unit, on the decimal keypad), `select-field` (one of many, drawn like a field).
 - **Choosing**: `segmented` (one of a few, always one chosen), `toggle-group` (`ToggleGroup`: pressing the chosen one clears it; `ToggleGroupMultiple`: several at once).
 - **Tabs**: `screen-tabs` (the views of a screen, kept in the address), `nav-tabs` (tabs that are pages), `tabs` (the views of one block).
-- **Over the page**: `responsive-sheet` (a drawer from the bottom on a phone, a panel on the right from 1024 px; `dirty` asks before closing), `dialog`, `alert-dialog`, `dropdown-menu`, `tooltip`, `hover-card`, `command`, `sonner` (`toast`, `Toaster`).
-- **Data**: `data-table` (sort, search, facets, pages), `chart` (`ChartContainer` and recharts' parts, colours from `--chart-1` to `--chart-5`), `meter` (a measure in a known range), `progress` (work moving forward), `figure-map` (a drawing whose regions are real buttons), `badge`, `kbd`.
-- **Blocks**: `page` (`PageBody`, `Grid`, `MainAside`, `Section`), `card`, `alert`, `empty-state`, `skeleton`, `spinner`, `separator`, `collapsible`, `scroll-area`, `aspect-ratio`, `carousel`, `message-scroller` (a conversation that follows its end), `google-logo`.
+- **Over the page**: `responsive-sheet` (a drawer from the bottom on a phone, a panel on the right from 1024 px; `dirty` asks before closing; a form inside it gives its button with `SheetFoot` and says `useUnsaved` when something typed would be lost, with nothing to hand down), `sheet-skeleton`, `dialog`, `alert-dialog`, `dropdown-menu`, `tooltip`, `hover-card`, `command`, `sonner` (`toast`, `Toaster`).
+- **Data**: `data-table` (sort, search, facets, pages), `chart` (`ChartContainer` and recharts' parts, colours from `--chart-1` to `--chart-5`), `meter` (a measure in a known range), `progress` (work moving forward), `steps` (how many reached each named step, and the part of the one before), `figure-map` (a drawing whose regions are real buttons), `pace-meter` (what is used of a plan, with where the pace leads), `figure` (a number with its name), `status-pill` (a state in a word, an icon and its colour; `StatusDot`, and `STATUS` for a drawing of its own), `badge` (a plain fact), `kbd`.
+- **Blocks**: `page` (`PageBody`, `Grid`, `MainAside`, `Section`), `card`, `rows` (`RowsCard`, `RowList`, `OpenRow`, `RowTile`: the lists of every screen), `well` (`Well`, `Part`, `Line`: what a sheet is made of inside), `disclosure` (a title that opens), `alert` (`caution` and `negative` are a note in the page), `empty-state`, `skeleton`, `spinner`, `separator`, `collapsible`, `scroll-area`, `aspect-ratio`, `carousel`, `message-scroller` (a conversation that follows its end), `google-logo`.
 - **Frame**: `app-shell`, `page-header`, `page-skeleton`, `app-router`, `section-prefetch`, `live-refresh`.
 
 ## The frame
@@ -49,7 +51,7 @@ Search here first; the head of each file says how to use it.
 A tap on a tab shows the next page at once: its content when it is loaded, its skeleton otherwise.
 
 - The router spreads `routerDefaults` and goes through `instantNavigation(router)`. A page that only changes its search params keeps its screen: a skeleton would blank what is being read.
-- **Each section has a `pendingComponent` shaped like its page** (`PageSkeleton`, with `kind`).
+- **Each section has a `pendingComponent` shaped like its page** (`PageSkeleton`, with `kind`, or its own shape as `children`).
 - **No route sets `pendingMs` or `pendingMinMs`**: the wait would come back.
 - **No route file keeps a `let` or `var` of its own**: the router splits a route in several bundles, and each gets its own copy.
 - Data read outside the route loaders is given to `AppShell` as `prefetch`. `prefetchAfter` holds it back until the first screen has its data.
@@ -84,6 +86,7 @@ A tap on a tab shows the next page at once: its content when it is loaded, its s
 - A sheet mounted already open appears without sliding. Mount it closed, then open it.
 - `Label` sets its text size; a size class of the app that tailwind-merge does not know may lose against it.
 - To hide a `Progress` from the eye, wrap it in `<span className="sr-only">`: its own `relative` wins over `sr-only`.
+- A chart is drawn in the browser only: the server sends its empty box, so give it a height.
 - recharts draws nothing under jsdom, which has no layout: `chart.spec.tsx` shows how to replace `ResponsiveContainer`.
 - **Never drive a page that has a `ResponsiveSheet` under Playwright's fake clock** (`page.clock`). It fakes `performance.now()` but not the animation timeline, so the sheet waits below the screen for seconds while the accessibility tree says it is there. Use `tools/screens/browser-clock.mjs`, and `opens()` of `tools/interactions` to prove a sheet comes on time.
 

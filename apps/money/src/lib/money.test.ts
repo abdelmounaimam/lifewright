@@ -4,10 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-	addDays,
 	addMonths,
 	currencyDigits,
-	daysBetween,
 	formatFor,
 	glueNumbers,
 	timeAgo,
@@ -70,9 +68,6 @@ test("a field reads back what it shows", () => {
 test("days and months are calendar values, not instants", () => {
 	assert.equal(gb.formatDay("2026-11-30"), "30 Nov");
 	assert.equal(gb.formatDay("2026-11-30", true), "30 Nov 2026");
-	assert.equal(addDays("2026-11-30", 1), "2026-12-01");
-	assert.equal(addDays("2026-03-01", -1), "2026-02-28");
-	assert.equal(daysBetween("2026-11-17", "2026-11-30"), 13);
 	assert.equal(addMonths("2026-12", 1), "2027-01");
 	assert.equal(addMonths("2027-01", -1), "2026-12");
 	assert.equal(addMonths("2026-05", -12), "2025-05");

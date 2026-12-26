@@ -8,7 +8,7 @@ import {
 import { createFileRoute } from "@tanstack/react-router";
 
 import { ReviewScreen } from "#/components/finance/review/review-screen";
-import { ScreenSkeleton } from "#/components/finance/skeleton";
+import { ColumnsSkeleton } from "#/components/finance/skeleton";
 import {
 	getMonth,
 	getReview,
@@ -43,7 +43,7 @@ export const Route = createFileRoute("/_app/review")({
 			accounts: bundle.accounts,
 		};
 	},
-	pendingComponent: () => <ScreenSkeleton title="Review" kind="review" />,
+	pendingComponent: () => <ColumnsSkeleton title="Review" />,
 	errorComponent: (p) => <ScreenError {...p} title="Review" />,
 	component: Review,
 });

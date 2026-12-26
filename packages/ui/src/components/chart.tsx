@@ -73,6 +73,15 @@ function useChart() {
 	return context;
 }
 
+const never = () => () => {};
+/** False on the server and for the first render of the page: a chart needs the size of its box. */
+const useOnScreen = () =>
+	React.useSyncExternalStore(
+		never,
+		() => true,
+		() => false,
+	);
+
 function ChartContainer({
 	id,
 	className,
@@ -92,6 +101,7 @@ function ChartContainer({
 }) {
 	const uniqueId = React.useId();
 	const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`;
+	const onScreen = useOnScreen();
 
 	return (
 		<ChartContext.Provider value={{ config }}>
@@ -105,11 +115,13 @@ function ChartContainer({
 				{...props}
 			>
 				<ChartStyle id={chartId} config={config} />
-				<RechartsPrimitive.ResponsiveContainer
-					initialDimension={initialDimension}
-				>
-					{children}
-				</RechartsPrimitive.ResponsiveContainer>
+				{onScreen ? (
+					<RechartsPrimitive.ResponsiveContainer
+						initialDimension={initialDimension}
+					>
+						{children}
+					</RechartsPrimitive.ResponsiveContainer>
+				) : null}
 			</div>
 		</ChartContext.Provider>
 	);

@@ -9,7 +9,7 @@ import { pgSchema } from "drizzle-orm/pg-core";
 import { dayIn } from "../src/dates";
 import { connectTools, databaseProblems } from "../src/testing";
 import { isViewer, NOBODY } from "../src/viewer";
-import { exampleApp, MODULE, PROFILE, TOOLS } from "./example";
+import { exampleApp, MODULE, notes, PROFILE, TOOLS } from "./example";
 
 const server = exampleApp();
 after(server.closeDb);
@@ -29,6 +29,25 @@ test("a person comes with their day, their words and their answers", async () =>
 	assert.ok(isViewer(viewer));
 	assert.equal(viewer.locale, "en-US");
 	assert.ok(!JSON.stringify(viewer).includes("sugar"), "principles stay here");
+});
+
+test("the same person inside a transaction: all of it, or nothing", async () => {
+	const alex = await server.as("alex");
+	const count = async () => (await alex.db.select().from(notes)).length;
+	const write = (fail: boolean) =>
+		alex.db.transaction(async (tx) => {
+			const inside = alex.within(tx);
+			assert.equal(inside.today, alex.today);
+			await inside
+				.within(tx)
+				.db.insert(notes)
+				.values({ id: "n", body: "b", owner: inside.owner, day: inside.today });
+			if (fail) throw new Error("no");
+		});
+	await assert.rejects(write(true), /no/);
+	assert.equal(await count(), 0);
+	await write(false);
+	assert.equal(await count(), 1);
 });
 
 test("someone else shares the place, never the name, the principles or the answers", async () => {

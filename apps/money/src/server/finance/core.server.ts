@@ -2,6 +2,7 @@
 // tests pass a stub). Reads load a snapshot (cached a few seconds per owner) and ask the engine; writes
 // are validated with zod, scoped to the owner, and drop the cached snapshot.
 
+import { dayIn } from "@lifewright/app/dates";
 import type { Notify } from "@lifewright/app/server";
 import {
 	and,
@@ -59,13 +60,7 @@ import {
 	runSync,
 	type SyncMode,
 } from "./sync.server";
-import {
-	categoriesOf,
-	dayIn,
-	deepMerge,
-	newId,
-	REVIEW_CONFIDENCE,
-} from "./util";
+import { categoriesOf, deepMerge, newId, REVIEW_CONFIDENCE } from "./util";
 import * as v from "./validate";
 
 export { FinanceError };

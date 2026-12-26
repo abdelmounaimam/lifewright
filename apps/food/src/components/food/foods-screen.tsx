@@ -4,18 +4,19 @@
 // New food from a label from the header's New food button. A search field filters every list locally, accents ignored.
 // Phone: one column; desktop: saved meals on the left, their foods and the frequent ones on the right.
 
+import { plural } from "@lifewright/app/numbers";
 import { useViewer } from "@lifewright/app/screen";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { searchFieldClass } from "@lifewright/ui/form";
 import { InputBase } from "@lifewright/ui/input";
 import { MainAside, SURFACE } from "@lifewright/ui/page";
 import { PageHeader } from "@lifewright/ui/page-header";
+import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
+import { RowList } from "@lifewright/ui/rows";
 import { cn } from "@lifewright/ui/utils";
 import { PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
-import { searchFieldClass } from "#/components/kit/form";
-import { ResponsiveSheet } from "#/components/kit/sheet";
-import { RowList } from "#/components/kit/ui";
 import type {
 	Day,
 	FoodHit,
@@ -31,7 +32,7 @@ import { FoodSheet, type OpenFood } from "./food-sheet";
 import { asShown, byUse, filterFoods, frequentNotMine } from "./foods-order";
 import { LabelForm } from "./label-form";
 import { MealSheet, type OpenMeal } from "./meal-sheet";
-import { plural, removeEntries } from "./ops";
+import { removeEntries } from "./ops";
 import { FoodHitRow, SavedMealRow } from "./rows";
 
 function ListCard({
@@ -80,8 +81,6 @@ export function FoodsScreen({ view, today }: { view: FoodsView; today: Day }) {
 	const [food, setFood] = useState<OpenFood | null>(null);
 	const [meal, setMeal] = useState<OpenMeal>(null);
 	const [creating, setCreating] = useState(false);
-	const [footer, setFooter] = useState<HTMLDivElement | null>(null);
-	const [dirty, setDirty] = useState(false);
 
 	const [query, setQuery] = useState("");
 	const q = query.trim();
@@ -328,16 +327,11 @@ export function FoodsScreen({ view, today }: { view: FoodsView; today: Day }) {
 				onOpenChange={setCreating}
 				title="New food"
 				description="From the label, per 100 g or 100 ml"
-				dirty={dirty}
-				footer={<div ref={setFooter} />}
 			>
 				{creating ? (
 					<LabelForm
 						prefill={{}}
-						footer={footer}
-						onDirty={setDirty}
 						onSaved={(f) => {
-							setDirty(false);
 							setCreating(false);
 							setFood({ id: f.id, name: f.name, mine: true });
 						}}

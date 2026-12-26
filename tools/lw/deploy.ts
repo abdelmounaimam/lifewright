@@ -17,7 +17,6 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
-	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -31,9 +30,7 @@ import {
 	backupFile,
 	contentOf,
 	keepAside,
-	putBackup,
 	rowsOf,
-	stamp,
 	startHere,
 	takeBackup,
 } from "./backup.ts";
@@ -43,6 +40,7 @@ import {
 	thisComputer,
 	writeHosting,
 } from "./hosting.ts";
+import { handOver, setAside } from "./move.ts";
 import {
 	adoptFromServer,
 	configure,
@@ -61,6 +59,7 @@ import {
 	addressOf,
 	anyPort,
 	hashOf,
+	holdsHere,
 	inTurn,
 	runningApp,
 	settingsOf,
@@ -90,26 +89,19 @@ const SHARED = [
 ];
 
 /**
- * The image: built with everything, then only the built server, which carries what it needs. All but
- * PGlite, which a build leaves out: never opened there, but the server does not start without it.
+ * The Dockerfile of the root, for one app at Railway. The app and the commit are written in it, so that no
+ * setting there can be missing. The caches are taken out: Railway refuses one that does not carry its own
+ * number for the service, and each image is built alone there.
  */
-export function dockerfile(path: string, name: string, commit: string | null) {
-	return `FROM node:22-slim AS build
-WORKDIR /app
-RUN corepack enable
-COPY . .
-RUN pnpm install --frozen-lockfile --filter "${name}..."
-${commit ? `ENV BUILD_SHA=${commit}\n` : ""}RUN pnpm --filter "${name}" run build
-RUN mkdir -p ${path}/.output/server/node_modules/@electric-sql \\
- && cp -rL ${path}/node_modules/@electric-sql/pglite ${path}/.output/server/node_modules/@electric-sql/
-
-FROM node:22-slim
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=${PORT}
-WORKDIR /app
-COPY --from=build /app/${path}/.output ./
-USER node
-CMD ["node", "server/index.mjs"]
-`;
+export function dockerfileFor(text: string, path: string, sha: string | null) {
+	const given = { APP: path, ...(sha && { BUILD_SHA: sha }) };
+	return Object.entries(given)
+		.reduce((t, [name, value]) => {
+			const line = `\nARG ${name}\n`;
+			if (!t.includes(line)) throw new Error(`Dockerfile: no "ARG ${name}"`);
+			return t.replace(line, `\nARG ${name}=${value}\n`);
+		}, text)
+		.replaceAll(/--mount=type=cache\S*\s+/g, "");
 }
 
 /** The files of an app and of the shared packages, as they are now, in a folder of their own. */
@@ -139,12 +131,13 @@ export function stage(entry: Entry, root = ROOT): string {
 		mkdirSync(dirname(join(folder, file)), { recursive: true });
 		copyFileSync(join(root, file), join(folder, file));
 	}
-	const { name } = JSON.parse(
-		readFileSync(join(root, entry.path, "package.json"), "utf8"),
-	) as { name: string };
 	writeFileSync(
 		join(folder, "Dockerfile"),
-		dockerfile(entry.path, name, git(["rev-parse", "--short=7", "HEAD"], root)),
+		dockerfileFor(
+			readFileSync(join(root, "Dockerfile"), "utf8"),
+			entry.path,
+			git(["rev-parse", "--short=7", "HEAD"], root),
+		),
 	);
 	return folder;
 }
@@ -362,20 +355,13 @@ async function deployApp(
 		}
 		keep({ service, live: true, from: null });
 	}
-	setAside(id, root);
+	await setAside(id, root);
 	return { url, moved };
 }
 
-/** The data of an app that is online now: what this computer still has is the past, kept. */
-function setAside(id: string, root: string) {
-	const folder = join(root, ".data", id);
-	if (existsSync(folder))
-		renameSync(folder, `${folder}.before-online-${stamp()}`);
-}
-
-/** In its folder, or in a backup that this computer has not brought back yet. */
+/** In the app, or in a backup that this computer has not brought back yet. */
 const hasDataHere = (id: string, root: string) =>
-	existsSync(join(root, ".data", id)) || existsSync(join(root, backupFile(id)));
+	holdsHere(id, root) || existsSync(join(root, backupFile(id)));
 
 /** What `one` has and `other` does not: rows, without the notes the server keeps for itself. */
 function rowsOnlyIn(one: string, other: string) {
@@ -411,7 +397,9 @@ export async function moveData(
 	await startHere(entry, profile, root);
 	try {
 		// on a port that nobody knows: a phone or an assistant left open writes nothing meanwhile
-		const { port } = await startApp(entry, profile, root, await anyPort());
+		const { port } = await startApp(entry, profile, root, {
+			aside: await anyPort(),
+		});
 		const mine = await takeBackup(id, addressOf(port), root);
 		const there = await takeBackup(id, url, root);
 		const more = rowsOnlyIn(there, mine);
@@ -422,11 +410,7 @@ export async function moveData(
 					`The ${name} that is on the internet already holds ${more} rows that this computer does not have (saved in ${kept}). Nothing was replaced. Find out with the person which one is right. If it is this computer: pnpm lw deploy ${id} --replace`,
 				);
 		}
-		await putBackup(id, url, mine, root);
-		if (contentOf(await takeBackup(id, url, root)) !== contentOf(mine))
-			throw new Refusal(
-				`${name}: what arrived is not what left. Nothing is lost: this computer still has everything, and the app goes on here.`,
-			);
+		await handOver(entry, mine, url, root);
 		await stopApp(id, root);
 		return rowsOf(mine);
 	} catch (e) {

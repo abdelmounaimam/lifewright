@@ -88,6 +88,26 @@ test("two servers at once send it once", async () => {
 	assert.equal(both[0] + both[1], 1);
 });
 
+test("the kind that has the day speaks again when what it says changed", async () => {
+	const { notify, choose } = make();
+	const later = { ...HELLO, body: "Another line." };
+	const corrects = { corrects: true } as const;
+	const only = { corrects: "only" } as const;
+	assert.equal(await notify("alex", "evening", HELLO, only), 0, "nothing said");
+	assert.equal(await notify("alex", "evening", HELLO, corrects), 1);
+	assert.equal(await notify("alex", "evening", HELLO, corrects), 0);
+	const both = await Promise.all(
+		[make(), make()].map((n) => n.notify("alex", "evening", later, corrects)),
+	);
+	assert.equal(both[0] + both[1], 1);
+	assert.equal(await notify("alex", "evening", HELLO), 0, "it did not ask to");
+	assert.equal(await notify("alex", "evening", HELLO, only), 1);
+	// the day of another kind stays its own
+	await choose("sam", "tips", true);
+	assert.equal(await notify("sam", "tips", HELLO), 1);
+	assert.equal(await notify("sam", "evening", later, corrects), 0);
+});
+
 test("a kind turned off stays quiet and leaves the day free", async () => {
 	const { notify, choose, choices } = make();
 	assert.equal(await notify("alex", "tips", HELLO), 0, "off by default");

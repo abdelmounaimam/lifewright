@@ -27,8 +27,15 @@ jobs:
             run: pnpm check && pnpm typecheck
           - name: tests of the platform
             run: pnpm --filter @lifewright/platform test
-          - name: tests of the rest
-            run: pnpm --filter '!@lifewright/platform' --workspace-concurrency 1 -r test && pnpm test:tools
+          - name: tests of the packages and tools
+            run: pnpm --filter './packages/*' --filter '!@lifewright/platform' --workspace-concurrency 1 test && pnpm test:tools
+          - name: tests of money
+            run: pnpm --filter money test
+          - name: tests of food
+            run: pnpm --filter food test
+          # every other app, those to come included
+          - name: tests of the other apps
+            run: pnpm --filter './apps/*' --filter '!money' --filter '!food' --workspace-concurrency 1 test
           - name: build
             run: pnpm build
           - name: from nothing
@@ -39,6 +46,8 @@ jobs:
             run: node tools/e2e/worker.ts
           - name: knowledge in an app
             run: node tools/e2e/knowledge.ts
+          - name: in Docker
+            run: node tools/e2e/docker.ts
           - name: nothing private
             run: |
               test -z "$(git ls-files life profile knowledge backups clients extensions)" || { echo "Personal folders do not belong here."; exit 1; }

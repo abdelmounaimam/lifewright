@@ -1,5 +1,7 @@
 // Monthly close, the 12 month history without retro red, and lifestyle creep.
 
+import { addDays } from "@lifewright/app/dates";
+
 import type {
 	Cents,
 	HistoryPoint,
@@ -14,7 +16,7 @@ import {
 	planLine,
 } from "./budget";
 import type { Ctx } from "./context";
-import { addDays, addMonths, lastDay, ymOf } from "./dates";
+import { addMonths, lastDay, ymOf } from "./dates";
 import { monthNumbers } from "./month-view";
 import type { BudgetMonth } from "./months";
 import { ratio } from "./util";

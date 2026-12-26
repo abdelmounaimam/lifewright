@@ -16,9 +16,15 @@
     ],
     "deny": [
       "Read(./.local/secrets.json)",
+      "Read(./.local/docker.json)",
+      "Read(./.local/keys.json)",
       "Read(./.env)",
       "Read(./.env.*)",
-      "Read(./.local/clients/*/session.json)"
+      "Read(./.local/clients/*/session.json)",
+      "Read(./compose.override.yaml)",
+      "Bash(docker inspect:*)",
+      "Bash(docker container inspect:*)",
+      "Bash(docker compose config:*)"
     ]
   },
   "hooks": {

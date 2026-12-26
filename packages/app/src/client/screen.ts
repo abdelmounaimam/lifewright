@@ -2,7 +2,9 @@
 
 // the name people see (APP.name), and a name for what a screen keeps in the browser
 export { APP, storageKey } from "../identity";
+export { RowList, RowTile } from "@lifewright/ui/rows";
 export { ComputerCard } from "./computer-card";
+export { ReadError, readErrorText, useRead } from "./read";
 export {
 	cachedAt,
 	cachedRead,
@@ -11,7 +13,6 @@ export {
 	rememberRead,
 } from "./reads";
 export { pageHead } from "./root";
-export { RowList, RowTile } from "./rows";
 export { Source, type SourceWords } from "./source";
 export { endSessionIf, ScreenError, useOffline } from "./states";
 export { useViewer } from "./viewer";

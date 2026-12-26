@@ -4,6 +4,8 @@
 // injection attempt as a name, control characters in the brand. Whose log it is, the saved meals and the
 // figures are invented.
 
+import { addDays } from "@lifewright/app/dates";
+
 import {
 	type Day,
 	type DayView,
@@ -27,7 +29,7 @@ import {
 import { dayView } from "#/food/engine/day";
 import { energyCheck } from "#/food/engine/energy";
 import { formatFor, NEUTRAL_STYLE } from "#/food/engine/format";
-import { addDays, dayRange } from "#/food/engine/meal";
+import { dayRange } from "#/food/engine/meal";
 import { entryNutrients, sumNutrients } from "#/food/engine/nutrients";
 import { weightTrend } from "#/food/engine/progress";
 import {

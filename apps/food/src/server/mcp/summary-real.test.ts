@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
+import { addDays } from "@lifewright/app/dates";
+
 import type { FoodService } from "#/food/contract";
-import { addDays } from "#/food/engine/meal";
 
 import { as, close, open, TODAY } from "./real-kit.ts";
 import { NOON, sp } from "./test-kit.ts";

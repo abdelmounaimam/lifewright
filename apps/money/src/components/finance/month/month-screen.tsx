@@ -7,18 +7,25 @@
 // left and the flow on the right.
 // Previous months from the two arrows on the trailing side of the header, beside the gear.
 
-import { RowList } from "@lifewright/app/screen";
+import { plural } from "@lifewright/app/numbers";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Card } from "@lifewright/ui/card";
+import { Figure } from "@lifewright/ui/figure";
 import { Link } from "@lifewright/ui/link";
+import { PaceMeter } from "@lifewright/ui/pace-meter";
 import { CARD_PAD_X } from "@lifewright/ui/page";
 import { headerButton, PageHeader } from "@lifewright/ui/page-header";
+import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
+import { RowList } from "@lifewright/ui/rows";
 import {
 	ScreenTabPanel,
 	ScreenTabs,
 	useScreenTab,
 } from "@lifewright/ui/screen-tabs";
 import { Spinner } from "@lifewright/ui/spinner";
+import { STATUS } from "@lifewright/ui/status-pill";
 import { cn } from "@lifewright/ui/utils";
+import { Line } from "@lifewright/ui/well";
 import { useRouter } from "@tanstack/react-router";
 import {
 	ChevronLeftIcon,
@@ -36,14 +43,13 @@ import type {
 } from "#/finance/contract";
 import { actions } from "#/lib/actions";
 import { figureParts } from "#/lib/amounts";
-import { addMonths, type MoneyFormat, plural } from "#/lib/money";
+import { addMonths, type MoneyFormat } from "#/lib/money";
 import { useShown } from "#/lib/shown";
 import { useFormat } from "#/lib/use-format";
 
 import { TxDetail, useTxDetailState } from "../activity/tx-detail";
 import { EnvelopeGlyph } from "../icons";
-import { ResponsiveSheet } from "../sheet";
-import { Figure, Meter, Money, Panel, Row, STATUS } from "../ui";
+import { Money, STATUS_WORD } from "../ui";
 import { EditPlanSheet } from "./edit-plan-sheet";
 import {
 	EnvelopeSheet,
@@ -117,9 +123,7 @@ const SHEET_ROW =
 	"pressable group -mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 py-2.5 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring";
 /** A card list: the line starts at the text column (padding, 36px tile, gap) and runs to the card edge. */
 function CardList({ children }: { children: React.ReactNode }) {
-	return (
-		<RowList className="sm:[&>*+*]:before:left-[68px]">{children}</RowList>
-	);
+	return <RowList insetSm={68}>{children}</RowList>;
 }
 /** A card whose list runs edge to edge: the body loses its side padding, the card clips the rows. */
 const LIST_CARD = "overflow-hidden";
@@ -219,7 +223,7 @@ function EnvelopeRow({
 				onClick={() => onOpen(e)}
 				aria-haspopup="dialog"
 				// one clear name for a screen reader instead of every number in the row
-				aria-label={`${e.label}: ${f.text}${status === "watch" || status === "alert" ? `, ${STATUS[status].label.toLowerCase()}` : ""}. Details`}
+				aria-label={`${e.label}: ${f.text}${status === "watch" || status === "alert" ? `, ${STATUS_WORD[status].toLowerCase()}` : ""}. Details`}
 				className={ROW}
 			>
 				<EnvelopeGlyph envelope={e.envelope} size="sm" className="size-9" />
@@ -229,7 +233,7 @@ function EnvelopeRow({
 					figureClassName={tone ? cn(tone, "font-medium") : undefined}
 					bar={
 						f.pot > 0 && !f.watchOnly ? (
-							<Meter
+							<PaceMeter
 								value={e.spentCents / f.pot}
 								// the list keeps the fill and the pace tick; the projection and its legend live
 								// in the envelope's sheet. Red only when the money itself is over
@@ -351,7 +355,7 @@ function FixedRow({
 						total.over ? cn(STATUS.alert.text, "font-medium") : undefined
 					}
 					bar={
-						<Meter
+						<PaceMeter
 							value={plan ? spent / plan : 0}
 							status={total.over ? "alert" : "good"}
 							label={`Fixed charges: ${paid} paid`}
@@ -379,7 +383,7 @@ function FixedRow({
 						) : (
 							<Figure value="All paid" />
 						)}
-						<Meter
+						<PaceMeter
 							value={plan ? spent / plan : 0}
 							status={total.over ? "alert" : "good"}
 							label={`Fixed charges: ${paid} paid`}
@@ -417,7 +421,7 @@ function FixedRow({
 											}
 											bar={
 												e.planCents > 0 ? (
-													<Meter
+													<PaceMeter
 														value={e.spentCents / e.planCents}
 														status={f.over ? "alert" : "good"}
 														label={`${e.label}: ${percent(e.progress)} paid`}
@@ -540,22 +544,22 @@ function RestSheet({
 			<div className="flex flex-col gap-5">
 				<div className="flex flex-col divide-y divide-border">
 					<dl className="flex flex-col divide-y divide-border">
-						<Row label="Not spent yet">
+						<Line label="Not spent yet">
 							<Money cents={restCents} className="font-medium" />
-						</Row>
+						</Line>
 						{steps.map((x) => (
-							<Row key={x.label} label={x.label}>
+							<Line key={x.label} label={x.label}>
 								<Money cents={-x.cents} signed className="font-medium" />
-							</Row>
+							</Line>
 						))}
-						<Row label="Left before Today’s holds" strong>
+						<Line label="Left before Today’s holds" strong>
 							<Money
 								cents={left}
 								signed
 								tone={left < 0 ? "negative" : "neutral"}
 								className="font-semibold"
 							/>
-						</Row>
+						</Line>
 					</dl>
 					{/* what Today holds besides: said, not summed (the view has none of it) */}
 					<p className="py-2.5 text-meta text-muted-foreground">
@@ -580,18 +584,18 @@ function RestSheet({
 						</h3>
 						<dl className="flex flex-col divide-y divide-border">
 							{f.exceptionalInCents ? (
-								<Row label="In">
+								<Line label="In">
 									<Money cents={f.exceptionalInCents} className="font-medium" />
-								</Row>
+								</Line>
 							) : null}
 							{f.exceptionalOutCents ? (
-								<Row label="Out">
+								<Line label="Out">
 									<Money
 										cents={-f.exceptionalOutCents}
 										signed
 										className="font-medium"
 									/>
-								</Row>
+								</Line>
 							) : null}
 						</dl>
 					</div>
@@ -635,7 +639,7 @@ function FlowPanel({
 	const statusText = view.isCurrent
 		? view.short
 			? SAVINGS_STATUS[r.status]
-			: STATUS[r.status].label
+			: STATUS_WORD[r.status]
 		: r.status === "good"
 			? r.projected >= r.target
 				? "Plan reached"
@@ -666,7 +670,7 @@ function FlowPanel({
 			: []),
 	];
 	return (
-		<Panel bodyClassName="flex flex-col gap-5">
+		<Card bodyClassName="flex flex-col gap-5">
 			{notStarted ? (
 				// not started: the plan only, no verdict
 				<p className="text-pretty text-body text-muted-foreground">
@@ -804,7 +808,7 @@ function FlowPanel({
 				view={view}
 				restCents={restCents}
 			/>
-		</Panel>
+		</Card>
 	);
 }
 
@@ -859,7 +863,7 @@ function MovedPanel({
 		return s + (f?.over ? -f.left : 0);
 	}, 0);
 	return (
-		<Panel
+		<Card
 			title="What moved this month"
 			className={LIST_CARD}
 			bodyClassName={LIST_BODY}
@@ -942,7 +946,7 @@ function MovedPanel({
 					);
 				})}
 			</CardList>
-		</Panel>
+		</Card>
 	);
 }
 
@@ -996,7 +1000,7 @@ function BiggestPanel({ view }: { view: MonthView }) {
 		}
 	};
 	return (
-		<Panel
+		<Card
 			id="top"
 			className={cn("scroll-mt-32", LIST_CARD)}
 			bodyClassName={LIST_BODY}
@@ -1057,7 +1061,7 @@ function BiggestPanel({ view }: { view: MonthView }) {
 					</div>
 				)}
 			</ResponsiveSheet>
-		</Panel>
+		</Card>
 	);
 }
 
@@ -1121,7 +1125,7 @@ export function MonthScreen({
 	};
 
 	const envelopes = (
-		<Panel className={LIST_CARD} bodyClassName="px-0 pt-4 pb-2 sm:px-0 sm:pb-3">
+		<Card className={LIST_CARD} bodyClassName="px-0 pt-4 pb-2 sm:px-0 sm:pb-3">
 			{view.envelopes.length ? (
 				<>
 					<div className={cn(CARD_PAD_X, "flex flex-col gap-2 pb-2")}>
@@ -1149,7 +1153,7 @@ export function MonthScreen({
 								Edit plan
 							</Button>
 						</div>
-						<Meter
+						<PaceMeter
 							value={planned ? spent / planned : 0}
 							status={totalOver ? "alert" : "good"}
 							label={`${percent(planned ? spent / planned : 0)} of the plan spent`}
@@ -1212,7 +1216,7 @@ export function MonthScreen({
 					</Button>
 				</div>
 			) : null}
-		</Panel>
+		</Card>
 	);
 
 	return (

@@ -284,6 +284,28 @@ test("the same day started on two phones offline: Claude sees one workout, never
 	assert.equal(activeWorkout(await read()), undefined);
 });
 
+test("Claude logs to a lift started as assisted because the last time was", async () => {
+	const session = async (weight: number) => {
+		await call("start_workout", { day: "Pull" });
+		const entry = async () =>
+			open(await read()).entries.find((x) => x.name === "Chin-Up");
+		const before = Boolean((await entry())?.assisted);
+		const logged = await call("log_sets", {
+			exercise: "Chin-Up",
+			sets: [{ weight, reps: 6 }],
+		});
+		assert.equal(logged.error, false, logged.text);
+		const e = await entry();
+		assert.equal(e?.sets[0].w, weight);
+		assert.equal((await call("finish_workout")).error, false);
+		return [before, Boolean(e?.assisted)];
+	};
+	assert.deepEqual(await session(-20), [false, true]);
+	assert.deepEqual(await session(-15), [true, true]);
+	// added weight this time: the field of the phone must not read it as help
+	assert.deepEqual(await session(5), [true, false]);
+});
+
 test("a session told in one message: several exercises in one call, or nothing", async () => {
 	const started = await call("start_workout", { day: "Push" });
 	assert.equal(started.error, false, started.text);

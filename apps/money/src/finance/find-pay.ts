@@ -1,10 +1,12 @@
 // The pay of someone who did not say it, read from a few months of bank lines: who sends a large amount
 // month after month, how much, and around which day. Pure.
 
+import { addDays } from "@lifewright/app/dates";
+
 import { merchantKey } from "#/bank/merchant";
 
 import type { Cents, Day, TxRow } from "./contract";
-import { addDays, addMonths, dom, ymOf } from "./engine/dates";
+import { addMonths, dom, ymOf } from "./engine/dates";
 import { median } from "./engine/util";
 
 export interface FoundPay {

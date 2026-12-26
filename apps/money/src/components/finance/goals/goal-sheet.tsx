@@ -2,13 +2,32 @@
 // and the form to add or edit one (GoalSheet: setGoal; archiveGoal from the detail). Progress comes from a pocket's
 // balance when one is linked, else from an amount set aside by hand.
 
-import { dayIn } from "@lifewright/app/dates";
+import { dayIn, daysBetween } from "@lifewright/app/dates";
+import { plural } from "@lifewright/app/numbers";
 import { useViewer, useWrite } from "@lifewright/app/screen";
-import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Button } from "@lifewright/ui/button";
+import { Figure } from "@lifewright/ui/figure";
+import {
+	fieldClass,
+	FormField,
+	HiddenSubmit,
+	invalidProps,
+	useFieldErrors,
+} from "@lifewright/ui/form";
 import { InputBase } from "@lifewright/ui/input";
+import { PaceMeter } from "@lifewright/ui/pace-meter";
+import {
+	ResponsiveSheet,
+	SheetActions,
+	SheetFoot,
+	useUnsaved,
+} from "@lifewright/ui/responsive-sheet";
+import { SelectField } from "@lifewright/ui/select-field";
 import { Spinner } from "@lifewright/ui/spinner";
+import { STATUS, StatusDot } from "@lifewright/ui/status-pill";
 import { Textarea } from "@lifewright/ui/textarea";
 import { cn } from "@lifewright/ui/utils";
+import { Line } from "@lifewright/ui/well";
 import { CheckIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
@@ -21,18 +40,11 @@ import type {
 } from "#/finance/contract";
 import { actions } from "#/lib/actions";
 import { amountSource, figureParts } from "#/lib/amounts";
-import { daysBetween, type MoneyFormat, plural } from "#/lib/money";
+import { type MoneyFormat } from "#/lib/money";
 import { useFormat } from "#/lib/use-format";
 
-import {
-	fieldClass,
-	invalidProps,
-	MoneyInput,
-	NativeSelect,
-	useFieldErrors,
-} from "../form";
-import { FormField, ResponsiveSheet, SheetActions } from "../sheet";
-import { Figure, Meter, Money, Row, STATUS } from "../ui";
+import { MoneyInput } from "../form";
+import { Money, STATUS_WORD } from "../ui";
 
 /** A full bleed list in a sheet (rows padded like the sheet): separators start at the sheet's padding,
  *  20 px (the RowList's inset) and 24 on desktop. */
@@ -52,17 +64,14 @@ const KINDS: { value: GoalKind; label: string }[] = [
 const snapshot = (f: Record<string, string>) => JSON.stringify(f);
 
 /**
- * The goal form (new or edit): its title, body, footer and whether it has unsaved changes, so the same
- * form fills its own sheet (a new goal) or swaps in place inside a goal's detail (Edit). `onDone` runs
- * after a save.
+ * The goal form (new or edit): in a sheet of its own for a new goal, swapped in place inside a goal's
+ * detail for an edit. `onDone` runs after a save.
  */
-function useGoalForm({
-	open,
+function GoalForm({
 	goal,
 	accounts,
 	onDone,
 }: {
-	open: boolean;
 	goal: Goal | null;
 	accounts: AccountRow[];
 	onDone: (savedId: string) => void;
@@ -70,18 +79,28 @@ function useGoalForm({
 	const id = useId();
 	const { centsToInput, parseAmount } = useFormat();
 	const { run, busy } = useWrite();
-	const [name, setName] = useState("");
-	const [kind, setKind] = useState<GoalKind>("purchase");
-	const [target, setTarget] = useState("");
-	const [day, setDay] = useState("");
-	const [accountId, setAccountId] = useState("");
-	const [manual, setManual] = useState("");
-	const [activeFrom, setActiveFrom] = useState("");
-	const [note, setNote] = useState("");
-	const { formRef, errors, check, clear, reset } = useFieldErrors<
+	// a save that refreshes `goal` behind the form does not reset it
+	const [initial] = useState(() => ({
+		name: goal?.name ?? "",
+		kind: goal?.kind === "debt" ? "custom" : (goal?.kind ?? "purchase"),
+		target: centsToInput(goal?.targetCents),
+		day: goal?.targetDay ?? "",
+		accountId: goal?.accountId ?? "",
+		manual: centsToInput(goal?.manualCents ?? 0),
+		activeFrom: goal?.activeFrom ?? "",
+		note: goal?.note ?? "",
+	}));
+	const [name, setName] = useState(initial.name);
+	const [kind, setKind] = useState<GoalKind>(initial.kind);
+	const [target, setTarget] = useState(initial.target);
+	const [day, setDay] = useState(initial.day);
+	const [accountId, setAccountId] = useState(initial.accountId);
+	const [manual, setManual] = useState(initial.manual);
+	const [activeFrom, setActiveFrom] = useState(initial.activeFrom);
+	const [note, setNote] = useState(initial.note);
+	const { formRef, errors, check, clear } = useFieldErrors<
 		"name" | "target" | "manual"
 	>();
-	const [initial, setInitial] = useState("");
 	const fields = {
 		name,
 		kind,
@@ -92,33 +111,8 @@ function useGoalForm({
 		activeFrom,
 		note,
 	};
-
-	// filled once each time the form opens (a save refreshing `goal` behind it does not reset it)
-	useEffect(() => {
-		if (!open) return;
-		const f = {
-			name: goal?.name ?? "",
-			kind: goal?.kind === "debt" ? "custom" : (goal?.kind ?? "purchase"),
-			target: centsToInput(goal?.targetCents),
-			day: goal?.targetDay ?? "",
-			accountId: goal?.accountId ?? "",
-			manual: centsToInput(goal?.manualCents ?? 0),
-			activeFrom: goal?.activeFrom ?? "",
-			note: goal?.note ?? "",
-		};
-		setName(f.name);
-		setKind(f.kind);
-		setTarget(f.target);
-		setDay(f.day);
-		setAccountId(f.accountId);
-		setManual(f.manual);
-		setActiveFrom(f.activeFrom);
-		setNote(f.note);
-		setInitial(snapshot(f));
-		reset();
-		// oxlint-disable-next-line react-hooks/exhaustive-deps -- `goal` is read when the form opens
-	}, [open, goal?.id, reset]);
-	const dirty = open && initial !== "" && snapshot(fields) !== initial;
+	const dirty = snapshot(fields) !== snapshot(initial);
+	useUnsaved(dirty);
 
 	const pockets = accounts.filter((a) => a.role !== "main");
 
@@ -152,28 +146,7 @@ function useGoalForm({
 		if (r) onDone(r.id);
 	};
 
-	// no secondary: the sheet's "‹ goal" (an edit) or its X (a new goal) is the way out without saving
-	const footer = (
-		<SheetActions
-			primary={
-				<Button
-					size="lg"
-					className="h-11"
-					// an edit saves only once something changed
-					disabled={busy || (goal ? !dirty : false)}
-					data-agent-confirm={
-						goal ? "Saves the goal's new amounts" : "Adds a savings goal"
-					}
-					onClick={() => void submit()}
-				>
-					{busy ? <Spinner data-icon="inline-start" /> : null}
-					{goal ? "Save" : "Add goal"}
-				</Button>
-			}
-		/>
-	);
-
-	const body = (
+	return (
 		<form
 			ref={formRef}
 			noValidate
@@ -215,17 +188,12 @@ function useGoalForm({
 			</FormField>
 			{/* each on its own line: "Emergency fund" never truncates in a half width select */}
 			<FormField label="Kind" htmlFor={`${id}-kind`}>
-				<NativeSelect
+				<SelectField
 					id={`${id}-kind`}
 					value={kind}
-					onChange={(v) => setKind(v as GoalKind)}
-				>
-					{KINDS.map((k) => (
-						<option key={k.value} value={k.value}>
-							{k.label}
-						</option>
-					))}
-				</NativeSelect>
+					onChange={setKind}
+					options={KINDS}
+				/>
 			</FormField>
 			<FormField label="By" htmlFor={`${id}-day`}>
 				<InputBase
@@ -241,18 +209,15 @@ function useGoalForm({
 				htmlFor={`${id}-acc`}
 				hint="A pocket’s balance counts on its own. Without one, say how much is already set aside."
 			>
-				<NativeSelect
+				<SelectField
 					id={`${id}-acc`}
 					value={accountId}
 					onChange={setAccountId}
-				>
-					<option value="">Set aside by hand</option>
-					{pockets.map((a) => (
-						<option key={a.id} value={a.id}>
-							{a.name}
-						</option>
-					))}
-				</NativeSelect>
+					options={[
+						{ value: "", label: "Set aside by hand" },
+						...pockets.map((a) => ({ value: a.id, label: a.name })),
+					]}
+				/>
 			</FormField>
 			{!accountId ? (
 				<FormField
@@ -293,11 +258,30 @@ function useGoalForm({
 					className="min-h-16 rounded-xl text-base lg:text-body"
 				/>
 			</FormField>
-			<ButtonBase type="submit" hidden />
+			<HiddenSubmit />
+			{/* no secondary: the sheet's "‹ goal" (an edit) or its X (a new goal) is the way out without
+			    saving */}
+			<SheetFoot>
+				<SheetActions
+					primary={
+						<Button
+							size="lg"
+							className="h-11"
+							// an edit saves only once something changed
+							disabled={busy || (goal ? !dirty : false)}
+							data-agent-confirm={
+								goal ? "Saves the goal's new amounts" : "Adds a savings goal"
+							}
+							onClick={() => void submit()}
+						>
+							{busy ? <Spinner data-icon="inline-start" /> : null}
+							{goal ? "Save" : "Add goal"}
+						</Button>
+					}
+				/>
+			</SheetFoot>
 		</form>
 	);
-
-	return { title: goal ? "Edit goal" : "New goal", body, footer, dirty };
 }
 
 /** A new goal, in its own sheet (an edit swaps in place inside the goal's detail). */
@@ -313,24 +297,16 @@ export function GoalSheet({
 	/** the new goal was saved: the screen shows where it landed */
 	onAdded?: (id: string) => void;
 }) {
-	const form = useGoalForm({
-		open,
-		goal: null,
-		accounts,
-		onDone: (savedId) => {
-			onOpenChange(false);
-			onAdded?.(savedId);
-		},
-	});
 	return (
-		<ResponsiveSheet
-			open={open}
-			onOpenChange={onOpenChange}
-			title={form.title}
-			footer={form.footer}
-			dirty={form.dirty}
-		>
-			{form.body}
+		<ResponsiveSheet open={open} onOpenChange={onOpenChange} title="New goal">
+			<GoalForm
+				goal={null}
+				accounts={accounts}
+				onDone={(savedId) => {
+					onOpenChange(false);
+					onAdded?.(savedId);
+				}}
+			/>
 		</ResponsiveSheet>
 	);
 }
@@ -399,11 +375,8 @@ export function StatusLine({
 							STATUS[status].text,
 						)}
 					>
-						<span
-							aria-hidden="true"
-							className={cn("size-2 rounded-full", STATUS[status].fill)}
-						/>
-						{word ?? STATUS[status].label}
+						<StatusDot status={status} />
+						{word ?? STATUS_WORD[status]}
 					</span>
 					{" · "}
 				</>
@@ -481,12 +454,6 @@ export function GoalDetailSheet({
 	const format = useFormat();
 	const { formatDay, percent, whole } = format;
 	const today = dayIn(useViewer().timeZone);
-	const form = useGoalForm({
-		open: open && editing,
-		goal: g?.goal ?? null,
-		accounts,
-		onDone: () => setEditing(false),
-	});
 	if (!g) return null;
 	const goal = g.goal;
 	const archive = async () => {
@@ -512,11 +479,13 @@ export function GoalDetailSheet({
 				onBack={() => setEditing(false)}
 				backLabel={goal.name}
 				bodyKey="edit"
-				dirty={form.dirty}
-				title={form.title}
-				footer={form.footer}
+				title="Edit goal"
 			>
-				{form.body}
+				<GoalForm
+					goal={goal}
+					accounts={accounts}
+					onDone={() => setEditing(false)}
+				/>
 			</ResponsiveSheet>
 		);
 	const kind = KIND_LABEL[goal.kind] ?? "Goal";
@@ -574,7 +543,7 @@ export function GoalDetailSheet({
 					</div>
 					{/* a data series: the fill is the data colour (Meter has no data tone, so its fill is
 					    recoloured here); the status is the line under it, a dot and a word */}
-					<Meter
+					<PaceMeter
 						size="hero"
 						value={g.progress}
 						status={g.active ? "good" : "neutral"}
@@ -591,7 +560,7 @@ export function GoalDetailSheet({
 						{g.neededText ? (
 							<NeededRow g={g} />
 						) : (
-							<Row label="Extra a month">
+							<Line label="Extra a month">
 								{g.neededPerMonthCents === null ? (
 									<span className="font-medium">None</span>
 								) : (
@@ -601,12 +570,12 @@ export function GoalDetailSheet({
 										className="font-medium"
 									/>
 								)}
-							</Row>
+							</Line>
 						)}
 						{/* an emergency level counts the plan's transfers, so the last 3 months' pace is not
 						    set against what it still needs */}
 						{g.goal.kind === "emergency" ? null : (
-							<Row label="Going in a month (average)">
+							<Line label="Going in a month (average)">
 								{g.actualPerMonthCents === 0 ? (
 									<span className="font-medium">Nothing yet</span>
 								) : (
@@ -621,10 +590,12 @@ export function GoalDetailSheet({
 										)}
 									/>
 								)}
-							</Row>
+							</Line>
 						)}
 						{g.goal.targetDay ? (
-							<Row label="Target date">{formatDay(g.goal.targetDay, true)}</Row>
+							<Line label="Target date">
+								{formatDay(g.goal.targetDay, true)}
+							</Line>
 						) : null}
 					</dl>
 				) : null}
@@ -644,7 +615,7 @@ export function GoalDetailSheet({
 										? "This goal"
 										: m.label;
 								return (
-									<Row
+									<Line
 										key={m.label}
 										className={cn(now && "text-foreground")}
 										label={
@@ -682,7 +653,7 @@ export function GoalDetailSheet({
 											whole
 											className={now ? "font-medium" : "text-muted-foreground"}
 										/>
-									</Row>
+									</Line>
 								);
 							})}
 						</dl>

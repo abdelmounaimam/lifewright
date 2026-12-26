@@ -7,7 +7,7 @@ import {
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { MonthScreen } from "#/components/finance/month/month-screen";
-import { ScreenSkeleton } from "#/components/finance/skeleton";
+import { ColumnsSkeleton } from "#/components/finance/skeleton";
 import { getMonth } from "#/server/finance/api.functions";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -42,7 +42,7 @@ export const Route = createFileRoute("/_app/month")({
 		const asOf = cachedAt(view);
 		return { view, current, asOf, fromCache: asOf !== undefined };
 	},
-	pendingComponent: () => <ScreenSkeleton title="Month" kind="month" />,
+	pendingComponent: () => <ColumnsSkeleton title="Month" />,
 	errorComponent: (p) => <ScreenError {...p} title="Month" />,
 	component: Month,
 });

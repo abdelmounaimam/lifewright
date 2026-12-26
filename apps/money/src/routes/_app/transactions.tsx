@@ -6,11 +6,11 @@ import {
 	ScreenError,
 	useViewer,
 } from "@lifewright/app/screen";
+import { PageSkeleton } from "@lifewright/ui/page-skeleton";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { isCategoryCode } from "#/bank/categorize";
 import { ActivityScreen } from "#/components/finance/activity/activity-screen";
-import { ScreenSkeleton } from "#/components/finance/skeleton";
 import type { EnvelopeId, TransactionQuery } from "#/finance/contract";
 import { ENVELOPE_IDS } from "#/finance/envelopes";
 import {
@@ -112,7 +112,7 @@ export const Route = createFileRoute("/_app/transactions")({
 		};
 	},
 	// shown on arrival only: a new search or filter keeps the screen (and the search field's focus)
-	pendingComponent: () => <ScreenSkeleton title="Activity" kind="activity" />,
+	pendingComponent: () => <PageSkeleton title="Activity" kind="table" />,
 	errorComponent: (p) => <ScreenError {...p} title="Activity" />,
 	component: Activity,
 });

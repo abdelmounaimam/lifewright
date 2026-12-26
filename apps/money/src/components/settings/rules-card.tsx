@@ -4,23 +4,21 @@
 import { dayIn } from "@lifewright/app/dates";
 import { useViewer, useWrite } from "@lifewright/app/screen";
 import { SettingsCard, SettingsRow } from "@lifewright/app/settings";
-import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Button } from "@lifewright/ui/button";
+import {
+	fieldClass,
+	FormField,
+	HiddenSubmit,
+	invalidProps,
+	useFieldErrors,
+} from "@lifewright/ui/form";
 import { InputBase } from "@lifewright/ui/input";
+import { ResponsiveSheet, SheetActions } from "@lifewright/ui/responsive-sheet";
 import { SwitchControl } from "@lifewright/ui/switch";
 import { HandshakeIcon, PercentIcon, ScaleIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
-import {
-	fieldClass,
-	invalidProps,
-	MoneyInput,
-	useFieldErrors,
-} from "#/components/finance/form";
-import {
-	FormField,
-	ResponsiveSheet,
-	SheetActions,
-} from "#/components/finance/sheet";
+import { MoneyInput } from "#/components/finance/form";
 import type { MonthKey, Settings } from "#/finance/contract";
 import { actions } from "#/lib/actions";
 import { evenSchedule, monthlyOf } from "#/lib/loan-schedule";
@@ -314,7 +312,7 @@ function LoanSheet({
 						Remove the loan
 					</Button>
 				) : null}
-				<ButtonBase type="submit" hidden />
+				<HiddenSubmit />
 			</form>
 		</ResponsiveSheet>
 	);

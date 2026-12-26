@@ -4,20 +4,25 @@
 // last visible field adds it.
 
 import { Button } from "@lifewright/ui/button";
+import { Disclosure } from "@lifewright/ui/disclosure";
+import {
+	fieldClass,
+	FormField,
+	HiddenSubmit,
+	useFieldErrors,
+} from "@lifewright/ui/form";
 import { InputBase } from "@lifewright/ui/input";
+import { NumberInput } from "@lifewright/ui/number-input";
+import { SheetFoot, useUnsaved } from "@lifewright/ui/responsive-sheet";
 import { SwitchControl } from "@lifewright/ui/switch";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 
-import { fieldClass, NumberInput, useFieldErrors } from "#/components/kit/form";
-import { FormField } from "#/components/kit/sheet";
-import { Disclosure } from "#/components/kit/ui";
 import type { Day, Entry, Meal } from "#/food/contract";
 import { useFormat } from "#/lib/use-format";
 
 import { useFood, useOffline, useWrite } from "./actions";
 import { MEAL_LABEL, MealPicker, mealWord } from "./bits";
 import { quickAddToast } from "./ops";
-import { HiddenSubmit, SheetFooter } from "./sheet-footer";
 
 /**
  * Enter in a text field that is not the form's last visible one goes to the next field instead of
@@ -42,16 +47,12 @@ export function QuickAdd({
 	day,
 	meal,
 	onMeal,
-	footer,
 	onAdded,
-	onDirty,
 }: {
 	day: Day;
 	meal: Meal;
 	onMeal: (m: Meal) => void;
-	footer: HTMLElement | null;
 	onAdded: (e: Entry) => void;
-	onDirty?: (d: boolean) => void;
 }) {
 	const format = useFormat();
 	const { energyUnit, kcalFrom, parseDecimal } = format;
@@ -69,9 +70,7 @@ export function QuickAdd({
 	const [fat, setFat] = useState("");
 	const [estimated, setEstimated] = useState(false);
 	const dirty = Boolean(name || kcal || protein || carbs || fat);
-	useEffect(() => {
-		onDirty?.(dirty);
-	}, [dirty, onDirty]);
+	useUnsaved(dirty);
 
 	const opt = (s: string) => (s.trim() ? parseDecimal(s) : null);
 	const add = async () => {
@@ -215,7 +214,7 @@ export function QuickAdd({
 				/>
 			</label>
 			<HiddenSubmit />
-			<SheetFooter el={footer}>
+			<SheetFoot>
 				<Button
 					type="button"
 					size="lg"
@@ -225,7 +224,7 @@ export function QuickAdd({
 				>
 					{offline ? "Offline" : `Add to ${MEAL_LABEL[meal]}`}
 				</Button>
-			</SheetFooter>
+			</SheetFoot>
 		</form>
 	);
 }

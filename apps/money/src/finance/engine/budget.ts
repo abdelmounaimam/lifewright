@@ -2,6 +2,8 @@
 // month, and overruns "covered by Unexpected" instead of shown as failures. Meal vouchers count in income and in
 // groceries (spent evenly over the month: the card is not visible).
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import {
 	type Cents,
 	ENVELOPES,
@@ -13,7 +15,6 @@ import {
 } from "../contract";
 import { ENVELOPE_BY_ID } from "../envelopes";
 import type { Ctx } from "./context";
-import { addDays, diffDays } from "./dates";
 import { oneOffMoves } from "./ledger";
 import type { BudgetMonth } from "./months";
 import { dueBetween } from "./recurring";
@@ -52,10 +53,14 @@ export function hasMealVouchers(c: Ctx, m: BudgetMonth): boolean {
 }
 
 export function days(c: Ctx, m: BudgetMonth) {
-	const total = diffDays(m.start, m.end) + 1;
+	const total = daysBetween(m.start, m.end) + 1;
 	const today = c.s.today;
 	const elapsed =
-		today > m.end ? total : today < m.start ? 0 : diffDays(m.start, today) + 1;
+		today > m.end
+			? total
+			: today < m.start
+				? 0
+				: daysBetween(m.start, today) + 1;
 	return {
 		total,
 		elapsed,

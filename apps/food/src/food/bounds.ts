@@ -1,9 +1,10 @@
 // The days a write may name: one rule for the data layer, the MCP tools and the screens (the day
 // picker's last and first day). Plain module, no server imports, safe in the client bundle.
 
+import { addDays } from "@lifewright/app/dates";
+
 import type { Day } from "./contract";
 import type { FoodFormat } from "./engine/format";
-import { addDays } from "./engine/meal";
 
 /** At most `aheadDays` after today (a late snack logged ahead, a clock just past midnight) and
  * at most `backDays` before it (older is a typo in the year). Reads take any valid date. */

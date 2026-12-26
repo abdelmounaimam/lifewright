@@ -4,37 +4,46 @@
 // inside the same sheet, with "‹ Owed to Sam" back to the detail; X closes the whole sheet.
 
 import { dayIn } from "@lifewright/app/dates";
-import { RowList, useViewer, useWrite } from "@lifewright/app/screen";
+import { plural } from "@lifewright/app/numbers";
+import { useViewer, useWrite } from "@lifewright/app/screen";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Figure } from "@lifewright/ui/figure";
+import {
+	fieldClass,
+	FormField,
+	HiddenSubmit,
+	useFieldErrors,
+} from "@lifewright/ui/form";
 import { InputBase } from "@lifewright/ui/input";
+import { PaceMeter } from "@lifewright/ui/pace-meter";
+import {
+	ResponsiveSheet,
+	SheetActions,
+	SheetFoot,
+	useUnsaved,
+} from "@lifewright/ui/responsive-sheet";
+import { RowList } from "@lifewright/ui/rows";
 import { Spinner } from "@lifewright/ui/spinner";
 import { cn } from "@lifewright/ui/utils";
+import { Line } from "@lifewright/ui/well";
 import { ChevronRightIcon, HandshakeIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import type { DebtView, ManualEntry } from "#/finance/contract";
 import { actions } from "#/lib/actions";
 import { figureParts } from "#/lib/amounts";
-import { plural } from "#/lib/money";
 import { useFormat } from "#/lib/use-format";
 
-import { fieldClass, MoneyInput, useFieldErrors } from "../form";
-import { FormField, ResponsiveSheet, SheetActions } from "../sheet";
-import { Figure, Meter, Money, Row } from "../ui";
+import { MoneyInput } from "../form";
+import { Money } from "../ui";
 import { SHEET_BLEED, StatusLine } from "./goal-sheet";
 
-/**
- * The cash repayment form, swapped in place inside the debt sheet: its body, footer and whether
- * something was typed. `onDone` runs after it is recorded (back to the detail).
- */
-function useCashForm({
-	active,
+/** The cash repayment form, swapped in place inside the debt sheet. `onDone` runs once it is recorded. */
+function CashForm({
 	name,
 	left,
 	onDone,
 }: {
-	/** the form is on screen: it starts empty each time */
-	active: boolean;
 	name: string;
 	/** what is still owed: a repayment never goes past it */
 	left: number;
@@ -49,15 +58,10 @@ function useCashForm({
 	const [amount, setAmount] = useState("");
 	const [day, setDay] = useState(today);
 	const [note, setNote] = useState("");
-	const { formRef, errors, check, clear, reset } = useFieldErrors<"amount">();
-	useEffect(() => {
-		if (!active) return;
-		setAmount("");
-		setDay(today);
-		setNote("");
-		reset();
-		// oxlint-disable-next-line react-hooks/exhaustive-deps -- midnight passing does not empty the form
-	}, [active, reset]);
+	const { formRef, errors, check, clear } = useFieldErrors<"amount">();
+	// what the day was when the form opened: midnight passing changes nothing typed
+	const [opened] = useState(today);
+	useUnsaved(amount.trim() !== "" || note.trim() !== "" || day !== opened);
 	const submit = async () => {
 		const cents = parseAmount(amount);
 		if (
@@ -86,22 +90,7 @@ function useCashForm({
 		);
 		if (r) onDone();
 	};
-	const footer = (
-		<SheetActions
-			primary={
-				<Button
-					size="lg"
-					className="h-11"
-					disabled={busy}
-					onClick={() => void submit()}
-				>
-					{busy ? <Spinner data-icon="inline-start" /> : null}
-					Record it
-				</Button>
-			}
-		/>
-	);
-	const body = (
+	return (
 		<form
 			ref={formRef}
 			noValidate
@@ -142,12 +131,24 @@ function useCashForm({
 					className={fieldClass}
 				/>
 			</FormField>
-			<ButtonBase type="submit" hidden />
+			<HiddenSubmit />
+			<SheetFoot>
+				<SheetActions
+					primary={
+						<Button
+							size="lg"
+							className="h-11"
+							disabled={busy}
+							onClick={() => void submit()}
+						>
+							{busy ? <Spinner data-icon="inline-start" /> : null}
+							Record it
+						</Button>
+					}
+				/>
+			</SheetFoot>
 		</form>
 	);
-	const dirty =
-		active && (amount.trim() !== "" || note.trim() !== "" || day !== today);
-	return { body, footer, dirty };
 }
 
 /** The cash repayment behind each payment of the list (its day and amount), so one can be deleted here. */
@@ -190,9 +191,9 @@ function PaymentBody({
 			/>
 			{entry.note ? (
 				<dl className="flex flex-col divide-y divide-border">
-					<Row label="Note">
+					<Line label="Note">
 						<span className="text-pretty">{entry.note}</span>
-					</Row>
+					</Line>
 				</dl>
 			) : null}
 			<Button
@@ -239,12 +240,6 @@ export function DebtSheet({
 	const format = useFormat();
 	const { formatDay, formatMonthKey, money, percent, unit, whole } = format;
 	const title = debtTitle(debt.name);
-	const cashForm = useCashForm({
-		active: open && view.kind === "cash",
-		name: debt.name,
-		left: debt.leftCents,
-		onDone: () => setView(DETAIL),
-	});
 	const remove = async (m: ManualEntry) => {
 		// deleted at once, with a way back: the same entry, recorded again
 		const { id: _id, ...entry } = m;
@@ -269,12 +264,14 @@ export function DebtSheet({
 				open={open}
 				onOpenChange={onOpenChange}
 				{...back}
-				dirty={cashForm.dirty}
 				title="Record cash repayment"
 				description="Given by hand or outside your bank: it counts like a transfer."
-				footer={cashForm.footer}
 			>
-				{cashForm.body}
+				<CashForm
+					name={debt.name}
+					left={debt.leftCents}
+					onDone={() => setView(DETAIL)}
+				/>
 			</ResponsiveSheet>
 		);
 	if (view.kind === "payment")
@@ -342,7 +339,7 @@ export function DebtSheet({
 					)}
 					{/* a data series: the data colour (recoloured, Meter has no data tone); the status is the
 					    line under it */}
-					<Meter
+					<PaceMeter
 						size="hero"
 						value={debt.progress}
 						marker={marker}
@@ -378,32 +375,32 @@ export function DebtSheet({
 				</div>
 
 				<dl className="flex flex-col divide-y divide-border">
-					<Row label="Borrowed">
+					<Line label="Borrowed">
 						<Money cents={debt.initialCents} whole className="font-medium" />
-					</Row>
-					<Row label="Plan says left today">
+					</Line>
+					<Line label="Plan says left today">
 						<Money
 							cents={debt.plannedLeftCents}
 							whole
 							className="font-medium"
 						/>
-					</Row>
+					</Line>
 					{ahead !== 0 && debt.repaidCents > 0 ? (
-						<Row label={ahead > 0 ? "Ahead of plan" : "Behind plan"}>
+						<Line label={ahead > 0 ? "Ahead of plan" : "Behind plan"}>
 							<Money cents={Math.abs(ahead)} whole className="font-medium" />
-						</Row>
+						</Line>
 					) : null}
 					{/* the payoff month is in the line under the bar; the pace says how many months */}
 					{debt.payoffBasis === "pace" && debt.monthsLeftAtPace !== null ? (
-						<Row label="At this pace">
+						<Line label="At this pace">
 							{plural(Math.ceil(debt.monthsLeftAtPace), "month")} left
-						</Row>
+						</Line>
 					) : debt.payoffBasis === undefined &&
 					  debt.monthsLeftAtPace !== null ? (
 						// an older server: the figure's source is not known
-						<Row label="Left">
+						<Line label="Left">
 							{plural(Math.ceil(debt.monthsLeftAtPace), "month")}
-						</Row>
+						</Line>
 					) : null}
 				</dl>
 

@@ -10,14 +10,14 @@ import { EmptyState } from "@lifewright/ui/empty-state";
 import { Link } from "@lifewright/ui/link";
 import { SURFACE } from "@lifewright/ui/page";
 import { PageHeader } from "@lifewright/ui/page-header";
+import { RowList } from "@lifewright/ui/rows";
+import { SelectField } from "@lifewright/ui/select-field";
 import { SwitchControl } from "@lifewright/ui/switch";
 import { cn } from "@lifewright/ui/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { ChefHatIcon, ChevronRightIcon } from "lucide-react";
 import { useId } from "react";
 
-import { NativeSelect } from "#/components/kit/form";
-import { RowList } from "#/components/kit/ui";
 import type { Equipment, RecipeCard } from "#/food/contract";
 import { useFormat } from "#/lib/use-format";
 
@@ -155,20 +155,15 @@ export function RecipeBook({
 			<div className="flex flex-col gap-4 lg:max-w-3xl lg:gap-5">
 				<div className="flex flex-col gap-1">
 					<div className="flex flex-col gap-3 min-[560px]:flex-row min-[560px]:items-center min-[560px]:justify-between">
-						<NativeSelect
+						<SelectField
 							aria-label="Meal"
 							value={filter}
 							onChange={(v) => {
 								if (isMealFilter(v)) setSearch({ filter: v });
 							}}
 							className="min-[560px]:w-56"
-						>
-							{MEAL_FILTERS.map((f) => (
-								<option key={f.value} value={f.value}>
-									{f.label}
-								</option>
-							))}
-						</NativeSelect>
+							options={MEAL_FILTERS}
+						/>
 						<div className="flex min-h-11 items-center justify-between gap-3 px-1">
 							<label htmlFor={`${id}-cookable`} className="text-body">
 								Only what I can cook

@@ -6,8 +6,17 @@
 // be lost) and the meal vouchers the engine adds to Groceries.
 
 import { useWrite } from "@lifewright/app/screen";
-import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Button } from "@lifewright/ui/button";
+import {
+	errorId,
+	fieldClass,
+	FormField,
+	HiddenSubmit,
+	invalidProps,
+	useFieldErrors,
+} from "@lifewright/ui/form";
 import { ButtonLink } from "@lifewright/ui/link";
+import { ResponsiveSheet, SheetActions } from "@lifewright/ui/responsive-sheet";
 import { Segmented } from "@lifewright/ui/segmented";
 import { Spinner } from "@lifewright/ui/spinner";
 import { Textarea } from "@lifewright/ui/textarea";
@@ -29,15 +38,8 @@ import { planSavedText } from "#/lib/plan-notice";
 import { useShown } from "#/lib/shown";
 import { useFormat } from "#/lib/use-format";
 
-import {
-	errorId,
-	fieldClass,
-	invalidProps,
-	MoneyInput,
-	useFieldErrors,
-} from "../form";
+import { MoneyInput } from "../form";
 import { EnvelopeGlyph } from "../icons";
-import { FormField, ResponsiveSheet, SheetActions } from "../sheet";
 import { FROM_MONTH } from "./envelope-sheet";
 
 /** One amount on its label's line: the label (with an optional hint under it) on the left, a narrow
@@ -526,7 +528,7 @@ export function EditPlanSheet({
 						)}
 					/>
 				</FormField>
-				<ButtonBase type="submit" hidden />
+				<HiddenSubmit />
 			</form>
 		</ResponsiveSheet>
 	);

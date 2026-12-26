@@ -15,6 +15,7 @@ import {
 	writeHosting,
 } from "./hosting.ts";
 import { adoptSecrets, hasSecretsOf, secretsFor } from "./secrets.ts";
+import { ROOT } from "./shell.ts";
 import { testCopy } from "./test-copy.ts";
 
 test("only the app and the shared packages leave this computer", () => {
@@ -36,6 +37,7 @@ test("only the app and the shared packages leave this computer", () => {
 		])
 			copy.write(file, "x");
 		copy.write("extensions/my_garden/package.json", '{"name":"my_garden"}');
+		copy.write("Dockerfile", readFileSync(join(ROOT, "Dockerfile"), "utf8"));
 		copy.write(".gitignore", ".local/\n.data/\n.env\n");
 		copy.commit();
 		copy.write("extensions/my_garden/src/new.ts", "not committed yet");
@@ -66,8 +68,10 @@ test("only the app and the shared packages leave this computer", () => {
 		])
 			assert.ok(!has(file), file);
 		const image = readFileSync(join(folder, "Dockerfile"), "utf8");
-		assert.match(image, /--filter "my_garden\.\.\."/);
-		assert.match(image, /extensions\/my_garden\/\.output/);
+		assert.match(image, /^ARG APP=extensions\/my_garden$/m);
+		assert.match(image, /^ARG BUILD_SHA=[0-9a-f]{7}$/m);
+		assert.doesNotMatch(image, /--mount/, "Railway refuses a cache of ours");
+		assert.match(image, /^RUN pnpm install --frozen-lockfile/m);
 	} finally {
 		copy.remove();
 	}

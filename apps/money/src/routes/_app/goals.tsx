@@ -7,7 +7,7 @@ import {
 import { createFileRoute } from "@tanstack/react-router";
 
 import { GoalsScreen } from "#/components/finance/goals/goals-screen";
-import { ScreenSkeleton } from "#/components/finance/skeleton";
+import { GoalsSkeleton } from "#/components/finance/skeleton";
 import {
 	getGoals,
 	getRecurring,
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_app/goals")({
 			manual: bundle.manual,
 		};
 	},
-	pendingComponent: () => <ScreenSkeleton title="Goals" kind="goals" />,
+	pendingComponent: GoalsSkeleton,
 	errorComponent: (p) => <ScreenError {...p} title="Goals" />,
 	component: Goals,
 });

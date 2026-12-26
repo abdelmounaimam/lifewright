@@ -2,14 +2,14 @@
 // assistants folded behind "How to connect". Sign in there with the same access code (OAuth).
 
 import { Button } from "@lifewright/ui/button";
+import { Disclosure } from "@lifewright/ui/disclosure";
+import { RowTile } from "@lifewright/ui/rows";
 import { toast } from "@lifewright/ui/sonner";
 import { PlugIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { RowTile } from "../client/rows";
 import { APP } from "../identity";
 import { SettingsCard } from "./card";
-import { Disclosure } from "./disclosure";
 
 function Steps({ name, steps }: { name: string; steps: string[] }) {
 	return (

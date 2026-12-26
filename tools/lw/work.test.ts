@@ -17,7 +17,7 @@ import { after, afterEach, test } from "node:test";
 import { moduleSchema } from "@lifewright/core/module";
 import { profileSchema } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
-import type { Collect } from "@lifewright/core/worker";
+import type { Collect, Now } from "@lifewright/core/worker";
 
 import {
 	forgetTold,
@@ -95,7 +95,7 @@ const page = (...ids: string[]): Collect =>
 const heard: string[] = [];
 const run = (
 	collect: Collect,
-	o: { again?: boolean; guide?: string; entry?: Entry } = {},
+	o: { again?: boolean; guide?: string; entry?: Entry; now?: Now } = {},
 ) => {
 	const e = o.entry ?? entry();
 	return look(
@@ -105,6 +105,7 @@ const run = (
 		"sam",
 		{
 			again: o.again,
+			now: o.now,
 			requests: [],
 			say: (text) => heard.push(text),
 			root,
@@ -163,6 +164,22 @@ test("what strangers wrote finds nothing to use, and only their text is data", a
 		assert.ok(!call.args.join().includes(known), "not for other programs");
 	}
 	assert.ok(!call.rules.includes("Home a"));
+});
+
+test("what they changed in the app wins over what they answered at setup", async () => {
+	let read: unknown;
+	const reads: Collect = async (context) => {
+		read = [context.answers, context.given];
+		return page("a")(context);
+	};
+	const now = { answers: { budget: 1200 }, given: { pages: ["one"] } };
+	await run(reads, { now });
+	assert.deepEqual(read, [{ budget: 1200 }, { pages: ["one"] }]);
+	assert.ok(claude.calls()[0].rules.includes("How much a month? 1200"));
+	await run(reads, { now: { answers: { budget: null } } });
+	assert.deepEqual(read, [{ budget: null }, null], "taken back in the app");
+	await run(reads);
+	assert.deepEqual(read, [{ budget: 900 }, null], "an app that says nothing");
 });
 
 test("a run that was not sent loses nothing, and pays for no verdict twice", async () => {
@@ -284,10 +301,6 @@ test("what the app did not take, or lost with an older backup, is sent again", a
 test("--again judges what other rules judged, and says what the app must drop", async () => {
 	sent(await run(page("a", "b", "far1")));
 	claude.calls();
-	heard.length = 0;
-	await run(page("a"), { guide: "Nearer." });
-	assert.match(heard.join(), /1 things keep the verdict of other rules/);
-	assert.deepEqual(asked(), []);
 	assert.deepEqual((await run(page(), { again: true })).run.counts.waiting, 0);
 	assert.deepEqual(asked(), [], "the same rules: nothing to judge");
 
@@ -301,6 +314,101 @@ test("--again judges what other rules judged, and says what the app must drop", 
 	assert.equal(asked().flat().length, 3);
 	assert.deepEqual(ids(again), ["a"]);
 	assert.deepEqual(again.run.dropped, ["b"]);
+});
+
+/** The fake judges by the words: rules that change are a word that changes. */
+const reword = (from: string, to: string) => {
+	const file = join(root, ".data/work/my_homes/sam/things.json");
+	writeFileSync(file, readFileSync(file, "utf8").replaceAll(from, to));
+};
+
+test("rules that changed judge again what the sources still show, a limited number a run, each once", async () => {
+	const all = ["a", "b", "far1", "d", "e"];
+	sent(await run(page(...all)));
+	sent(await run(page(...all)));
+	claude.calls();
+	heard.length = 0;
+	// the collect skips what is known, as one that opens a page for each thing does
+	const skips: Collect = async ({ known }) => {
+		known(all);
+		return {
+			items: [{ id: "new", title: "Home new" }],
+			sources: [{ name: "The page", ok: true, found: 6 }],
+		};
+	};
+	reword('"title": "Home b"', '"title": "far"');
+	reword('"id": "far1"', '"id": "f1"');
+	reword("Home far1", "Home f1");
+	all[2] = "f1";
+	const now = { answers: { budget: 1200 }, decided: ["e"] };
+	const first = sent(await run(skips, { now }));
+	assert.deepEqual(asked(), [["new"], ["a", "b"]], "what is new comes first");
+	assert.deepEqual(first.run.dropped, ["b"]);
+	assert.deepEqual(ids(first), ["new", "a"], "with the sentence of today");
+	assert.equal(first.run.counts.waiting, 2);
+	assert.match(heard.join(), /2 judged again.* 2 more .*judges 3 at most/);
+
+	const second = sent(await run(skips, { now }));
+	assert.deepEqual(asked(), [["d", "f1"]], "never what they decided on");
+	assert.deepEqual(ids(second).sort(), ["d", "f1", "new"], "one is back");
+	sent(await run(skips, { now }));
+	assert.deepEqual(asked(), [], "once for a change");
+	await run(async () => ({
+		items: [],
+		sources: [{ name: "The page", ok: true, found: 0 }],
+	}));
+	assert.deepEqual(asked(), [], "what no source shows costs nothing");
+});
+
+test("a change of rules never holds back what is new, nor asks for ever", async () => {
+	sent(await run(page("a", "b")));
+	reword("Home b", "SPOILS");
+	const spoiled: Collect = async (context) => {
+		context.known(["a", "b"]);
+		return page("c")(context);
+	};
+	for (let i = 0; i < 3; i++) {
+		const found = sent(await run(spoiled, { guide: "Nearer." }));
+		assert.ok(ids(found).includes("c"));
+	}
+	claude.calls();
+	sent(await run(spoiled, { guide: "Nearer." }));
+	assert.deepEqual(asked(), []);
+
+	writeFileSync(join(programs, "limit"), "");
+	const found = await run(page("a", "c"), { guide: "Even nearer." });
+	assert.equal(found.run.problem, null, "their quota is gone: it can wait");
+	assert.deepEqual(ids(found), ["a", "c"]);
+	assert.equal(found.run.counts.waiting, 2);
+});
+
+test("a long text keeps its end, and the cut is said", async () => {
+	const text = `Start. ${"word ".repeat(4000)}Pay: 30,000.`;
+	await run(async () => ({
+		items: [{ id: "a", text }],
+		sources: [{ name: "The page", ok: true, found: 1 }],
+	}));
+	const [call] = claude.calls();
+	const [{ text: read }] = call.things as unknown as { text: string }[];
+	assert.ok(read.startsWith("Start.") && read.endsWith("Pay: 30,000."));
+	assert.match(read, /\[\d+ characters are cut here\]/);
+	assert.ok(read.length < 6100);
+	assert.match(call.rules, /characters are cut here/);
+});
+
+test("what the collect gives back goes to the app, and not with a run that failed", async () => {
+	const back = { gone: ["x"] };
+	const collect: Collect = async (context) => ({
+		...(await page("a")(context)),
+		back,
+	});
+	assert.deepEqual((await run(collect)).run.back, back);
+	const none = await run(async (context) => ({
+		...(await collect(context)),
+		items: [{ id: "SPOILS" }],
+	}));
+	assert.equal(none.run.ok, false);
+	assert.equal(none.run.back, undefined);
 });
 
 test("--again after a dry run: it collected, so there is something to judge again", async () => {

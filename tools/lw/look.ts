@@ -27,6 +27,7 @@ import {
 	type Collect,
 	collectedSchema,
 	type Item,
+	type Now,
 	type Run,
 	type Source,
 	type Taken,
@@ -35,7 +36,7 @@ import {
 	type WaitingRequest,
 } from "@lifewright/core/worker";
 
-import { judge, type Rules, rulesOf } from "./judge.ts";
+import { judge, NoVerdict, type Rules, rulesOf } from "./judge.ts";
 import { Refusal } from "./shell.ts";
 
 const COLLECTS_WITHIN_MS = 30 * 60_000;
@@ -107,7 +108,7 @@ type Thing = {
 	verdict?: Verdict;
 	/** the name of the rules it was judged with */
 	rules?: string;
-	/** how many runs had verdicts, and none for this one */
+	/** how many runs in a row had verdicts, and none for this one */
 	unjudged?: number;
 	/** what the app was told; absent: nothing yet */
 	told?: "kept" | "left out";
@@ -268,6 +269,7 @@ export function failedRun(why: unknown, run?: Run): Run {
 		problem: said(why),
 		counts: { ...(run?.counts ?? NOTHING), kept: 0 },
 		dropped: [],
+		back: undefined,
 	};
 }
 
@@ -281,6 +283,8 @@ export async function look(
 		/** judges again what is on disk, without collecting */
 		again?: boolean;
 		requests: WaitingRequest[];
+		/** what the app says of them today */
+		now?: Now;
 		say: (text: string) => void;
 		root: string;
 	},
@@ -304,13 +308,19 @@ export async function look(
 			readJson<Thing[]>(file, []).map((t) => [t.item.id, t]),
 		);
 		const subject = subjectOf(profile, person);
-		const answers = usableAnswers(m, subject.modules[m.id] ?? {});
+		const answers = usableAnswers(m, {
+			...subject.modules[m.id],
+			...o.now?.answers,
+		});
 		const rules: Rules | null = worker.guide
 			? rulesOf(m, worker.guide, answers, subject, worker.verdict)
 			: null;
 
 		/** what this run is about */
 		let scope: Thing[];
+		/** the ids that the collect gave: the app gets them with their newer facts */
+		let given = new Set<string>();
+		let again: Thing[] = [];
 		if (o.again) {
 			if (!rules) throw new Refusal(`${m.name} has no judge.`);
 			// what was on show the most recently comes first
@@ -335,6 +345,7 @@ export async function look(
 			};
 			const collected = await collectWith(worker.collect, {
 				answers,
+				given: o.now?.given ?? null,
 				subject,
 				requests: o.requests,
 				known,
@@ -350,43 +361,80 @@ export async function look(
 			// two sources may show the same thing
 			const items = new Map(collected.items.map((i) => [i.id, i]));
 			known([...items.keys()]);
-			scope = [...items].map(([id, item]) => ({
-				...things.get(id),
-				item,
-				seen: run.lookedAt,
-			}));
-			for (const t of scope) things.set(t.item.id, t);
+			given = new Set(items.keys());
+			for (const [id, item] of items)
+				things.set(id, { ...things.get(id), item, seen: run.lookedAt });
+			// what the collect skipped is there too: rules that change are for all that the sources show
+			scope = [
+				...[...given].flatMap((id) => things.get(id) ?? []),
+				...[...before].flatMap((id) =>
+					given.has(id) ? [] : (things.get(id) ?? []),
+				),
+			];
+			run.back = collected.back;
 			run.counts.seen = run.sources.reduce((sum, s) => sum + s.found, 0);
 			run.counts.before = before.size;
 			run.counts.leftOut = collected.leftOut;
 		}
 
 		if (rules) {
-			const toJudge = scope.filter(
-				(t) => !t.verdict || (o.again && t.rules !== rules.name),
-			);
-			const now = toJudge.slice(0, m.worker?.judge?.atMost);
-			saveThings(file, things);
-			await judge(
-				now.map((t) => t.item),
-				rules,
-				folder,
-				(i, verdict) => Object.assign(now[i], { verdict, rules: rules.name }),
-				() => saveThings(file, things),
-			);
-			for (const t of now) {
-				if (t.rules === rules.name) continue;
-				t.unjudged = (t.unjudged ?? 0) + 1;
-				// without the name of the rules: --again still tries it
-				if (t.unjudged >= UNJUDGED_RUNS && !t.verdict)
-					t.verdict = { verdict: UNJUDGED, why: "" };
-			}
-			run.counts.waiting = scope.filter((t) => !t.verdict).length;
-			const older = scope.filter((t) => t.verdict && t.rules !== rules.name);
-			if (older.length && !o.again)
-				o.say(
-					`  ${older.length} things keep the verdict of other rules (${GUIDE} or an answer has changed since): --again judges them again.`,
+			const decided = new Set(o.now?.decided);
+			// one that no rules are named for never had a verdict that holds: only --again tries it
+			const outdated = (t: Thing) =>
+				t.verdict !== undefined &&
+				t.rules !== rules.name &&
+				(o.again || (t.rules !== undefined && !decided.has(t.item.id)));
+			const atMost = m.worker?.judge?.atMost ?? 0;
+			// what is new first, then what the app shows on a verdict of older rules, then what they left out
+			const rank = (t: Thing) =>
+				o.again || !t.verdict ? 0 : t.told === "kept" ? 1 : 2;
+			const now = scope
+				.filter((t) => !t.verdict || outdated(t))
+				.sort((a, b) => rank(a) - rank(b))
+				.slice(0, atMost);
+			const older = o.again ? [] : now.filter((t) => t.verdict);
+			const judged = (list: Thing[]) =>
+				judge(
+					list.map((t) => t.item),
+					rules,
+					folder,
+					(i, verdict) =>
+						Object.assign(list[i], {
+							verdict,
+							rules: rules.name,
+							unjudged: undefined,
+						}),
+					() => saveThings(file, things),
 				);
+			saveThings(file, things);
+			await judged(now.filter((t) => !older.includes(t)));
+			let stopped = false;
+			try {
+				await judged(older);
+			} catch (e) {
+				// these have a verdict already: what is new is not held back for them
+				if (!(e instanceof Refusal)) throw e;
+				o.say(`  Not judged again this time: ${said(e)}`);
+				stopped = !(e instanceof NoVerdict);
+			}
+			for (const t of now) {
+				if (t.rules === rules.name || (stopped && t.verdict)) continue;
+				t.unjudged = (t.unjudged ?? 0) + 1;
+				if (t.unjudged < UNJUDGED_RUNS) continue;
+				// without the name of the rules: --again still tries it
+				t.verdict ??= { verdict: UNJUDGED, why: "" };
+				t.rules = undefined;
+			}
+			run.counts.waiting = scope.filter(
+				(t) => !t.verdict || outdated(t),
+			).length;
+			again = older.filter((t) => t.rules === rules.name);
+			if (again.length) {
+				const left = scope.filter(outdated).length;
+				o.say(
+					`  ${again.length} judged again, because an answer or ${GUIDE} has changed.${left ? ` ${left} more are judged again by the next runs.` : ""} A run judges ${atMost} at most, each one once for a change.`,
+				);
+			}
 		}
 		saveThings(file, things);
 
@@ -394,6 +442,14 @@ export async function look(
 		const isKept = (t: Thing) => !rules || t.verdict?.verdict === KEEP;
 		const kept = settled.filter(isKept);
 		run.counts.kept = kept.filter((t) => t.told !== "kept").length;
+		// one that the collect skipped is sent when the app does not have it, or has an older verdict
+		const toSend = kept.filter(
+			(t) =>
+				o.again ||
+				given.has(t.item.id) ||
+				t.told !== "kept" ||
+				again.includes(t),
+		);
 		for (const t of settled) {
 			if (isKept(t) || t.told === "left out") continue;
 			const why = t.verdict?.verdict ?? "";
@@ -404,13 +460,13 @@ export async function look(
 		return {
 			person,
 			run,
-			items: kept.map(({ item, verdict }) => {
+			items: toSend.map(({ item, verdict }) => {
 				if (!verdict) return item;
 				const { verdict: _, ...rest } = verdict;
 				return { ...item, verdict: rest };
 			}),
 			told(refused = []) {
-				const not = new Set(refused.map((n) => kept[n]));
+				const not = new Set(refused.map((n) => toSend[n]));
 				for (const t of settled)
 					if (!not.has(t)) t.told = isKept(t) ? "kept" : "left out";
 				saveThings(file, things);

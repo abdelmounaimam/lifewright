@@ -1,9 +1,9 @@
 import { cachedAt, pageHead, ScreenError } from "@lifewright/app/screen";
+import { PageSkeleton } from "@lifewright/ui/page-skeleton";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { RecipeBook } from "#/components/food/recipe-book";
 import { bookSearch } from "#/components/food/recipe-logic";
-import { ScreenSkeleton } from "#/components/kit/skeleton";
 import { liveFood } from "#/lib/food-live";
 
 // The recipe book (/recipes): ?filter=breakfast|main|snack|all, ?all=1 shows what their kitchen cannot
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_app/recipes")({
 		};
 	},
 	head: pageHead("Recipes"),
-	pendingComponent: () => <ScreenSkeleton title="Recipes" />,
+	pendingComponent: () => <PageSkeleton title="Recipes" />,
 	errorComponent: (p) => <ScreenError title="Recipes" {...p} />,
 	component: Recipes,
 });

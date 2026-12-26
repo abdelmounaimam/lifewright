@@ -1,5 +1,7 @@
 // Envelopes: C1 to C5, an envelope over or heading over its plan, with the cover a move can bring.
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import type { Nudge, NudgeAction } from "../../contract";
 import { ENVELOPE_BY_ID } from "../../envelopes";
 import {
@@ -10,7 +12,7 @@ import {
 	PROVISIONS,
 } from "../budget";
 import type { Ctx } from "../context";
-import { addDays, diffDays, weekday } from "../dates";
+import { weekday } from "../dates";
 import { moveContext, safeToSpend } from "../safe-to-spend";
 import { round10 } from "../text";
 import { ratio } from "../util";
@@ -20,8 +22,8 @@ export function categoryRules(c: Ctx): Nudge[] {
 	const m = c.current;
 	const envs = envelopeStatuses(c, m);
 	const out: Nudge[] = [];
-	const daysTotal = diffDays(m.start, m.end) + 1;
-	const elapsed = diffDays(m.start, c.s.today) + 1;
+	const daysTotal = daysBetween(m.start, m.end) + 1;
+	const elapsed = daysBetween(m.start, c.s.today) + 1;
 	// one day count everywhere: days left until payday, today included (as on Today and get_month)
 	const daysLeft = safeToSpend(c).daysLeft;
 	const monday = addDays(c.s.today, (8 - weekday(c.s.today)) % 7 || 7);

@@ -8,6 +8,9 @@
 // Numbers follow the person's own locale. The words are English like the rest of the app, so are the
 // names of the months: only their order follows the locale, when it is an English one.
 
+import { addDays } from "@lifewright/app/dates";
+import { parseNumber } from "@lifewright/app/numbers";
+
 /** How to write for one person: a part of the frame's Viewer and of its Subject. */
 export type MoneyStyle = {
 	/** BCP 47, "en-GB" */
@@ -148,38 +151,16 @@ function build(style: MoneyStyle) {
 
 	/**
 	 * What a person types for an amount, to the smallest unit: "12", "12,5", "12.50", "1 234,56", "£40".
-	 * A comma and a point both work for the decimals, whatever the locale, unless three digits follow
-	 * the one that groups thousands there. Null when it is not an amount. The sign is dropped: amounts in
-	 * forms are always positive.
+	 * Null when it is not an amount. The sign is dropped: amounts in forms are always positive.
 	 */
 	function parseAmount(input: string): number | null {
-		let s = input
+		const typed = input
 			.replaceAll(symbol, "")
 			.replaceAll(currency, "")
-			.replace(/[\s\u00a0\u202f'’\p{Sc}]/gu, "")
+			.trim()
 			.replace(/^[+\u2212-]/, "");
-		const at = Math.max(s.lastIndexOf(","), s.lastIndexOf("."));
-		if (at >= 0) {
-			const mark = s[at] as string;
-			const once = s.indexOf(mark) === at;
-			const after = s.length - at - 1;
-			const groups = mark === group && after === 3;
-			const other = mark === "," ? "." : ",";
-			const head = s.slice(0, at);
-			const grouped = (x: string, by: string) =>
-				!x.includes(by) ||
-				new RegExp(`^\\d{1,3}(?:${escape(by)}\\d{3})+$`).test(x);
-			if (groups) {
-				if (!grouped(s, mark)) return null;
-				s = s.replaceAll(mark, "");
-			} else {
-				if (!once || !grouped(head, other)) return null;
-				s = `${head.replaceAll(other, "")}.${s.slice(at + 1)}`;
-			}
-		}
-		const m = /^(\d+)(?:\.(\d*))?$/.exec(s);
-		if (!m || (m[2] ?? "").length > digits) return null;
-		return Math.round(Number(s) * unit);
+		const n = parseNumber(typed, { locale, decimals: digits });
+		return n === null ? null : Math.round(n * unit);
 	}
 
 	/** 0.374 → "37%", in the locale's spacing; the true minus sign, like amounts. */
@@ -317,18 +298,6 @@ export function dayDate(day: string) {
 	return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
 }
 
-/** "2026-11-17" plus n days. */
-export function addDays(day: string, n: number) {
-	const d = dayDate(day);
-	d.setUTCDate(d.getUTCDate() + n);
-	return d.toISOString().slice(0, 10);
-}
-
-/** Whole days from a to b (b later: positive). */
-export function daysBetween(a: string, b: string) {
-	return Math.round((dayDate(b).getTime() - dayDate(a).getTime()) / 86_400_000);
-}
-
 /** "2026-12" plus n months. */
 export function addMonths(month: string, n: number) {
 	const [y = 0, m = 1] = month.split("-").map(Number);
@@ -362,9 +331,4 @@ export function glueNumbers(text: string) {
 			/(\d)[ \u202f](?=(?:\p{L}?\p{Sc}|%|h\b|min\b|[A-Z]{3}\b))/gu,
 			`$1${NBSP}`,
 		);
-}
-
-/** Plural helper: plural(3, "day") → "3 days". */
-export function plural(n: number, one: string, many = `${one}s`) {
-	return `${n} ${n === 1 ? one : many}`;
 }

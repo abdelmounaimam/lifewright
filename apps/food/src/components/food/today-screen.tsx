@@ -11,14 +11,20 @@
 // Nothing here judges: over target is neutral ink, a day not logged is grey, a past day has no
 // "left" (it is over), only what was eaten.
 
+import { addDays } from "@lifewright/app/dates";
+import { plural } from "@lifewright/app/numbers";
 import { readsOwner, useViewer } from "@lifewright/app/screen";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Figure } from "@lifewright/ui/figure";
+import { useMedia } from "@lifewright/ui/hooks";
+import { PaceMeter } from "@lifewright/ui/pace-meter";
 import { CARD_PAD, CARD_PAD_X, MainAside, SURFACE } from "@lifewright/ui/page";
 import {
-	HeaderButtonGroup,
 	headerButton,
+	HeaderButtonGroup,
 	PageHeader,
 } from "@lifewright/ui/page-header";
+import { RowList } from "@lifewright/ui/rows";
 import { cn } from "@lifewright/ui/utils";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
@@ -38,7 +44,6 @@ import {
 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
-import { Figure, Meter, RowList } from "#/components/kit/ui";
 import { lastLogDay } from "#/food/bounds";
 import {
 	type Day,
@@ -51,10 +56,9 @@ import {
 	type MealBlock,
 	type RecipeSuggestions,
 } from "#/food/contract";
-import { addDays, NBSP } from "#/food/engine";
+import { NBSP } from "#/food/engine";
 import { ADD_EVENT } from "#/lib/add-event";
 import { useFormat } from "#/lib/use-format";
-import { useMedia } from "#/lib/use-media";
 
 import { useFood, useOffline, useWrite } from "./actions";
 import { AddSheet, type AddStart } from "./add-sheet";
@@ -67,7 +71,6 @@ import {
 	copyMeals,
 	dayWithin,
 	orderEntries,
-	plural,
 	readOnlyDay,
 	removeEntries,
 	restoreEntry,
@@ -712,7 +715,7 @@ export function Totals({ view, today }: { view: DayView; today: Day }) {
 				</div>
 				{proteinTarget !== null ? (
 					<>
-						<Meter
+						<PaceMeter
 							value={totals.protein / proteinTarget}
 							label={`Protein ${fmtInt(totals.protein)} of ${fmtInt(proteinTarget)} g`}
 							size="hero"

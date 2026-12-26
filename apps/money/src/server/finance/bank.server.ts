@@ -2,6 +2,7 @@
 // The Enable Banking session lives in fin_bank_sessions (one row per owner, the SessionStore). In demo
 // mode the same row holds a simulated session, so "Reconnect" and an expired consent can be tried.
 
+import { dayIn } from "@lifewright/app/dates";
 import { and, desc, eq, ne } from "drizzle-orm";
 
 import { DEMO_BANK, type DemoLife, steadyLife } from "#/bank/mock";
@@ -24,7 +25,7 @@ import type { Settings } from "#/finance/contract";
 import { demoPay, factsOf, startingPlans } from "#/finance/defaults";
 
 import type { Me } from "./me";
-import { DAY_MS, dayIn } from "./util";
+import { DAY_MS } from "./util";
 
 type Env = Record<string, string | undefined>;
 

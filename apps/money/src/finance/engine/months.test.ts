@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { addDays } from "@lifewright/app/dates";
+
 import type { Snapshot, TxRow } from "../contract";
 import {
-	addDays,
 	addMonths,
 	isBusinessDay,
 	lastBusinessDay,

@@ -1,5 +1,8 @@
-// The apps on this computer: `lw start`, `lw stop`. No Docker, no database to install: each app is one
-// Node process with its own Postgres in a folder (.data/<id>), listening on this computer only.
+// The apps on this computer: `lw start`, `lw stop`. An app is held in one of two ways, and everything else
+// in lw only knows its address:
+//   without Docker   nothing to install: one Node process with its own Postgres in a folder (.data/<id>)
+//   in Docker        one container, and one Postgres for all the apps (containers.ts)
+// Either way it listens on this computer only.
 //
 // What runs is the built app, the same as on the internet, in a folder named after its sources
 // (.running/<hash>). A build never touches the app that runs: it takes its place once it is ready, and a
@@ -29,6 +32,24 @@ import {
 import { type Profile, usersOf } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
 
+import {
+	appsInSet,
+	builtImage,
+	containerOf,
+	databaseHas,
+	forgetOldImages,
+	hasHeld,
+	isInDocker,
+	likeOf,
+	logOf,
+	noteHeld,
+	sayByHand,
+	startContainer,
+	stateOf,
+	stopContainer,
+	tryOut,
+	wantsDocker,
+} from "./containers.ts";
 import { keysOf, missingKeys } from "./keys.ts";
 import { readLocal, writeLocal } from "./local.ts";
 import { lockDown } from "./personal.ts";
@@ -39,11 +60,33 @@ const STARTS_WITHIN_MS = 40_000;
 const STOPS_WITHIN_MS = 10_000;
 const TURN_WITHIN_MS = 5 * 60_000;
 
-type Running = ProcessId & {
+type Running = (ProcessId | { container: string }) & {
 	port: number;
 	/** what it was started with: its code, the profile, its keys */
 	like: string;
 };
+
+/** Where an app is, with what it holds. */
+export type Place = "docker" | "folder";
+
+export const folderOf = (id: string, root = ROOT) => join(root, ".data", id);
+
+/** Docker wins: a folder that is still there was left by a move that was cut after it had arrived. */
+export const placeOf = (id: string, root = ROOT): Place =>
+	isInDocker(id, root) || (wantsDocker(root) && !existsSync(folderOf(id, root)))
+		? "docker"
+		: "folder";
+
+/** Whether this computer has something of this app. Read from its files: nothing is asked of Docker. */
+export const holdsHere = (id: string, root = ROOT) =>
+	isInDocker(id, root) || existsSync(folderOf(id, root));
+
+/** The same, and sure: the volume of the database may be gone, whatever the files say. */
+export const isReallyHere = async (id: string, root = ROOT) =>
+	isInDocker(id, root)
+		? runningApp(id, root) !== null ||
+			(await withDocker(root, () => databaseHas(id, root)))
+		: existsSync(folderOf(id, root));
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 export const hashOf = (text: string) =>
@@ -54,20 +97,38 @@ export const addressOf = (port: number) => `http://127.0.0.1:${port}`;
 
 const record = (id: string) => join("run", `${id}.json`);
 
-/** The process that lw started for this app, if it still runs. */
-export function runningApp(id: string, root = ROOT): Running | null {
-	const r = readLocal<Running | null>(root, record(id), null);
+/** What lw started for this app in one place, if it still runs. */
+function runningIn(place: Place, id: string, root: string): Running | null {
+	if (place === "docker") {
+		const c = containerOf(id, root);
+		return c && stateOf(c.container).running ? c : null;
+	}
+	const r = readLocal<(Running & ProcessId) | null>(root, record(id), null);
 	return r && isRunning(r) ? r : null;
 }
+
+/** The app, if it runs where its data is. What a cut move left running in the other place is not the app:
+ * it is empty or half full, and nobody may read it or write in it. */
+export const runningApp = (id: string, root = ROOT) =>
+	runningIn(placeOf(id, root), id, root);
+
+/** All that runs for an app, wherever it is: to stop it. */
+const allRunning = (id: string, root: string) =>
+	(["docker", "folder"] as const).flatMap(
+		(place) => runningIn(place, id, root) ?? [],
+	);
 
 /** Every app that runs from this copy, whatever the profile says now. */
 export function runningApps(root = ROOT): string[] {
 	const folder = join(root, ".local", "run");
-	if (!existsSync(folder)) return [];
-	return readdirSync(folder)
-		.filter((f) => f.endsWith(".json"))
-		.map((f) => f.slice(0, -".json".length))
-		.filter((id) => runningApp(id, root));
+	const started = existsSync(folder)
+		? readdirSync(folder)
+				.filter((f) => f.endsWith(".json"))
+				.map((f) => f.slice(0, -".json".length))
+		: [];
+	return [...new Set([...started, ...appsInSet(root)])].filter(
+		(id) => allRunning(id, root).length,
+	);
 }
 
 /** The port of an app: its own, unless the person's computer needs another one (.local/ports.json). */
@@ -198,6 +259,19 @@ function builtApp(entry: Entry, root: string): string {
 	return folder;
 }
 
+/** The image of the app, built now if this code never was. */
+function imageOf(entry: Entry, root: string) {
+	const recipe = ["Dockerfile", ".dockerignore", "package.json"].map((file) =>
+		readFileSync(join(root, file), "utf8"),
+	);
+	const code = hashOf([sourcesOf(entry, root), ...recipe].join("\0"));
+	return builtImage(entry, code, root);
+}
+
+/** Builds an app without starting it. */
+export const buildApp = (entry: Entry, place: Place, root = ROOT) =>
+	(place === "docker" ? imageOf : builtApp)(entry, root);
+
 /** What an app is told, wherever it runs. The host adds where it is and where its database is. */
 export function settingsOf(
 	entry: Entry,
@@ -227,82 +301,168 @@ export type Started = {
 	missing: string[];
 };
 
+/** One command at a time for what the containers share. Taken last, never twice. */
+export const withDocker = <T>(root: string, work: () => T) =>
+	inTurn("_docker", root, async () => work());
+
+/** How an app runs: the same steps for a process and for a container. */
+type Way = {
+	/** what already runs is the same code with the same settings */
+	isLike: (now: Running) => boolean;
+	start: () => Promise<Running | null>;
+	/** once it answers: what the versions before left */
+	tidy: () => void;
+	/** once it answers, each time */
+	note?: () => Promise<void>;
+	log: () => string;
+};
+
+function asProcess(
+	entry: Entry,
+	settings: Record<string, string>,
+	port: number,
+	root: string,
+): Way {
+	const { id } = entry.module;
+	const folder = builtApp(entry, root);
+	mkdirSync(join(root, ".data"), { recursive: true });
+	lockDown(root);
+	const env = {
+		...settings,
+		PORT: String(port),
+		// this computer only: nobody on the same Wi-Fi can reach it
+		HOST: "127.0.0.1",
+		DATA_DIR: folderOf(id, root),
+	};
+	const like = hashOf(JSON.stringify([folder, env]));
+	const logFile = join(root, ".local", "run", `${id}.log`);
+	return {
+		isLike: (now) => "pid" in now && now.like === like,
+		async start() {
+			sayByHand(root);
+			const log = openSync(logFile, "w", 0o600);
+			const child = spawn(process.execPath, [serverIn(folder)], {
+				cwd: join(root, entry.path),
+				detached: true,
+				stdio: ["ignore", log, log],
+				windowsHide: true,
+				env: {
+					PATH: process.env.PATH,
+					HOME: process.env.HOME,
+					// Windows opens no connection without it
+					SYSTEMROOT: process.env.SYSTEMROOT,
+					...env,
+				},
+			});
+			closeSync(log);
+			child.unref();
+			const who = child.pid ? identify(child.pid) : null;
+			if (!who) return null;
+			const started = { ...who, port, like };
+			writeLocal(root, record(id), started);
+			return started;
+		},
+		tidy() {
+			for (const old of readdirSync(join(folder, "..")))
+				if (join(folder, "..", old) !== folder)
+					rmSync(join(folder, "..", old), { recursive: true, force: true });
+		},
+		log: () =>
+			readFileSync(logFile, "utf8").trim().split("\n").slice(-15).join("\n"),
+	};
+}
+
+function asContainer(
+	entry: Entry,
+	env: Record<string, string>,
+	port: number,
+	root: string,
+): Way {
+	const { id } = entry.module;
+	const image = imageOf(entry, root);
+	const o = { image, port, env };
+	return {
+		isLike: (now) => "container" in now && now.like === likeOf(o, root),
+		start: () => withDocker(root, () => startContainer(entry, o, root)),
+		tidy: () => forgetOldImages(image, root),
+		async note() {
+			if (isInDocker(id, root) && !hasHeld(id, root))
+				await withDocker(root, () => noteHeld(id, root));
+		},
+		log: () => logOf(id, root),
+	};
+}
+
 /** Starts one app and comes back when it answers. One that runs with the same code and settings is left
  * alone; one that runs with others is replaced. */
 export const startApp = (
 	entry: Entry,
 	profile: Profile,
 	root = ROOT,
-	/** another port than its own: nobody who has it open reaches it */
-	aside?: number,
+	o: {
+		/** another port than its own: nobody who has it open reaches it */
+		aside?: number;
+		/** not where its data is: only move.ts says it */
+		place?: Place;
+	} = {},
 ) =>
 	inTurn(entry.module.id, root, async (): Promise<Started> => {
 		const { id, name } = entry.module;
-		const port = aside ?? portOf(entry, root);
+		const port = o.aside ?? portOf(entry, root);
 		if (!port) throw new Refusal(`${name} has no app to start.`);
-		const settings = settingsOf(entry, profile, root);
-		const missing = missingKeys(entry.module, root);
-		const folder = builtApp(entry, root);
-
-		mkdirSync(join(root, ".data"), { recursive: true });
-		lockDown(root);
-		const env = {
-			...settings,
-			PORT: String(port),
-			// this computer only: nobody on the same Wi-Fi can reach it
-			HOST: "127.0.0.1",
+		const settings = {
+			...settingsOf(entry, profile, root),
 			PUBLIC_URL: addressOf(port),
-			DATA_DIR: join(root, ".data", id),
 			VAPID_SUBJECT: "mailto:nobody@example.com",
 		};
-		const like = hashOf(JSON.stringify([folder, env]));
-		const now = runningApp(id, root);
-		if (now?.like === like && (await answers(port)))
+		const missing = missingKeys(entry.module, root);
+		const place = o.place ?? placeOf(id, root);
+		const way = (place === "docker" ? asContainer : asProcess)(
+			entry,
+			settings,
+			port,
+			root,
+		);
+		const all = allRunning(id, root);
+		const [now] = all;
+		if (all.length === 1 && way.isLike(now) && (await answers(port))) {
+			await way.note?.();
 			return { port, already: true, missing };
-		if (now) await end(now);
+		}
+		for (const one of all) await end(one, root);
 		if (await isTaken(port))
 			throw new Refusal(
-				`Another program uses port ${port}, so ${name} cannot start. Close it, or give ${name} another port: {"${id}": ${port + 500}} in .local/ports.json (then connect the assistant to the new address).`,
+				`Another program uses port ${port}, so ${name} cannot start. ${tryOut(root) ?? `Close it, or give ${name} another port: {"${id}": ${port + 500}} in .local/ports.json (then connect the assistant to the new address).`}`,
 			);
-
-		const logFile = join(root, ".local", "run", `${id}.log`);
-		const log = openSync(logFile, "w", 0o600);
-		const child = spawn(process.execPath, [serverIn(folder)], {
-			cwd: join(root, entry.path),
-			detached: true,
-			stdio: ["ignore", log, log],
-			windowsHide: true,
-			env: {
-				PATH: process.env.PATH,
-				HOME: process.env.HOME,
-				// Windows opens no connection without it
-				SYSTEMROOT: process.env.SYSTEMROOT,
-				...env,
-			},
-		});
-		closeSync(log);
-		child.unref();
-		const who = child.pid ? identify(child.pid) : null;
-		if (who) {
-			writeLocal(root, record(id), { ...who, port, like } satisfies Running);
+		const started = await way.start();
+		if (started) {
 			const until = Date.now() + STARTS_WITHIN_MS;
-			while (Date.now() < until && isRunning(who)) {
+			while (Date.now() < until && stillRuns(started)) {
 				if (await answers(port)) {
-					for (const old of readdirSync(join(folder, "..")))
-						if (join(folder, "..", old) !== folder)
-							rmSync(join(folder, "..", old), { recursive: true, force: true });
+					way.tidy();
+					await way.note?.();
 					return { port, already: false, missing };
 				}
 				await wait(150);
 			}
-			await end(who);
 		}
-		const said = readFileSync(logFile, "utf8").trim().split("\n");
-		throw new Refusal(`${name} did not start:\n${said.slice(-15).join("\n")}`);
+		const said = way.log();
+		if (started) await end(started, root);
+		throw new Refusal(`${name} did not start:\n${said}`);
 	});
 
-/** Asks a process to stop, and waits: its database closes by itself. Killed only if it does not. */
-async function end(who: ProcessId) {
+const stillRuns = (r: Running) => {
+	if (!("container" in r)) return isRunning(r);
+	const { running, fell } = stateOf(r.container);
+	return running && !fell;
+};
+
+/** Asks an app to stop, and waits: its database closes by itself. Killed only if it does not. */
+async function end(who: Running, root: string) {
+	if ("container" in who) {
+		await withDocker(root, () => stopContainer(who.container, root));
+		return;
+	}
 	if (!isRunning(who)) return;
 	process.kill(who.pid, "SIGTERM");
 	const until = Date.now() + STOPS_WITHIN_MS;
@@ -315,8 +475,8 @@ async function end(who: ProcessId) {
 /** Stops one app. False: it was not running. */
 export const stopApp = (id: string, root = ROOT) =>
 	inTurn(id, root, async () => {
-		const now = runningApp(id, root);
-		if (now) await end(now);
+		const all = allRunning(id, root);
+		for (const one of all) await end(one, root);
 		rmSync(join(root, ".local", record(id)), { force: true });
-		return now !== null;
+		return all.length > 0;
 	});

@@ -5,27 +5,27 @@
 // (history never moves when a food is corrected).
 
 import { Button } from "@lifewright/ui/button";
+import { Figure } from "@lifewright/ui/figure";
+import { fieldClass, FormField } from "@lifewright/ui/form";
+import { useLast } from "@lifewright/ui/hooks";
 import { InputBase } from "@lifewright/ui/input";
-import { useEffect, useId, useMemo, useState } from "react";
-
+import { numberChars, NumberInput } from "@lifewright/ui/number-input";
 import {
-	fieldClass,
-	NativeSelect,
-	NumberInput,
-	numberChars,
-} from "#/components/kit/form";
-import { InlinePanel } from "#/components/kit/inline-panel";
-import {
-	FormField,
 	ResponsiveSheet,
 	SheetActions,
-} from "#/components/kit/sheet";
-import { Figure, Well } from "#/components/kit/ui";
+	SheetFoot,
+	useUnsaved,
+} from "@lifewright/ui/responsive-sheet";
+import { SelectField } from "@lifewright/ui/select-field";
+import { Well } from "@lifewright/ui/well";
+import { useId, useMemo, useState } from "react";
+
+import { InlinePanel } from "#/components/kit/inline-panel";
 import type { Day, Entry, Meal, QuantityUnit, Serving } from "#/food/contract";
 import { NBSP, scaleNutrients } from "#/food/engine";
 import { useFormat } from "#/lib/use-format";
 
-import { useFood, useLoad, useOffline, useWrite } from "./actions";
+import { useFood, useRead, useOffline, useWrite } from "./actions";
 import {
 	DaySelect,
 	dayName,
@@ -44,7 +44,6 @@ import {
 	undoEdit,
 	unitOptionLabel,
 } from "./ops";
-import { SheetFooter } from "./sheet-footer";
 
 export function EntrySheet({
 	entry,
@@ -60,17 +59,12 @@ export function EntrySheet({
 }) {
 	const format = useFormat();
 	// the last entry stays while the sheet slides out
-	const [shown, setShown] = useState<Entry | null>(entry);
-	useEffect(() => {
-		if (entry) setShown(entry);
-	}, [entry]);
-	const [dirty, setDirty] = useState(false);
-	const [footer, setFooter] = useState<HTMLDivElement | null>(null);
+	const shown = useLast(entry);
 	// the source line says "in your foods" like the add sheet's (one formatter, FoodsView.mine)
 	const svc = useFood();
-	const foods = useLoad(shown?.foodId ? "foods" : null, () => svc.foods());
+	const foods = useRead(shown?.foodId ? "foods" : null, () => svc.foods());
 	const mine = Boolean(
-		shown?.foodId && foods.data?.mine.some((h) => h.id === shown.foodId),
+		shown?.foodId && foods.value?.mine.some((h) => h.id === shown.foodId),
 	);
 	const Frame = inline ? InlinePanel : ResponsiveSheet;
 	return (
@@ -85,20 +79,13 @@ export function EntrySheet({
 					? `${MEAL_LABEL[shown.meal]} · ${dayName(format, shown.day, today)} · ${sourceLine(shown.source, mine)}`
 					: undefined
 			}
-			dirty={dirty}
-			footer={<div ref={setFooter} />}
 		>
 			{shown ? (
 				<EntryForm
 					key={shown.id}
 					entry={shown}
 					today={today}
-					footer={footer}
-					onDirty={setDirty}
-					onDone={() => {
-						setDirty(false);
-						onClose();
-					}}
+					onDone={onClose}
 				/>
 			) : null}
 		</Frame>
@@ -108,14 +95,10 @@ export function EntrySheet({
 function EntryForm({
 	entry,
 	today,
-	footer,
-	onDirty,
 	onDone,
 }: {
 	entry: Entry;
 	today: Day;
-	footer: HTMLElement | null;
-	onDirty: (d: boolean) => void;
 	onDone: () => void;
 }) {
 	const format = useFormat();
@@ -127,12 +110,12 @@ function EntryForm({
 	const id = useId();
 	const quick = entry.foodId === null;
 	// the food's portions, for the unit select (a deleted food leaves the base unit and the line's own)
-	const food = useLoad(quick ? null : `food:${entry.foodId}`, () =>
+	const food = useRead(quick ? null : `food:${entry.foodId}`, () =>
 		svc.food(entry.foodId as string),
 	);
 	const base: "g" | "ml" = entry.basis === "100ml" ? "ml" : "g";
 	const servings: Serving[] = useMemo(() => {
-		const list = [...(food.data?.food.servings ?? [])];
+		const list = [...(food.value?.food.servings ?? [])];
 		if (
 			entry.unit === "serving" &&
 			entry.servingId &&
@@ -145,7 +128,7 @@ function EntryForm({
 				amount: entry.amount / entry.quantity,
 			});
 		return list;
-	}, [food.data, entry]);
+	}, [food.value, entry]);
 
 	const [qty, setQty] = useState(fmtAmount(entry.quantity));
 	const [unit, setUnit] = useState(
@@ -199,7 +182,7 @@ function EntryForm({
 			unit !==
 				(entry.unit === "serving" ? `serving:${entry.servingId}` : entry.unit);
 	const dirty = changed || meal !== entry.meal || day !== entry.day;
-	useEffect(() => onDirty(dirty), [dirty, onDirty]);
+	useUnsaved(dirty);
 	const valid = quick
 		? (parseDecimal(kcal) ?? 0) > 0
 		: q !== null && q > 0 && amount !== null && amount > 0;
@@ -340,7 +323,7 @@ function EntryForm({
 							aria-invalid={!valid || undefined}
 							className="amount h-14 min-w-0 flex-1 rounded-2xl border border-input bg-card px-4 font-semibold text-figure outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 aria-invalid:border-negative dark:bg-input/30"
 						/>
-						<NativeSelect
+						<SelectField
 							aria-label="Unit"
 							value={unit}
 							onChange={(next) => {
@@ -351,14 +334,14 @@ function EntryForm({
 							}}
 							large
 							className="w-[10.75rem] shrink-0"
-						>
-							<option value={base}>{base}</option>
-							{servings.map((s) => (
-								<option key={s.id} value={`serving:${s.id}`}>
-									{unitOptionLabel(format, s, base)}
-								</option>
-							))}
-						</NativeSelect>
+							options={[
+								{ value: base, label: base },
+								...servings.map((s) => ({
+									value: `serving:${s.id}`,
+									label: unitOptionLabel(format, s, base),
+								})),
+							]}
+						/>
 					</div>
 					<Well className="flex flex-col gap-3">
 						<Figure
@@ -391,7 +374,7 @@ function EntryForm({
 					Delete entry
 				</Button>
 			</div>
-			<SheetFooter el={footer}>
+			<SheetFoot>
 				<SheetActions
 					primary={
 						<Button
@@ -404,7 +387,7 @@ function EntryForm({
 						</Button>
 					}
 				/>
-			</SheetFooter>
+			</SheetFoot>
 		</div>
 	);
 }

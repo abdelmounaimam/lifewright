@@ -13,6 +13,7 @@
 
 import { useWrite } from "@lifewright/app/screen";
 import { Button, buttonVariants } from "@lifewright/ui/button";
+import { ResponsiveSheet, SheetActions } from "@lifewright/ui/responsive-sheet";
 import { cn } from "@lifewright/ui/utils";
 import { ChevronRightIcon, InfoIcon } from "lucide-react";
 
@@ -23,8 +24,7 @@ import { useFormat } from "#/lib/use-format";
 
 import { AppLink } from "../app-link";
 import { actionTitle, NudgeIcon, nudgeMessage } from "../nudge-card";
-import { ResponsiveSheet, SheetActions } from "../sheet";
-import { STATUS } from "../ui";
+import { STATUS_WORD } from "../ui";
 
 /** The amount a short month is short by, in whole units ("£161"), from R3's title. */
 const shortAmount = (n: Nudge, f: MoneyFormat) =>
@@ -146,7 +146,7 @@ export function useNudgeParts(
 				<div className="flex min-w-0 flex-1 flex-col items-start gap-1">
 					<p className="text-pretty text-body">
 						<span className="sr-only">
-							{nudge.win ? "Win: " : `${STATUS[nudge.status].label}: `}
+							{nudge.win ? "Win: " : `${STATUS_WORD[nudge.status]}: `}
 						</span>
 						{line}
 					</p>

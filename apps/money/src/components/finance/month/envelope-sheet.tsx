@@ -6,8 +6,13 @@
 // envelope still in budget but on a worrying pace).
 
 import { Button } from "@lifewright/ui/button";
+import { Figure } from "@lifewright/ui/figure";
 import { ButtonLink } from "@lifewright/ui/link";
+import { PaceMeter } from "@lifewright/ui/pace-meter";
+import { ResponsiveSheet, SheetActions } from "@lifewright/ui/responsive-sheet";
+import { StatusPill } from "@lifewright/ui/status-pill";
 import { cn } from "@lifewright/ui/utils";
+import { Line, Well } from "@lifewright/ui/well";
 import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -18,9 +23,8 @@ import { KIND_LABEL } from "#/lib/categories";
 import { glueNumbers, type MoneyFormat } from "#/lib/money";
 import { useFormat } from "#/lib/use-format";
 
-import { ResponsiveSheet, SheetActions } from "../sheet";
-import { Figure, Meter, Money, Row, StatusPill, Well } from "../ui";
-import { COVER_DESCRIPTION, canCover, useCoverForm } from "./move-budget-sheet";
+import { Money, STATUS_WORD } from "../ui";
+import { COVER_DESCRIPTION, canCover, CoverForm } from "./move-budget-sheet";
 
 /** The history state of a link that leaves Month: the shell shows "‹ Month" on arrival. Not a literal at
  * the call site, so it type checks whether or not HistoryState declares `from`. */
@@ -147,13 +151,6 @@ export function EnvelopeSheet({
 		canCover(view, e.envelope),
 	);
 	const covering = cover && mode === "cover";
-	const form = useCoverForm({
-		view,
-		to: e?.envelope ?? null,
-		active: open && covering,
-		lockTo: true,
-		onDone: () => onOpenChange(false),
-	});
 	if (covering && e) {
 		return (
 			<ResponsiveSheet
@@ -162,12 +159,16 @@ export function EnvelopeSheet({
 				onBack={() => setMode("detail")}
 				backLabel={e.label}
 				bodyKey="cover"
-				dirty={form.dirty}
 				title="Cover overspending"
 				description={COVER_DESCRIPTION}
-				footer={form.footer}
 			>
-				{form.body}
+				<CoverForm
+					key={e.envelope}
+					view={view}
+					to={e.envelope}
+					lockTo
+					onDone={() => onOpenChange(false)}
+				/>
 			</ResponsiveSheet>
 		);
 	}
@@ -205,11 +206,15 @@ export function EnvelopeSheet({
 								suffix={f.headline.suffix}
 								tone={f.over ? "negative" : undefined}
 							/>
-							{pill ? <StatusPill status={e.status} /> : null}
+							{pill ? (
+								<StatusPill status={e.status}>
+									{STATUS_WORD[e.status]}
+								</StatusPill>
+							) : null}
 						</div>
 						{f.pot > 0 && !f.watchOnly ? (
 							<>
-								<Meter
+								<PaceMeter
 									value={e.spentCents / f.pot}
 									marker={flexible ? marker : null}
 									projected={flexible ? projected : null}
@@ -241,32 +246,32 @@ export function EnvelopeSheet({
 						) : null}
 					</div>
 					<dl className="flex flex-col divide-y divide-border">
-						<Row label="Spent">
+						<Line label="Spent">
 							<Money cents={e.spentCents} className="font-medium" />
-						</Row>
+						</Line>
 						{vouchers > 0 ? (
 							<>
-								<Row label="Bank transactions" className="pl-4">
+								<Line label="Bank transactions" className="pl-4">
 									<Money cents={e.spentCents - vouchers} />
-								</Row>
-								<Row
+								</Line>
+								<Line
 									label="Meal vouchers (estimated, separate card)"
 									className="pl-4"
 								>
 									<Money cents={vouchers} />
-								</Row>
+								</Line>
 							</>
 						) : null}
-						<Row label="Plan">
+						<Line label="Plan">
 							<Money cents={e.planCents} className="font-medium" />
-						</Row>
+						</Line>
 						{f.provision ? (
-							<Row label="In the pot, with the carry-over">
+							<Line label="In the pot, with the carry-over">
 								<Money cents={e.availableCents} className="font-medium" />
-							</Row>
+							</Line>
 						) : null}
 						{gap !== null ? (
-							<Row label="At this pace">
+							<Line label="At this pace">
 								{/* the gap first (a projected overrun is red, like the overrun itself), the
 								    projected total muted under it; an estimate, so whole units */}
 								<span className="flex flex-col items-end">
@@ -284,7 +289,7 @@ export function EnvelopeSheet({
 										≈{format.whole(e.projectedCents)} spent in all
 									</span>
 								</span>
-							</Row>
+							</Line>
 						) : null}
 					</dl>
 					{note ? (

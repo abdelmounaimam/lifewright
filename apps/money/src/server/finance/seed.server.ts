@@ -7,6 +7,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 
+import { addDays } from "@lifewright/app/dates";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import {
@@ -38,7 +39,6 @@ import { findPay } from "#/finance/find-pay";
 import { providerKind } from "./bank.server";
 import type { Me } from "./me";
 import { loadSettings, loadSnapshot } from "./snapshot.server";
-import { addDays } from "./util";
 
 /** The database gives the keys of an object back in its own order: a comparison of texts would not do. */
 const same = isDeepStrictEqual;

@@ -8,6 +8,9 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import type { Profile } from "@lifewright/core/profile";
+import type { Entry } from "@lifewright/core/registry";
+
 import { installed, Refusal, ROOT } from "./shell.ts";
 
 const HELP = `pnpm lw <command>
@@ -17,6 +20,9 @@ const HELP = `pnpm lw <command>
   modules [--json]       the modules, what each one needs and asks
   profile check          whether profile/profile.json is right
   start [id...]          start the chosen apps on this computer (all of them by default)
+                         [--docker: in Docker from now on] [--no-docker: without it from now on].
+                         What the apps hold goes with them, and every other command stays the same
+                         [--empty: what an app held is lost, and the person starts it again with nothing]
   stop [id...]           stop them
   code                   the code to sign in to the apps
   deploy [id...]         put the chosen apps on the internet, or send their new version there.
@@ -36,6 +42,7 @@ const HELP = `pnpm lw <command>
   new <id> --name "..." --tagline "..." [--core]
                          a new app that works, in extensions/my_<id> (--core: in apps/<id>).
                          Its plan is there first: WHY.md, from the first-principles skill
+  compose                writes compose.yaml again, from the apps of apps/
   know [command]         what the people they trust teach: collect it, check it, question it,
                          give it to an app.
                          Alone: its own list of commands
@@ -84,6 +91,42 @@ async function sameSecrets() {
 	const { adoptFromServer } = await import("./railway.ts");
 	for (const id of Object.keys(readHosting()?.apps ?? {}))
 		await adoptFromServer(id);
+}
+
+const cameAlong = (id: string, moved: { rows: number; kept: string | null }) =>
+	`  what it held came with it: ${moved.rows} rows, compared one by one. What it was before is kept (${moved.kept}). What belongs to one server is asked again: Claude (claude mcp login ${id}), notifications, a bank`;
+
+/** The apps that are not in the profile any more hold something too: it goes with the rest, or it is said
+ * where it stays. */
+async function moveOthers(chosen: Entry[], profile: Profile) {
+	const { registry } = await profileAndModules();
+	const { appsInSet, wantsDocker } = await import("./containers.ts");
+	const { usersOf } = await import("@lifewright/core/profile");
+	const { moveToChosen } = await import("./move.ts");
+	const { onlineAddress } = await import("./hosting.ts");
+	const { addressOf, holdsHere, placeOf, runningApp, startApp } =
+		await import("./run.ts");
+	const byId = new Map(registry.entries.map((e) => [e.module.id, e]));
+	const done = new Set(chosen.map((e) => e.module.id));
+	for (const id of new Set([...byId.keys(), ...appsInSet()])) {
+		if (done.has(id) || onlineAddress(id) || !holdsHere(id)) continue;
+		const place = placeOf(id);
+		if (place === (wantsDocker() ? "docker" : "folder")) continue;
+		const entry = byId.get(id);
+		if (!entry || !usersOf(profile, id).length) {
+			say(
+				`${id}: ${entry ? "nobody in the profile uses it" : "this copy does not have its code any more"}, so it was not moved. What it holds stays ${place === "docker" ? "in the database in Docker" : `in .data/${id}`}`,
+			);
+			continue;
+		}
+		const wasOpen = runningApp(id) !== null;
+		const moved = await moveToChosen(entry, profile);
+		if (!moved) continue;
+		say(
+			`${entry.module.name}, which is not in the profile any more: ${wasOpen ? addressOf((await startApp(entry, profile)).port) : "it stays stopped"}`,
+		);
+		say(cameAlong(id, moved));
+	}
 }
 
 const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
@@ -139,12 +182,28 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		say("The profile is right.");
 	},
 
-	async start(ids) {
-		const { profile, apps } = await chosenApps(ids);
+	async start(args) {
+		const { values, positionals } = parseArgs({
+			args,
+			allowPositionals: true,
+			allowNegative: true,
+			options: { docker: { type: "boolean" }, empty: { type: "boolean" } },
+		});
+		const { docker, empty } = values;
+		if (empty && !positionals.length)
+			throw new Refusal("Name the app that starts again with nothing.");
+		if (docker !== undefined && positionals.length)
+			throw new Refusal(
+				"Docker holds all their apps or none: pnpm lw start --docker, or --no-docker, without a name.",
+			);
+		const { profile, apps } = await chosenApps(positionals);
 		await sameSecrets();
+		const { wantDocker } = await import("./containers.ts");
+		const { moveToChosen } = await import("./move.ts");
 		const { onlineAddress } = await import("./hosting.ts");
 		const { addressOf } = await import("./run.ts");
 		const { startHere } = await import("./backup.ts");
+		if (docker !== undefined) wantDocker(docker);
 		// one at a time: two builds at once are too much for a small computer
 		for (const entry of apps) {
 			const online = onlineAddress(entry.module.id);
@@ -154,10 +213,17 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 				);
 				continue;
 			}
-			const { port, already, missing, back } = await startHere(entry, profile);
+			const moved = await moveToChosen(entry, profile, ROOT, { empty });
+			const { port, already, missing, back } = await startHere(
+				entry,
+				profile,
+				ROOT,
+				{ empty },
+			);
 			say(
 				`${entry.module.name}: ${addressOf(port)}${already ? " (was already running)" : ""}`,
 			);
+			if (moved) say(cameAlong(entry.module.id, moved));
 			if (back)
 				say(`  it had no data on this computer: its backup of ${back} is back`);
 			if (missing.length)
@@ -165,12 +231,17 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 					`  it still needs ${missing.join(", ")}: pnpm lw keys ${entry.module.id}`,
 				);
 		}
+		if (!positionals.length) await moveOthers(apps, profile);
 		say("The sign in code: pnpm lw code");
 	},
 
 	async stop(ids) {
 		if (!installed()) return say("Nothing runs.");
 		const { runningApps, stopApp } = await import("./run.ts");
+		const { needsDocker, refuseWithoutDocker } =
+			await import("./containers.ts");
+		// a Docker that does not answer cannot say what runs, and starts it all again when it is back
+		if (needsDocker()) refuseWithoutDocker();
 		const wanted = ids.length ? ids : runningApps();
 		if (!wanted.length) say("Nothing runs.");
 		for (const id of wanted)
@@ -391,6 +462,13 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		say(
 			`${m.name} is in ${path}, on port ${m.app?.port}. Next: pnpm install, then read ${path}/CLAUDE.md.`,
 		);
+	},
+
+	async compose() {
+		if (!installed()) throw new Refusal("Run first: pnpm install");
+		const { COMPOSE_FILE, writeCompose } = await import("./compose.ts");
+		writeCompose();
+		say(`${COMPOSE_FILE} is written.`);
 	},
 
 	async know(args) {

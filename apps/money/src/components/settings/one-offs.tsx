@@ -4,12 +4,25 @@
 // one sheet (the item swaps in, "‹ All" goes back). Adding is the card's "Add".
 
 import { dayIn } from "@lifewright/app/dates";
-import { RowList, RowTile, useViewer, useWrite } from "@lifewright/app/screen";
+import { useViewer, useWrite } from "@lifewright/app/screen";
 import { SettingsCard, SettingsRow } from "@lifewright/app/settings";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Figure } from "@lifewright/ui/figure";
+import {
+	fieldClass,
+	FormField,
+	HiddenSubmit,
+	invalidProps,
+	useFieldErrors,
+} from "@lifewright/ui/form";
+import { useLast } from "@lifewright/ui/hooks";
 import { InputBase } from "@lifewright/ui/input";
+import { ResponsiveSheet, SheetActions } from "@lifewright/ui/responsive-sheet";
+import { RowList, RowTile } from "@lifewright/ui/rows";
 import { Segmented } from "@lifewright/ui/segmented";
+import { SelectField } from "@lifewright/ui/select-field";
 import { SwitchControl } from "@lifewright/ui/switch";
+import { Line, Well } from "@lifewright/ui/well";
 import {
 	ArrowDownLeftIcon,
 	ArrowUpRightIcon,
@@ -20,22 +33,9 @@ import {
 	type LucideIcon,
 	ShoppingBagIcon,
 } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 
-import {
-	EnvelopeSelect,
-	fieldClass,
-	invalidProps,
-	MoneyInput,
-	NativeSelect,
-	useFieldErrors,
-} from "#/components/finance/form";
-import {
-	FormField,
-	ResponsiveSheet,
-	SheetActions,
-} from "#/components/finance/sheet";
-import { Figure, Row, Well } from "#/components/finance/ui";
+import { EnvelopeSelect, MoneyInput } from "#/components/finance/form";
 import type {
 	EnvelopeId,
 	ExpectedEvent,
@@ -120,15 +120,6 @@ function SheetRow({
 			</ButtonBase>
 		</li>
 	);
-}
-
-/** Keeps the last item while its sheet slides away. */
-function useLast<T>(value: T | null) {
-	const [last, setLast] = useState(value);
-	useEffect(() => {
-		if (value) setLast(value);
-	}, [value]);
-	return value ?? last;
 }
 
 // ------------------------------------------------------------------ expected one-offs
@@ -373,18 +364,18 @@ function ExpectedDetail({
 				suffix={series && same ? `× ${g.items.length}` : undefined}
 			/>
 			<dl className="flex flex-col divide-y divide-border">
-				<Row label="Direction">
+				<Line label="Direction">
 					{g.direction === "in" ? "Coming in" : "Going out"}
-				</Row>
+				</Line>
 				{series ? null : (
-					<Row label="Expected on">
+					<Line label="Expected on">
 						{formatDay(first.day, true)}
 						{first.matchedTxId ? ", arrived" : ""}
-					</Row>
+					</Line>
 				)}
-				<Row label="Exceptional">
+				<Line label="Exceptional">
 					{first.exceptional ? "Yes, out of the savings rate" : "No"}
-				</Row>
+				</Line>
 			</dl>
 			{series ? (
 				<section aria-label="Dates" className="flex flex-col">
@@ -393,14 +384,14 @@ function ExpectedDetail({
 					</h3>
 					<dl className="flex flex-col divide-y divide-border">
 						{g.items.map((e) => (
-							<Row key={e.id} label={formatDay(e.day, true)}>
+							<Line key={e.id} label={formatDay(e.day, true)}>
 								<span className="amount">
 									{money(signedCents(e), { signed: true })}
 								</span>
 								{e.matchedTxId ? (
 									<span className="text-muted-foreground">, arrived</span>
 								) : null}
-							</Row>
+							</Line>
 						))}
 					</dl>
 				</section>
@@ -586,7 +577,7 @@ function AddExpectedSheet({
 						/>
 					</label>
 				</Well>
-				<ButtonBase type="submit" hidden />
+				<HiddenSubmit />
 			</form>
 		</ResponsiveSheet>
 	);
@@ -745,13 +736,13 @@ function ManualDetail({
 		<div className="flex flex-col gap-4">
 			<Figure {...figure} />
 			<dl className="flex flex-col divide-y divide-border">
-				<Row label="Kind">
+				<Line label="Kind">
 					{manualKinds(loan ?? "the loan").find((k) => k.value === m.kind)
 						?.label ?? m.kind}
-				</Row>
-				<Row label="Date">{formatDay(m.day, true)}</Row>
+				</Line>
+				<Line label="Date">{formatDay(m.day, true)}</Line>
 				{m.envelope ? (
-					<Row label="Envelope">{envelopeLabel(m.envelope)}</Row>
+					<Line label="Envelope">{envelopeLabel(m.envelope)}</Line>
 				) : null}
 			</dl>
 			{m.note ? (
@@ -871,17 +862,12 @@ function AddManualSheet({
 					htmlFor={`${id}-kind`}
 					hint={kinds.find((k) => k.value === kind)?.hint}
 				>
-					<NativeSelect
+					<SelectField
 						id={`${id}-kind`}
 						value={kind}
-						onChange={(v) => setKind(v as ManualKind)}
-					>
-						{kinds.map((k) => (
-							<option key={k.value} value={k.value}>
-								{k.label}
-							</option>
-						))}
-					</NativeSelect>
+						onChange={setKind}
+						options={kinds}
+					/>
 				</FormField>
 				<FormField
 					label="Amount"
@@ -931,7 +917,7 @@ function AddManualSheet({
 						/>
 					</FormField>
 				) : null}
-				<ButtonBase type="submit" hidden />
+				<HiddenSubmit />
 			</form>
 		</ResponsiveSheet>
 	);

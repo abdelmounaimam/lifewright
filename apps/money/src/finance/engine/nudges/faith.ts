@@ -2,11 +2,12 @@
 // someone who refuses interest, F3 and F4 for someone who follows zakat, F5 (the bank link expiring) for
 // everyone.
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import { merchantKey } from "#/bank/merchant";
 
 import type { Nudge, ZakatReading } from "../../contract";
 import type { Ctx } from "../context";
-import { addDays, diffDays } from "../dates";
 import { NBSP } from "../text";
 import { norm } from "../util";
 import { zakatView } from "../zakat";
@@ -96,7 +97,7 @@ function zakatRules(c: Ctx): Nudge[] {
 						(r) =>
 							r.aboveNisab &&
 							r.hawlStart &&
-							diffDays(r.hawlStart, today) <= 30 &&
+							daysBetween(r.hawlStart, today) <= 30 &&
 							r.hawlStart <= today,
 					)
 					.sort((a, b) => a.nisabCents - b.nisabCents)[0];
@@ -115,7 +116,7 @@ function zakatRules(c: Ctx): Nudge[] {
 			r.aboveNisab &&
 			r.dueDay !== null &&
 			r.dueDay >= today &&
-			diffDays(today, r.dueDay) <= 30;
+			daysBetween(today, r.dueDay) <= 30;
 		const due = z.decided ? z.readings.find(soon) : undefined;
 		if (due?.dueDay)
 			out.push(
@@ -124,7 +125,7 @@ function zakatRules(c: Ctx): Nudge[] {
 					`F4:${due.basis}:${due.dueDay}`,
 					"watch",
 					"Zakat soon",
-					`Zakat in ${diffDays(today, due.dueDay)} days (${c.say.dayAround(due.dueDay, today)}): about ${c.say.money(due.estimatedDueCents)} (${c.say.dec1(2.5)}${NBSP}% of ${c.say.money(due.zakatableCents)}, ${prices}). Put it in the Zakat pocket this week.`,
+					`Zakat in ${daysBetween(today, due.dueDay)} days (${c.say.dayAround(due.dueDay, today)}): about ${c.say.money(due.estimatedDueCents)} (${c.say.dec1(2.5)}${NBSP}% of ${c.say.money(due.zakatableCents)}, ${prices}). Put it in the Zakat pocket this week.`,
 					[{ label: "See zakat", href: "/goals#zakat" }],
 				),
 			);
@@ -151,7 +152,7 @@ function zakatRules(c: Ctx): Nudge[] {
 					`F4:undecided:${first}`,
 					"watch",
 					"Zakat: settle the reading",
-					`Zakat may fall due in ${diffDays(today, first)} days, and the readings differ until you settle them with your reference${zs.continuity === null ? " (start and end continuity used meanwhile)" : ""}: ${lines.join("; ")} (${prices}). Settle it with your reference before ${c.say.dayAround(first, today)}, then this tells you what to set aside.`,
+					`Zakat may fall due in ${daysBetween(today, first)} days, and the readings differ until you settle them with your reference${zs.continuity === null ? " (start and end continuity used meanwhile)" : ""}: ${lines.join("; ")} (${prices}). Settle it with your reference before ${c.say.dayAround(first, today)}, then this tells you what to set aside.`,
 					[{ label: "See zakat", href: "/goals#zakat" }],
 				),
 			);
@@ -166,7 +167,7 @@ function bankLinkRule(c: Ctx): Nudge[] {
 	const consent = c.s.consent;
 	if (consent.validUntil && consent.status !== "none") {
 		const until = consent.validUntil.slice(0, 10);
-		const left = diffDays(today, until);
+		const left = daysBetween(today, until);
 		const bank = consent.aspsp?.name ?? "the bank";
 		if (left < 0 || consent.status === "expired")
 			out.push(

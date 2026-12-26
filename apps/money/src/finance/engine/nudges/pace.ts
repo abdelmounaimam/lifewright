@@ -1,13 +1,15 @@
 // Pace and the month's cash: S1 (no pay in the plan yet), R1 to R3 (safe to spend, the daily pace, a short month), R4 (one big
 // spend) and R5 (an expected one-off whose date has passed).
 
+import { addDays } from "@lifewright/app/dates";
+
 import { merchantKey } from "#/bank/merchant";
 
 import type { Nudge } from "../../contract";
 import { ENVELOPE_BY_ID } from "../../envelopes";
 import { coverOf, mayMove } from "../budget";
 import type { Ctx } from "../context";
-import { addDays, mondayOf } from "../dates";
+import { mondayOf } from "../dates";
 import {
 	moveContext,
 	overdueExpected,

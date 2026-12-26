@@ -8,6 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { addDays, dayIn } from "@lifewright/app/dates";
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 
 import {
@@ -57,7 +58,7 @@ import {
 	startTrajectory,
 } from "./seed.server";
 import { loadSnapshot } from "./snapshot.server";
-import { addDays, dayIn, norm } from "./util";
+import { norm } from "./util";
 
 export type SyncMode = "unattended" | "attended" | "backfill";
 

@@ -3,10 +3,10 @@
 // never more than a year back (the data layer refuses those too). A write more than a week back is
 // said in words first and waits for confirm: true, since "the 3rd" for "the 13th" lands in another month.
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
 import { z } from "zod";
 
 import type { Day } from "#/food/contract";
-import { addDays } from "#/food/engine/meal";
 import { FoodError } from "#/server/food/errors";
 import { LOG_BOUNDS } from "#/server/food/util";
 
@@ -28,12 +28,6 @@ export const dayArg = z
 		const t = new Date(`${d}T12:00:00Z`);
 		return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
 	}, "That date does not exist.");
-
-const daysBetween = (from: Day, to: Day) =>
-	Math.round(
-		(Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) /
-			86_400_000,
-	);
 
 /** Refuses a date after tomorrow or more than a year back (said to them as is). */
 export function checkDay(day: Day, today: Day): void {

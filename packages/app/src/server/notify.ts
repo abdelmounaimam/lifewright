@@ -1,14 +1,17 @@
 // Sending a notification, with the rules every app keeps:
 // - the account's choice for that kind first;
 // - at most one a day for each person, whatever its kind: the first one wins, the others stay quiet.
-//   `urgent` leaves this rule (a timer that ends), for something the person just asked for;
+//   `urgent` leaves this rule (a timer that ends), for something the person just asked for. `corrects`
+//   lets the kind that has the day speak again once what it says is no longer the same;
 // - the claim is written before the send, so two instances of the server never send twice.
 // An app update is only sent when nothing else was that day, and never takes the day of a reminder.
+
+import { createHash } from "node:crypto";
 
 import type { Db, PlatformMeta, Schema } from "@lifewright/platform/db";
 import type { AppMetaTable } from "@lifewright/platform/db/schema";
 import type { createPush } from "@lifewright/platform/push/server";
-import { and, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { addDays } from "../dates";
 import {
@@ -25,6 +28,9 @@ export type NotifyOptions = {
 	urgent?: boolean;
 	/** how long it may wait for a device that is off: 10 minutes when urgent, 12 hours otherwise */
 	keepMinutes?: number;
+	/** what it says may change in the day (tomorrow's hours): the same kind speaks again then, in the place
+	 * of the first when the tag is the same. "only": nothing to say if nothing was said today */
+	corrects?: true | "only";
 };
 
 export type Notify = (
@@ -86,14 +92,39 @@ export function createNotifications<S extends Schema>(o: {
 	const wants = async (owner: string, kind: string) =>
 		(await choices(owner)).some((c) => c.id === kind && c.on);
 
-	/** True for the one caller that takes the day's notification of this owner. */
-	async function claimDay(owner: string, kind: string) {
+	/** True for the one caller that takes the day's notification of this owner, or that corrects it. */
+	async function claimDay(
+		owner: string,
+		kind: string,
+		payload: PushPayload,
+		corrects: NotifyOptions["corrects"],
+	) {
 		const db = await o.getDb();
 		const day = o.today(owner);
 		const prefix = claimPrefix(owner);
+		// what was said is only compared: its words are not kept
+		const said = createHash("sha256")
+			.update(`${payload.title}\n${payload.body}`)
+			.digest("hex");
+		if (corrects) {
+			const { key, value } = o.appMeta;
+			const again = await db
+				.update(o.appMeta)
+				.set({ value: { kind, said } })
+				.where(
+					and(
+						eq(key, `${prefix}${day}`),
+						sql`${value}->>'kind' = ${kind}`,
+						sql`${value}->>'said' is distinct from ${said}`,
+					),
+				)
+				.returning({ key });
+			if (again.length) return true;
+			if (corrects === "only") return false;
+		}
 		const rows = await db
 			.insert(o.appMeta)
-			.values({ key: `${prefix}${day}`, value: { kind } })
+			.values({ key: `${prefix}${day}`, value: { kind, said } })
 			.onConflictDoNothing()
 			.returning({ key: o.appMeta.key });
 		if (rows.length)
@@ -124,7 +155,8 @@ export function createNotifications<S extends Schema>(o: {
 		if (!o.push.vapid() || !(await wants(owner, kind))) return 0;
 		// no device: nothing is sent, so the day stays free
 		if (!(await o.push.readSubs(owner)).some((s) => s.prefs.on)) return 0;
-		if (!urgent && !(await claimDay(owner, kind))) return 0;
+		if (!urgent && !(await claimDay(owner, kind, payload, options.corrects)))
+			return 0;
 		return o.push.pushTo(owner, (s) => s.prefs.on, payload, {
 			TTL: (options.keepMinutes ?? (urgent ? 10 : 12 * 60)) * 60,
 			urgency: urgent ? "high" : "normal",

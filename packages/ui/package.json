@@ -6,6 +6,7 @@
   "exports": {
     "./utils": "./src/lib/utils.ts",
     "./agent-bridge": "./src/agent-bridge.ts",
+    "./hooks": "./src/hooks.ts",
     "./keyboard": "./src/keyboard.ts",
     "./styles.css": "./src/styles.css",
     "./theme.css": "./src/theme.css",

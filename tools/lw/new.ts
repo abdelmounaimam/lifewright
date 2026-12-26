@@ -23,6 +23,7 @@ import {
 } from "@lifewright/core/module";
 import { freePort, type Origin, readRegistry } from "@lifewright/core/registry";
 
+import { writeCompose } from "./compose.ts";
 import { PLAN_FILE, planProblems } from "./plan.ts";
 import { git, list, Refusal, ROOT } from "./shell.ts";
 
@@ -124,5 +125,6 @@ export function newApp(
 		join(root, path, "module.json"),
 		`${JSON.stringify({ ...template, id, name, tagline, app: parsed.data.app }, null, 2)}\n`,
 	);
+	if (origin === "apps") writeCompose(root);
 	return { path, module: parsed.data };
 }

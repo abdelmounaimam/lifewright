@@ -4,11 +4,11 @@ import {
 	rememberRead,
 	ScreenError,
 } from "@lifewright/app/screen";
+import { PageSkeleton } from "@lifewright/ui/page-skeleton";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { ProgressScreen } from "#/components/food/progress-screen";
-import { ScreenSkeleton } from "#/components/kit/skeleton";
 import { diaryDay } from "#/food/engine";
 import { liveFood } from "#/lib/food-live";
 
@@ -36,7 +36,7 @@ export const Route = createFileRoute("/_app/progress")({
 		};
 	},
 	head: pageHead("Progress"),
-	pendingComponent: () => <ScreenSkeleton title="Progress" />,
+	pendingComponent: () => <PageSkeleton title="Progress" />,
 	errorComponent: (p) => <ScreenError title="Progress" {...p} />,
 	component: Progress,
 });

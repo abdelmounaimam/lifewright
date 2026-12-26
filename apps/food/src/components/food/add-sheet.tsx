@@ -20,11 +20,18 @@
 // Keyboard: ArrowDown from the search field walks the results (ArrowUp back), Enter opens the focused
 // row (Enter in the field opens the first one), Esc closes.
 
+import { plural } from "@lifewright/app/numbers";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { searchFieldClass } from "@lifewright/ui/form";
+import { useDesktop } from "@lifewright/ui/hooks";
 import { InputBase } from "@lifewright/ui/input";
 import { ButtonLink } from "@lifewright/ui/link";
+import { ResponsiveSheet, SheetFoot } from "@lifewright/ui/responsive-sheet";
+import { RowList } from "@lifewright/ui/rows";
+import { SheetSkeleton } from "@lifewright/ui/sheet-skeleton";
 import { Spinner } from "@lifewright/ui/spinner";
 import { cn } from "@lifewright/ui/utils";
+import { Well } from "@lifewright/ui/well";
 import {
 	BookmarkIcon,
 	ChefHatIcon,
@@ -36,10 +43,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { searchFieldClass } from "#/components/kit/form";
+import { ReadError } from "#/components/food/actions";
 import { InlinePanel } from "#/components/kit/inline-panel";
-import { ResponsiveSheet } from "#/components/kit/sheet";
-import { RowList, Well } from "#/components/kit/ui";
 import type {
 	BarcodeResult,
 	Day,
@@ -50,9 +55,8 @@ import type {
 } from "#/food/contract";
 import { isImpossible, NBSP } from "#/food/engine";
 import { useFormat } from "#/lib/use-format";
-import { useDesktop } from "#/lib/use-media";
 
-import { useFood, useLoad, useOffline, useWrite } from "./actions";
+import { useFood, useRead, useOffline, useWrite } from "./actions";
 import {
 	dayName,
 	MEAL_LABEL,
@@ -64,7 +68,6 @@ import {
 import { FoodPanel, type LabelPrefill, prefillFrom } from "./food-panel";
 import { LabelForm } from "./label-form";
 import {
-	plural,
 	removeEntries,
 	savedForMeal,
 	savedMealTarget,
@@ -75,8 +78,6 @@ import {
 import { QuickAdd } from "./quick-add";
 import { FoodHitRow, ListLabel, SavedMealRow } from "./rows";
 import { Scanner } from "./scanner";
-import { SheetFooter } from "./sheet-footer";
-import { LoadError, SheetSkeleton } from "./sheet-states";
 
 export type AddStart = "home" | "scan" | "quick" | "saved";
 
@@ -155,16 +156,6 @@ function backName(v: View, meal: Meal): string {
 	return viewTitle(v, meal);
 }
 
-const HAS_FOOTER: Record<View["k"], boolean> = {
-	home: false,
-	scan: false,
-	saved: false,
-	quick: true,
-	food: true,
-	label: true,
-	meal: true,
-};
-
 /** The meal a saved meal goes to: its own, unless the sheet is bound to a meal or they picked one. */
 type MealFor = (m: SavedMealView) => Meal;
 
@@ -195,8 +186,6 @@ export function AddSheet({
 	// the meal segment was changed by hand in this opening
 	const [touched, setTouched] = useState(false);
 	const [day, setDay] = useState<Day>(initialDay);
-	const [dirty, setDirty] = useState(false);
-	const [footer, setFooter] = useState<HTMLDivElement | null>(null);
 	// the search lives here, next to the stack: a food opened from the results and ‹ Back keep it
 	const [query, setQuery] = useState("");
 	const memory = useRef<ListMemory>({});
@@ -210,7 +199,6 @@ export function AddSheet({
 		setMealState(initialMeal);
 		setTouched(false);
 		setDay(initialDay);
-		setDirty(false);
 		setQuery("");
 		forget(memory.current);
 	}, [open, start, initialMeal, initialDay]);
@@ -235,18 +223,15 @@ export function AddSheet({
 	const view = stack[stack.length - 1];
 	const prev = stack.length > 1 ? stack[stack.length - 2] : null;
 	const push = (v: View) => {
-		setDirty(false);
 		// the list's scroll, for ‹ Back
 		if (view.k === "home")
 			memory.current.scrollTop = scrollParent(homeBox.current)?.scrollTop;
 		setStack((s) => [...s, v]);
 	};
 	const back = () => {
-		setDirty(false);
 		setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
 	};
 	const home = () => {
-		setDirty(false);
 		setStack([{ k: "home" }]);
 	};
 	// after a successful add the list comes back empty, ready for the next food
@@ -255,7 +240,6 @@ export function AddSheet({
 		forget(memory.current);
 		home();
 	};
-	const onDirty = useCallback((d: boolean) => setDirty(d), []);
 
 	const openFood = (
 		hit: Pick<FoodHit, "id" | "name" | "aka"> & {
@@ -321,12 +305,8 @@ export function AddSheet({
 			onBack={prev ? back : undefined}
 			backLabel={prev ? backName(prev, meal) : undefined}
 			bodyKey={`${stack.length}:${view.k}`}
-			// a quantity typed on a food not yet added is not worth a question: Back and close leave it
-			// silently; the label form and quick add still ask
-			dirty={dirty && view.k !== "food"}
 			// one height from the moment it opens: typing never moves the search field
 			fill
-			footer={HAS_FOOTER[view.k] ? <div ref={setFooter} /> : undefined}
 		>
 			{view.k === "home" ? (
 				<Home
@@ -359,14 +339,7 @@ export function AddSheet({
 					}
 				/>
 			) : view.k === "quick" ? (
-				<QuickAdd
-					day={day}
-					meal={meal}
-					onMeal={setMeal}
-					footer={footer}
-					onAdded={added}
-					onDirty={onDirty}
-				/>
+				<QuickAdd day={day} meal={meal} onMeal={setMeal} onAdded={added} />
 			) : view.k === "saved" ? (
 				<SavedList day={day} meal={meal} mealFor={mealFor} onOpen={openMeal} />
 			) : view.k === "food" ? (
@@ -379,19 +352,14 @@ export function AddSheet({
 					today={today}
 					onDay={setDay}
 					onMeal={setMeal}
-					footer={footer}
 					onAdded={added}
 					onEdit={(prefill) => push({ k: "label", prefill })}
-					onDirty={onDirty}
 				/>
 			) : view.k === "label" ? (
 				<LabelForm
 					prefill={view.prefill}
-					footer={footer}
-					onDirty={onDirty}
 					onSaved={(f) => {
 						// the new food opens at once, ready to add; back goes to the list
-						setDirty(false);
 						setStack((s) => [
 							...s.filter((v) => v.k === "home"),
 							{ k: "food", id: f.id, name: f.aka || f.name },
@@ -405,7 +373,6 @@ export function AddSheet({
 					day={day}
 					mealFor={mealFor}
 					onMeal={setMeal}
-					footer={footer}
 					onAdded={added}
 				/>
 			) : null}
@@ -655,15 +622,15 @@ function Suggestions({
 }) {
 	const svc = useFood();
 	const offline = useOffline();
-	const recents = useLoad(`recents:${meal}`, () =>
+	const recents = useRead(`recents:${meal}`, () =>
 		svc.recents({ meal, limit: 10 }),
 	);
-	const foods = useLoad("foods", () => svc.foods());
+	const foods = useRead("foods", () => svc.foods());
 	const quickLog = useQuickLog(day, meal);
 	const mealLog = useMealLog(day, mealFor);
-	const saved = savedForMeal(foods.data?.savedMeals ?? [], meal, new Date());
+	const saved = savedForMeal(foods.value?.savedMeals ?? [], meal, new Date());
 	const shownSaved = saved.slice(0, 4);
-	const split = splitRecents(recents.data ?? []);
+	const split = splitRecents(recents.value ?? []);
 	// offline: one line says it all (what shows, and that adding waits), never a second message under it
 	const offlineLine = offline ? (
 		<OfflineLine>
@@ -690,14 +657,14 @@ function Suggestions({
 			{offlineLine}
 			{recents.error ? (
 				offline ? null : (
-					<LoadError error={recents.error} onRetry={recents.retry} />
+					<ReadError error={recents.error} onRetry={recents.retry} />
 				)
-			) : !recents.data ? (
+			) : !recents.value ? (
 				<div className="py-2">
 					<SheetSkeleton rows={3} />
 				</div>
-			) : recents.data.length === 0 ? (
-				foods.data?.savedMeals.length === 0 ? (
+			) : recents.value.length === 0 ? (
+				foods.value?.savedMeals.length === 0 ? (
 					<p className="py-2 text-meta text-muted-foreground">
 						Search or scan a food. What you add shows up here next time, with
 						its quantity.
@@ -721,7 +688,7 @@ function Suggestions({
 					) : null}
 				</>
 			)}
-			{foods.error ? null : !foods.data ? null : saved.length === 0 ? null : (
+			{foods.error ? null : !foods.value ? null : saved.length === 0 ? null : (
 				<>
 					<ListLabel
 						className="mt-3"
@@ -798,7 +765,7 @@ function SearchResults({
 		const t = setTimeout(() => setDebounced(query), LOCAL_DEBOUNCE_MS);
 		return () => clearTimeout(t);
 	}, [query]);
-	const local = useLoad(`search:${debounced}`, () =>
+	const local = useRead(`search:${debounced}`, () =>
 		svc.search({ query: debounced, remote: false, limit: 25 }),
 	);
 	// back from a food: the results it left, at once (the read still refreshes them)
@@ -808,11 +775,11 @@ function SearchResults({
 		// oxlint-disable-next-line react-hooks/exhaustive-deps -- on arrival only: the results kept from before the food was opened
 	}, []);
 	useEffect(() => {
-		if (local.data && debounced === query)
-			memory.local = { q: query, hits: local.data };
-	}, [local.data, debounced, query, memory]);
+		if (local.value && debounced === query)
+			memory.local = { q: query, hits: local.value };
+	}, [local.value, debounced, query, memory]);
 	// once the results are there, the scroll it left
-	const ready = local.data !== undefined;
+	const ready = local.value !== undefined;
 	useEffect(() => {
 		if (ready) restoreScroll(boxRef.current, memory);
 	}, [ready, boxRef, memory]);
@@ -858,8 +825,8 @@ function SearchResults({
 		},
 		[svc, memory, setRemote],
 	);
-	const localDone = local.data !== undefined && debounced === query;
-	const few = (local.data?.length ?? 0) < FEW_LOCAL;
+	const localDone = local.value !== undefined && debounced === query;
+	const few = (local.value?.length ?? 0) < FEW_LOCAL;
 	useEffect(() => {
 		if (offline || !localDone || !few || query.length < REMOTE_MIN_CHARS)
 			return;
@@ -868,7 +835,7 @@ function SearchResults({
 		return () => clearTimeout(t);
 	}, [offline, localDone, few, query, askRemote]);
 
-	const localHits = local.data ?? [];
+	const localHits = local.value ?? [];
 	const seen = new Set(localHits.map((h) => h.id));
 	const remoteHits =
 		remote?.q === query && remote.status === "done"
@@ -896,9 +863,9 @@ function SearchResults({
 						recents.
 					</OfflineLine>
 				) : (
-					<LoadError error={local.error} onRetry={local.retry} />
+					<ReadError error={local.error} onRetry={local.retry} />
 				)
-			) : !local.data ? (
+			) : !local.value ? (
 				<div className="py-2">
 					<SheetSkeleton rows={4} />
 				</div>
@@ -984,12 +951,12 @@ function SavedList({
 }) {
 	const svc = useFood();
 	const offline = useOffline();
-	const foods = useLoad("foods", () => svc.foods());
+	const foods = useRead("foods", () => svc.foods());
 	const mealLog = useMealLog(day, mealFor);
 	if (foods.error)
-		return <LoadError error={foods.error} onRetry={foods.retry} />;
-	if (!foods.data) return <SheetSkeleton rows={5} />;
-	const list = savedForMeal(foods.data.savedMeals, meal, new Date());
+		return <ReadError error={foods.error} onRetry={foods.retry} />;
+	if (!foods.value) return <SheetSkeleton rows={5} />;
+	const list = savedForMeal(foods.value.savedMeals, meal, new Date());
 	if (list.length === 0)
 		return (
 			<p className="text-body text-muted-foreground">
@@ -1026,7 +993,6 @@ function SavedMealDetail({
 	day,
 	mealFor,
 	onMeal,
-	footer,
 	onAdded,
 }: {
 	id: string;
@@ -1035,20 +1001,19 @@ function SavedMealDetail({
 	day: Day;
 	mealFor: MealFor;
 	onMeal: (m: Meal) => void;
-	footer: HTMLElement | null;
 	onAdded: () => void;
 }) {
 	const format = useFormat();
 	const { fmtQuantity, fmtEnergy, energyUnit } = format;
 	const svc = useFood();
 	const offline = useOffline();
-	const load = useLoad(`meal:${id}`, () => svc.savedMeal(id));
+	const load = useRead(`meal:${id}`, () => svc.savedMeal(id));
 	const mealLog = useMealLog(day, mealFor);
 	const [busy, setBusy] = useState(false);
-	const m = load.data ?? (initial?.id === id ? initial : undefined);
+	const m = load.value ?? (initial?.id === id ? initial : undefined);
 	if (!m) {
 		if (load.error)
-			return <LoadError error={load.error} onRetry={load.retry} />;
+			return <ReadError error={load.error} onRetry={load.retry} />;
 		return <SheetSkeleton rows={5} />;
 	}
 	const meal = mealFor(m);
@@ -1090,7 +1055,7 @@ function SavedMealDetail({
 					</li>
 				))}
 			</RowList>
-			<SheetFooter el={footer}>
+			<SheetFoot>
 				<Button
 					size="lg"
 					className="h-11 w-full"
@@ -1104,7 +1069,7 @@ function SavedMealDetail({
 				>
 					{offline ? "Offline" : `Add to ${MEAL_LABEL[meal]}`}
 				</Button>
-			</SheetFooter>
+			</SheetFoot>
 		</div>
 	);
 }

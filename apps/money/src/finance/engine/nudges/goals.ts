@@ -1,9 +1,10 @@
 // Debt and goals: D1 to D3 (the loan's schedule, the goals and the first level).
 
+import { addDays, daysBetween } from "@lifewright/app/dates";
+
 import type { Nudge } from "../../contract";
 import { emergencyMonths } from "../budget";
 import type { Ctx } from "../context";
-import { addDays, diffDays } from "../dates";
 import { debtView } from "../debt";
 import { goalStatuses } from "../goals";
 import { emergencyOutlook } from "../projection";
@@ -20,7 +21,7 @@ export function debtRules(c: Ctx): Nudge[] {
 	const firstPlan = [...b.plan].map((p) => p.month).sort()[0];
 	if (debt && debt.leftCents > 0 && firstPlan && m.key >= firstPlan) {
 		const last = debt.payments[0]?.day ?? null;
-		if (!last || diffDays(last, today) > 45) {
+		if (!last || daysBetween(last, today) > 45) {
 			const due = b.plan.find((p) => p.month === m.key)?.amountCents ?? 0;
 			out.push(
 				n(

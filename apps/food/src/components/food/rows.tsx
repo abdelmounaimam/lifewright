@@ -1,6 +1,7 @@
 // List rows of foods and saved meals (the add sheet, the Foods tab): the whole row opens it, a 44 px
 // + on the right adds it at once with its last quantity (a check shows for a moment after).
 
+import { plural } from "@lifewright/app/numbers";
 import { ButtonBase } from "@lifewright/ui/button";
 import { cn } from "@lifewright/ui/utils";
 import { CheckIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
@@ -11,7 +12,7 @@ import type { FoodHit, SavedMealView } from "#/food/contract";
 import { useFormat } from "#/lib/use-format";
 
 import { MEAL_LABEL, macroLine, StateChip, sourceWord } from "./bits";
-import { brandAfter, hitMeta, plural } from "./ops";
+import { brandAfter, hitMeta } from "./ops";
 
 export { nameHasBrand } from "./ops";
 

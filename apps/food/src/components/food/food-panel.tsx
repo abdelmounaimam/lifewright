@@ -1,18 +1,23 @@
 // The product sheet's content (FoodSheet): what the food is (name, brand, photo, state, source), the
 // quantity (a large decimal field, prefilled with the last quantity, its unit: g or ml and every
 // known portion), the meal and the day, the line's kcal and macros live, then the values per 100 g.
-// Its footer button ("Add to Lunch") is rendered into the sheet's footer (SheetFooter).
+// Its footer button ("Add to Lunch") is rendered into the sheet's footer (SheetFoot).
 // Secondary: save the quantity as a house unit (setServings), edit the values (a personal copy).
 
 import { Button } from "@lifewright/ui/button";
+import { Figure } from "@lifewright/ui/figure";
 import { InputBase } from "@lifewright/ui/input";
+import { numberChars } from "@lifewright/ui/number-input";
+import { SheetFoot } from "@lifewright/ui/responsive-sheet";
+import { SelectField } from "@lifewright/ui/select-field";
+import { SheetSkeleton } from "@lifewright/ui/sheet-skeleton";
 import { cn } from "@lifewright/ui/utils";
+import { Well } from "@lifewright/ui/well";
 import { TriangleAlertIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 
-import { NativeSelect, numberChars } from "#/components/kit/form";
+import { ReadError } from "#/components/food/actions";
 import { Nums } from "#/components/kit/nums";
-import { Figure, Well } from "#/components/kit/ui";
 import type {
 	Day,
 	Entry,
@@ -34,7 +39,7 @@ import {
 } from "#/food/engine";
 import { useFormat } from "#/lib/use-format";
 
-import { useFood, useLoad, useOffline, useWrite } from "./actions";
+import { useFood, useRead, useOffline, useWrite } from "./actions";
 import { attributionFor } from "./attribution";
 import {
 	DaySelect,
@@ -54,8 +59,6 @@ import {
 	sourceLine,
 	unitOptionLabel,
 } from "./ops";
-import { SheetFooter } from "./sheet-footer";
-import { LoadError, SheetSkeleton } from "./sheet-states";
 
 /** "g", "ml", or "serving:<id>": the unit select's value. */
 type UnitKey = string;
@@ -112,10 +115,8 @@ export function FoodPanel({
 	today,
 	onDay,
 	onMeal,
-	footer,
 	onAdded,
 	onEdit,
-	onDirty,
 	initial,
 	mine = false,
 	onLoaded,
@@ -130,27 +131,25 @@ export function FoodPanel({
 	today: Day;
 	onDay: (d: Day) => void;
 	onMeal: (m: Meal) => void;
-	footer: HTMLElement | null;
 	onAdded: (e: Entry) => void;
 	/** opens the label form (edit values, complete a product) */
 	onEdit: (p: LabelPrefill) => void;
-	onDirty?: (dirty: boolean) => void;
 	/** a detail already known (a scan result), shown at once */
 	initial?: FoodDetail;
 }) {
 	const svc = useFood();
-	const load = useLoad(id, () => svc.food(id));
+	const load = useRead(id, () => svc.food(id));
 	// "My foods" has one meaning everywhere (FoodsView.mine): a generic food with units of their own
 	// says so, whichever list it was opened from (read cache: offline too)
-	const foods = useLoad(mine ? null : "foods", () => svc.foods());
-	const isMine = mine || Boolean(foods.data?.mine.some((h) => h.id === id));
-	const detail = load.data ?? (initial?.food.id === id ? initial : undefined);
+	const foods = useRead(mine ? null : "foods", () => svc.foods());
+	const isMine = mine || Boolean(foods.value?.mine.some((h) => h.id === id));
+	const detail = load.value ?? (initial?.food.id === id ? initial : undefined);
 	useEffect(() => {
 		if (detail) onLoaded?.(detail);
 	}, [detail, onLoaded]);
 	if (!detail) {
 		if (load.error)
-			return <LoadError error={load.error} onRetry={load.retry} />;
+			return <ReadError error={load.error} onRetry={load.retry} />;
 		return <SheetSkeleton />;
 	}
 	return (
@@ -162,10 +161,8 @@ export function FoodPanel({
 			today={today}
 			onDay={onDay}
 			onMeal={onMeal}
-			footer={footer}
 			onAdded={onAdded}
 			onEdit={onEdit}
-			onDirty={onDirty}
 			onDetail={load.set}
 			mine={isMine}
 		/>
@@ -179,10 +176,8 @@ function FoodForm({
 	today,
 	onDay,
 	onMeal,
-	footer,
 	onAdded,
 	onEdit,
-	onDirty,
 	onDetail,
 	mine,
 }: {
@@ -193,10 +188,8 @@ function FoodForm({
 	today: Day;
 	onDay: (d: Day) => void;
 	onMeal: (m: Meal) => void;
-	footer: HTMLElement | null;
 	onAdded: (e: Entry) => void;
 	onEdit: (p: LabelPrefill) => void;
-	onDirty?: (dirty: boolean) => void;
 	onDetail: (d: FoodDetail) => void;
 }) {
 	const format = useFormat();
@@ -224,11 +217,6 @@ function FoodForm({
 	const [unit, setUnit] = useState<UnitKey>(
 		unitKey(start.unit, start.servingId),
 	);
-	// only a number they typed makes the form "dirty" (a unit switch alone is nothing to lose)
-	const [typed, setTyped] = useState(false);
-	useEffect(() => {
-		onDirty?.(typed);
-	}, [typed, onDirty]);
 	// desktop: the quantity takes focus the moment it shows, also when the product loads after the
 	// swap (the panel's own focus ran a frame after the swap and fell on the title), so Enter on a
 	// result, then typing 150, then Enter logs it
@@ -283,7 +271,6 @@ function FoodForm({
 	const problem = lineProblem(format, q, line?.amount ?? null, base);
 	const toBase = () => {
 		setUnit(base);
-		setTyped(true);
 	};
 
 	const add = async () => {
@@ -413,7 +400,6 @@ function FoodForm({
 								placeholder={empty ? "0" : undefined}
 								onChange={(e) => {
 									setQty(numberChars(e.target.value));
-									setTyped(true);
 								}}
 								onFocus={(e) => {
 									const el = e.currentTarget;
@@ -429,21 +415,21 @@ function FoodForm({
 								aria-describedby={problem || hint ? `${qid}-why` : undefined}
 								className="amount h-14 min-w-0 flex-1 rounded-2xl border border-input bg-card px-4 font-semibold text-figure outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 aria-invalid:border-negative dark:bg-input/30"
 							/>
-							<NativeSelect
+							<SelectField
 								aria-label="Unit"
 								value={unit}
 								onChange={changeUnit}
 								large
 								className="w-[10.75rem] shrink-0"
-							>
-								<option value={base}>{base}</option>
-								{weighable ? <option value="g">g</option> : null}
-								{food.servings.map((s) => (
-									<option key={s.id} value={`serving:${s.id}`}>
-										{unitOptionLabel(format, s, base)}
-									</option>
-								))}
-							</NativeSelect>
+								options={[
+									{ value: base, label: base },
+									...(weighable ? [{ value: "g", label: "g" }] : []),
+									...food.servings.map((s) => ({
+										value: `serving:${s.id}`,
+										label: unitOptionLabel(format, s, base),
+									})),
+								]}
+							/>
 						</div>
 						{/* the portion trap: "180" over a 200 g portion asks, with the grams one tap away;
 						    out of range says why Add is off (the server would refuse it) */}
@@ -610,7 +596,7 @@ function FoodForm({
 			</p>
 
 			{food.complete ? (
-				<SheetFooter el={footer}>
+				<SheetFoot>
 					<Button
 						size="lg"
 						className="h-11 w-full"
@@ -619,7 +605,7 @@ function FoodForm({
 					>
 						{offline ? "Offline" : `Add to ${MEAL_LABEL[meal]}`}
 					</Button>
-				</SheetFooter>
+				</SheetFoot>
 			) : null}
 		</div>
 	);

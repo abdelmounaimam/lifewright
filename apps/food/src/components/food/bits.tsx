@@ -1,11 +1,12 @@
 // Small pieces shared by the food screens: the state chip (raw, cooked...), day names, the meal
 // and day pickers, the one line of a food's nutrients, and the sizes every number uses.
 
+import { addDays } from "@lifewright/app/dates";
+import { Segmented } from "@lifewright/ui/segmented";
+import { SelectField } from "@lifewright/ui/select-field";
 import { cn } from "@lifewright/ui/utils";
 import { useState } from "react";
 
-import { NativeSelect } from "#/components/kit/form";
-import { Segmented } from "#/components/kit/ui";
 import {
 	type Day,
 	type FoodState,
@@ -13,7 +14,7 @@ import {
 	type Meal,
 	type Nutrients,
 } from "#/food/contract";
-import { addDays, type FoodFormat, diaryDay, suggestMeal } from "#/food/engine";
+import { type FoodFormat, diaryDay, suggestMeal } from "#/food/engine";
 import { useFormat } from "#/lib/use-format";
 
 import { logDays } from "./ops";
@@ -142,19 +143,17 @@ export function DaySelect({
 }) {
 	const format = useFormat();
 	return (
-		<NativeSelect
+		<SelectField
 			id={id}
 			aria-label={id ? undefined : "Day"}
 			value={value}
 			onChange={onChange}
 			className={className}
-		>
-			{logDays(today, value).map((d) => (
-				<option key={d} value={d}>
-					{dayName(format, d, today, true)}
-				</option>
-			))}
-		</NativeSelect>
+			options={logDays(today, value).map((d) => ({
+				value: d,
+				label: dayName(format, d, today, true),
+			}))}
+		/>
 	);
 }
 

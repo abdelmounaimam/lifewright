@@ -6,8 +6,13 @@ import { dayIn } from "@lifewright/app/dates";
 import { useViewer, useWrite } from "@lifewright/app/screen";
 import { SettingsCard, SettingsRow, useDraft } from "@lifewright/app/settings";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { Figure } from "@lifewright/ui/figure";
+import { fieldClass, FormField } from "@lifewright/ui/form";
 import { InputBase } from "@lifewright/ui/input";
+import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
+import { SelectField } from "@lifewright/ui/select-field";
 import { cn } from "@lifewright/ui/utils";
+import { Line } from "@lifewright/ui/well";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
 	CalendarClockIcon,
@@ -29,14 +34,8 @@ import { useEffect, useId, useState } from "react";
 
 import { isDerivedPocket } from "#/bank/pockets";
 import type { Consent } from "#/bank/types";
-import {
-	fieldClass,
-	MoneyInput,
-	NativeSelect,
-} from "#/components/finance/form";
+import { MoneyInput } from "#/components/finance/form";
 import { EditPlanSheet } from "#/components/finance/month/edit-plan-sheet";
-import { FormField, ResponsiveSheet } from "#/components/finance/sheet";
-import { Figure, Row } from "#/components/finance/ui";
 import type {
 	AccountRole,
 	AccountRow,
@@ -410,14 +409,18 @@ export function PayCard({
 				}}
 			>
 				<FormField label="Payday" htmlFor={`${id}-rule`} className="col-span-2">
-					<NativeSelect id={`${id}-rule`} value={rule} onChange={setRule}>
-						<option value="last_business_day">Last business day</option>
-						{DAYS_OF_MONTH.map((d) => (
-							<option key={d} value={String(d)}>
-								Day {d} of the month
-							</option>
-						))}
-					</NativeSelect>
+					<SelectField
+						id={`${id}-rule`}
+						value={rule}
+						onChange={setRule}
+						options={[
+							{ value: "last_business_day", label: "Last business day" },
+							...DAYS_OF_MONTH.map((d) => ({
+								value: String(d),
+								label: `Day ${d} of the month`,
+							})),
+						]}
+					/>
 				</FormField>
 				<FormField
 					label="Employer names"
@@ -713,7 +716,7 @@ function AccountSheet({
 						htmlFor={`${id}-role`}
 						hint={`What its balance is for: the emergency fund, a goal${follows.zakat ? ", zakat" : ""}, or bills paid from Main later (Spending: not savings).`}
 					>
-						<NativeSelect
+						<SelectField
 							id={`${id}-role`}
 							value={a.role}
 							onChange={(v) =>
@@ -721,22 +724,17 @@ function AccountSheet({
 									() =>
 										actions.setAccountRole({
 											accountId: a.id,
-											role: v as AccountRole,
+											role: v,
 										}),
 									{ success: `${a.name}: role saved` },
 								)
 							}
 							className={cn(busy && "opacity-60")}
-						>
-							{ROLES.filter(
+							options={ROLES.filter(
 								(r) =>
 									r.value !== "zakat" || follows.zakat || a.role === "zakat",
-							).map((r) => (
-								<option key={r.value} value={r.value}>
-									{r.label}
-								</option>
-							))}
-						</NativeSelect>
+							)}
+						/>
 					</FormField>
 				) : (
 					<p className="text-pretty text-body text-muted-foreground">
@@ -890,17 +888,17 @@ export function BankCard({ bundle }: { bundle: SettingsBundle }) {
 			>
 				<div className="flex flex-col gap-4">
 					<dl className="flex flex-col divide-y divide-border">
-						<Row label="Status">
+						<Line label="Status">
 							<StatusDot status={CONSENT_STATUS[c.status]}>
 								{CONSENT_LABEL[c.status]}
 							</StatusDot>
-						</Row>
-						<Row label="Access valid until">
+						</Line>
+						<Line label="Access valid until">
 							{c.validUntil
 								? formatDay(c.validUntil.slice(0, 10), true)
 								: "Not connected yet"}
-						</Row>
-						<Row label="Last sync">{synced ?? "Never"}</Row>
+						</Line>
+						<Line label="Last sync">{synced ?? "Never"}</Line>
 					</dl>
 					<p className="text-pretty text-meta text-muted-foreground">
 						Read only, through a regulated provider: this app can never move

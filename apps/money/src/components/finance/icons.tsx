@@ -1,7 +1,7 @@
 // The envelope and category icons named in the contract and the categoriser ("shopping-cart"), as
 // lucide components. An unknown name falls back to a question mark, never to nothing.
 
-import { cn } from "@lifewright/ui/utils";
+import { RowTile } from "@lifewright/ui/rows";
 import {
 	ArrowLeftRightIcon,
 	BanknoteIcon,
@@ -57,38 +57,7 @@ export function iconFor(name: string): LucideIcon {
 }
 
 /**
- * The one glyph tile of the app: a soft circle (no ring) with a lucide icon. `sm` (36 px) is the
- * leading slot of every list row (Month, Goals, Activity, Settings, Categorize), so the row's text
- * column and RowList's separators (inset 64 px: 16 px padding, the tile, a 12 px gap) line up
- * everywhere; `md` (40 px) heads a detail sheet.
- *
- *   <GlyphTile icon={BellIcon} />
- */
-export function GlyphTile({
-	icon: Icon,
-	className,
-	size = "sm",
-}: {
-	icon: LucideIcon;
-	className?: string;
-	size?: "sm" | "md";
-}) {
-	return (
-		<span
-			aria-hidden="true"
-			className={cn(
-				"grid shrink-0 place-items-center rounded-full bg-foreground/6 text-muted-foreground",
-				size === "sm" ? "size-9 [&_svg]:size-4" : "size-10 [&_svg]:size-4.5",
-				className,
-			)}
-		>
-			<Icon />
-		</span>
-	);
-}
-
-/**
- * GlyphTile for an envelope, a category or a named icon: `icon` (a name from ICONS) when given, else
+ * The tile of an envelope, a category or a named icon: `icon` (a name from ICONS) when given, else
  * the category's, else the envelope's.
  */
 export function EnvelopeGlyph({
@@ -113,7 +82,7 @@ export function EnvelopeGlyph({
 				? ENVELOPE_BY_ID[envelope]?.icon
 				: "arrow-left-right");
 	return (
-		<GlyphTile
+		<RowTile
 			icon={iconFor(name ?? "circle-help")}
 			size={size}
 			className={className}

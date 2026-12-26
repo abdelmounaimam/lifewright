@@ -3,6 +3,8 @@
 // such foods usually have; barcodes use the GS1 company internal prefix 04 (valid check digits, no real
 // product) and ids are marked "fx".
 
+import { addDays } from "@lifewright/app/dates";
+
 import type {
 	Basis,
 	Day,
@@ -17,7 +19,6 @@ import type {
 	WeightEntry,
 } from "../contract";
 import { energyCheck } from "./energy";
-import { addDays } from "./meal";
 import { entryNutrients } from "./nutrients";
 
 const UPDATED = "2026-11-01T08:00:00.000Z";

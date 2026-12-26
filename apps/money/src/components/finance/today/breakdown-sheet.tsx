@@ -5,17 +5,19 @@
 // month is short there is no daily amount to place: the sheet is the ledger and its total, nothing
 // that repeats it (no balance, no per day, no week line).
 
-import { Disclosure } from "@lifewright/app/settings";
+import { plural } from "@lifewright/app/numbers";
+import { Disclosure } from "@lifewright/ui/disclosure";
+import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
+import { STATUS } from "@lifewright/ui/status-pill";
 import { cn } from "@lifewright/ui/utils";
 
 import type { TodayView } from "#/finance/contract";
 import { amountSource } from "#/lib/amounts";
-import { type MoneyFormat, plural } from "#/lib/money";
+import { type MoneyFormat } from "#/lib/money";
 import { useShown } from "#/lib/shown";
 import { useFormat } from "#/lib/use-format";
 
-import { ResponsiveSheet } from "../sheet";
-import { Money, STATUS } from "../ui";
+import { Money } from "../ui";
 
 /**
  * A breakdown label said in a few words that never wrap, with what it lists (names, amounts) as an

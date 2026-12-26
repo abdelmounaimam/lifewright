@@ -4,6 +4,8 @@
 // with its title and shape:
 //
 //   pendingComponent: () => <PageSkeleton title="Plan" kind="tabs" />
+//
+// A page with a shape of its own draws it inside, with the same blocks (`SkeletonBlock`, `SkeletonRows`).
 
 import { useRouterState } from "@tanstack/react-router";
 
@@ -18,12 +20,13 @@ export type PageSkeletonKind = "list" | "tabs" | "hero" | "cards" | "table";
 const COLUMNS =
 	"grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-5";
 
-function Block({ className }: { className?: string }) {
+/** An empty card; its height is a class. */
+export function SkeletonBlock({ className }: { className?: string }) {
 	return <div className={cn(SURFACE, "p-5", className)} aria-hidden="true" />;
 }
 
 /** Rows of a list, in a card. */
-function Rows({ count }: { count: number }) {
+export function SkeletonRows({ count }: { count: number }) {
 	return (
 		<div className={cn(SURFACE, "flex flex-col gap-4 p-5")}>
 			{Array.from({ length: count }, (_, i) => (
@@ -50,8 +53,8 @@ function Shape({ kind }: { kind: PageSkeletonKind }) {
 					<Skeleton className="h-2.5 w-full" />
 				</div>
 				<div className={COLUMNS}>
-					<Block className="h-40" />
-					<Rows count={3} />
+					<SkeletonBlock className="h-40" />
+					<SkeletonRows count={3} />
 				</div>
 			</>
 		);
@@ -60,12 +63,12 @@ function Shape({ kind }: { kind: PageSkeletonKind }) {
 			<>
 				<div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
 					{[0, 1, 2, 3].map((i) => (
-						<Block key={i} className="h-24" />
+						<SkeletonBlock key={i} className="h-24" />
 					))}
 				</div>
 				<div className={COLUMNS}>
-					<Block className="h-64" />
-					<Block className="h-64" />
+					<SkeletonBlock className="h-64" />
+					<SkeletonBlock className="h-64" />
 				</div>
 			</>
 		);
@@ -73,7 +76,7 @@ function Shape({ kind }: { kind: PageSkeletonKind }) {
 		return (
 			<>
 				<Skeleton className="h-11 w-full rounded-full" />
-				<Rows count={8} />
+				<SkeletonRows count={8} />
 			</>
 		);
 	return (
@@ -82,10 +85,10 @@ function Shape({ kind }: { kind: PageSkeletonKind }) {
 				<Skeleton className="-mb-2 h-11 w-full rounded-full" />
 			) : null}
 			<div className={COLUMNS}>
-				<Rows count={6} />
+				<SkeletonRows count={6} />
 				<div className="flex flex-col gap-4">
-					<Block className="h-44" />
-					<Block className="h-40" />
+					<SkeletonBlock className="h-44" />
+					<SkeletonBlock className="h-40" />
 				</div>
 			</div>
 		</>
@@ -95,10 +98,13 @@ function Shape({ kind }: { kind: PageSkeletonKind }) {
 export function PageSkeleton({
 	title,
 	kind = "list",
+	children,
 }: {
 	/** the page's title; left out, the label of the section the address is in */
 	title?: string;
 	kind?: PageSkeletonKind;
+	/** in place of `kind` */
+	children?: React.ReactNode;
 }) {
 	const shell = useShell();
 	const path = useRouterState({ select: (s) => s.location.pathname });
@@ -119,7 +125,7 @@ export function PageSkeleton({
 				<p className="sr-only" aria-live="polite">
 					Loading {name ?? "the page"}
 				</p>
-				<Shape kind={kind} />
+				{children ?? <Shape kind={kind} />}
 			</PageBody>
 		</div>
 	);

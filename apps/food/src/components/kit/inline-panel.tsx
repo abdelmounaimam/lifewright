@@ -5,7 +5,7 @@
 
 import { ButtonBase } from "@lifewright/ui/button";
 import { SURFACE } from "@lifewright/ui/page";
-import { SheetConfirm } from "@lifewright/ui/responsive-sheet";
+import { SheetConfirm, useSheetContent } from "@lifewright/ui/responsive-sheet";
 import { cn } from "@lifewright/ui/utils";
 import { ChevronLeftIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,8 +18,6 @@ export type FrameProps = {
 	onBack?: () => void;
 	backLabel?: string;
 	bodyKey?: string;
-	dirty?: boolean;
-	footer?: React.ReactNode;
 	children: React.ReactNode;
 	/** ResponsiveSheet's fixed height on a phone; the panel always fills its column */
 	fill?: boolean;
@@ -50,10 +48,9 @@ export function InlinePanel({
 	onBack,
 	backLabel,
 	bodyKey,
-	dirty = false,
-	footer,
 	children,
 }: FrameProps) {
+	const { footer, dirty, provide } = useSheetContent();
 	const box = useRef<HTMLElement>(null);
 	const heading = useRef<HTMLHeadingElement>(null);
 	const keep = useRef<HTMLButtonElement>(null);
@@ -109,7 +106,7 @@ export function InlinePanel({
 		if (was === "back") onBack?.();
 		else onOpenChange(false);
 	};
-	return (
+	return provide(
 		<section
 			ref={box}
 			data-add-panel
@@ -193,6 +190,6 @@ export function InlinePanel({
 					{footer}
 				</div>
 			) : null}
-		</section>
+		</section>,
 	);
 }
