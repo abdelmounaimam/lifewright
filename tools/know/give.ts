@@ -50,7 +50,7 @@ async function oneApp(id: string | undefined, usage: string, tools: Tools) {
 /** The statements that the code of an app names, as "yt-abc#4". */
 function citedIn(folder: string): string[] {
 	const ids = readdirSync(folder, { recursive: true, encoding: "utf8" })
-		.filter((f) => /\.tsx?$/.test(f) && !/\.(?:test|spec|gen)\./.test(f))
+		.filter((f) => /\.tsx?$/.test(f) && !/\.(?:test|spec|gen)[.-]/.test(f))
 		.flatMap((f) => [
 			...readFileSync(join(folder, f), "utf8").matchAll(
 				/(["'`])([\p{L}\p{M}\p{N}_-]+#\d+)\1/gu,

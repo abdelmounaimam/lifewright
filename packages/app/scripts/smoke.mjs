@@ -224,13 +224,24 @@ expect(
 	"instructions for the model",
 );
 const { tools } = await claude.listTools();
-/** The tools that only read and need no argument. */
-const reads = tools.filter(
-	(t) => t.annotations?.readOnlyHint && !t.inputSchema.required?.length,
-);
+/** The tools that only read, each with the arguments its schema gives an example of
+ * (`z.string().meta({ examples: ["rice"] })`): a tool that answers nothing without one says it there. One that
+ * needs an argument without an example is not called. */
+const reads = tools
+	.filter((t) => t.annotations?.readOnlyHint)
+	.map(({ name, inputSchema }) => ({
+		name,
+		needs: inputSchema.required ?? [],
+		arguments: Object.fromEntries(
+			Object.entries(inputSchema.properties ?? {})
+				.filter(([, of]) => of.examples?.length)
+				.map(([key, of]) => [key, of.examples[0]]),
+		),
+	}))
+	.filter((t) => t.needs.every((key) => key in t.arguments));
 console.log(`     tools: ${tools.map((t) => t.name).join(", ")}`);
-for (const { name } of reads) {
-	const answer = await claude.callTool({ name, arguments: {} });
+for (const { name, arguments: args } of reads) {
+	const answer = await claude.callTool({ name, arguments: args });
 	const said = textOf(answer);
 	expect(
 		!answer.isError && !/undefined|NaN|\[object Object\]/.test(said),
@@ -276,7 +287,9 @@ if (writeTool) {
 	const written = Object.values(args).filter((v) => typeof v === "string");
 	const seenBy = async (client) => {
 		const all = await Promise.all(
-			reads.map(({ name }) => client.callTool({ name, arguments: {} })),
+			reads.map(({ name, arguments: args }) =>
+				client.callTool({ name, arguments: args }),
+			),
 		);
 		const said = all.map(textOf).join("\n");
 		return written.some((v) => said.includes(v));

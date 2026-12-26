@@ -1,0 +1,11 @@
+<!-- The logo, and every icon made from it: a balance on a 32 by 32 grid, in currentColor. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 11.25h14" stroke-width="1.75" />
+    <path d="M16 9.5v14" stroke-width="1.75" />
+    <path d="M12.5 23.5h7" stroke-width="1.75" />
+    <path d="M9 11.25 6.5 17.25M9 11.25l2.5 6M23 11.25l-2.5 6M23 11.25l2.5 6" stroke-width="1" />
+    <path d="M5.75 17.25h6.5a3.25 3.25 0 0 1-6.5 0zM19.75 17.25h6.5a3.25 3.25 0 0 1-6.5 0z" stroke-width="1.5" />
+  </g>
+  <circle cx="16" cy="8.5" r="1.5" fill="currentColor" />
+</svg>

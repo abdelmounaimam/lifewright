@@ -1,0 +1,26 @@
+@import "@lifewright/app/styles.css";
+@source not "../.output";
+
+/* The accent on a dark screen: a little darker and calmer than the one the theme derives from the hue,
+   so the figures of the day stay the brightest thing on it. */
+.dark {
+	--primary: oklch(75% 0.09 228);
+	--primary-strong: oklch(83% 0.075 228);
+}
+
+/* Today's week strip fades out over the first 3.5rem of scroll, the distance it takes to slide under
+   the sticky header: its dark selected circle otherwise ghosts through the header's soft lower edge
+   (the veil's blur smears it into a grey band). Scroll driven where supported; elsewhere it simply
+   scrolls under the veil. */
+@supports (animation-timeline: scroll()) {
+	[data-week-strip] {
+		animation: strip-under linear both;
+		animation-timeline: scroll(nearest block);
+		animation-range: 0 3.5rem;
+	}
+	@keyframes strip-under {
+		to {
+			opacity: 0;
+		}
+	}
+}

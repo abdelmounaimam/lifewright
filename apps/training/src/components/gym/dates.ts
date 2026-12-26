@@ -1,0 +1,24 @@
+// Dates as the gym screens write them: English words, in the order of the person's own locale when it is an
+// English one ("Tue 10 Nov", "Tue, Nov 10").
+
+import { parse } from "#/gym/logic";
+import { words } from "#/gym/measure";
+
+const write = (iso: string, options: Intl.DateTimeFormatOptions) =>
+	parse(iso).toLocaleDateString(words(), options);
+
+/** "10 Nov" */
+export const short = (iso: string) =>
+	write(iso, { day: "numeric", month: "short" });
+/** "10 November" */
+export const dayMonth = (iso: string) =>
+	write(iso, { day: "numeric", month: "long" });
+/** "Tue 10 Nov" */
+export const withDay = (iso: string) =>
+	write(iso, { weekday: "short", day: "numeric", month: "short" });
+/** "Tuesday 10 November" */
+export const full = (iso: string) =>
+	write(iso, { weekday: "long", day: "numeric", month: "long" });
+/** "November 2026", from "2026-11" */
+export const monthName = (month: string) =>
+	write(`${month}-01`, { month: "long", year: "numeric" });

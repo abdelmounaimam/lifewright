@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { moduleSchema } from "@lifewright/core/module";
@@ -56,4 +59,71 @@ test("the person types a key in a page of this computer; only the app that decla
 	assert.deepEqual(missingKeys(bank, copy.root), []);
 	assert.deepEqual(keysOf({ ...bank, needs: [] }, copy.root), {});
 	assert.deepEqual(keysOf({ ...bank, id: "food" }, copy.root), {});
+});
+
+test("a key of several lines is kept whole: pasted without its line breaks, or as a file; anything else is refused", async () => {
+	const signer = moduleSchema.parse({
+		...bank,
+		id: "signer",
+		needs: [
+			{
+				...bank.needs[0],
+				steps: ["Sign up.", "Save the <file>."],
+				env: ["BANK_NAME", "BANK_PRIVATE_KEY"],
+			},
+		],
+	});
+	const key = generateKeyPairSync("rsa", {
+		modulusLength: 2048,
+		privateKeyEncoding: { type: "pkcs8", format: "pem" },
+		publicKeyEncoding: { type: "spki", format: "pem" },
+	}).privateKey.trim();
+	const kept = () => keysOf(signer, copy.root).BANK_PRIVATE_KEY;
+
+	let opened: (url: string) => void = () => {};
+	const address = new Promise<string>((done) => {
+		opened = done;
+	});
+	const asked = askKeys(signer, opened, copy.root);
+	const url = await address;
+	const form = await (await fetch(url)).text();
+	assert.match(
+		form,
+		/<ol><li>Sign up\.<\/li><li>Save the &#60;file&#62;\.<\/li>/,
+	);
+	assert.match(form, /<textarea id="BANK_PRIVATE_KEY"/);
+	assert.match(form, /<input type="file" data-for="BANK_PRIVATE_KEY"/);
+	assert.match(form, /name="BANK_NAME"[^>]*type="text"/);
+
+	const send = (fields: Record<string, string>) =>
+		fetch(url, { method: "POST", body: new URLSearchParams(fields) });
+	const cut = await send({
+		BANK_NAME: "Harbour",
+		BANK_PRIVATE_KEY: key.slice(0, 200),
+	});
+	assert.equal(cut.status, 400);
+	const said = await cut.text();
+	assert.match(said, /BANK_PRIVATE_KEY is not a whole key/);
+	assert.ok(!said.includes(key.slice(40, 90)), "never shown back");
+	assert.deepEqual(keysOf(signer, copy.root), {}, "nothing is half kept");
+
+	// the page is still open; a line field would have dropped the line breaks
+	const done = await send({
+		BANK_NAME: "Harbour",
+		BANK_PRIVATE_KEY: key.replaceAll("\n", ""),
+	});
+	assert.equal(done.status, 200);
+	assert.deepEqual(await asked, ["BANK_NAME", "BANK_PRIVATE_KEY"]);
+	assert.equal(kept(), key);
+
+	// a path means nothing on the server the app is sent to: the content is kept
+	const file = join(copy.root, "app.pem");
+	writeFileSync(file, `${key}\n`);
+	saveKeys(signer, { BANK_PRIVATE_KEY: file }, copy.root);
+	assert.equal(kept(), key);
+	assert.throws(
+		() => saveKeys(signer, { BANK_PRIVATE_KEY: `${file}.gone` }, copy.root),
+		/not a whole key/,
+	);
+	assert.equal(kept(), key);
 });

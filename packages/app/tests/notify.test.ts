@@ -19,6 +19,7 @@ after(server.closeDb);
 const HELLO = { title: "Hello", body: "One line.", url: "/", tag: "hello" };
 let today = "2026-04-09";
 let sent: { owner: string; title: string }[] = [];
+let how: unknown[] = [];
 
 const make = () =>
 	createNotifications({
@@ -29,8 +30,9 @@ const make = () =>
 		push: {
 			...server.push,
 			vapid: () => ({ publicKey: "p", privateKey: "p", subject: "s" }),
-			pushTo: async (owner, _to, payload) => {
+			pushTo: async (owner, _to, payload, options) => {
 				sent.push({ owner, title: payload.title });
+				how.push(options);
 				return 1;
 			},
 		},
@@ -42,6 +44,7 @@ const make = () =>
 
 beforeEach(async () => {
 	sent = [];
+	how = [];
 	await server.closeDb();
 	for (const owner of ["alex", "sam"])
 		await server.push.saveSub(
@@ -63,6 +66,19 @@ test("one a day for each person: the first wins, urgent ones always pass", async
 	today = "2026-04-10";
 	assert.equal(await notify("alex", "evening", HELLO), 1);
 	assert.equal(sent.length, 4);
+});
+
+test("one with the same tag takes its place, and waits as long as it is worth", async () => {
+	const { notify } = make();
+	const urgent = { urgent: true };
+	await notify("alex", "evening", HELLO);
+	await notify("alex", "evening", { ...HELLO, tag: "a tag/of 2026" }, urgent);
+	await notify("alex", "evening", HELLO, { ...urgent, keepMinutes: 90 });
+	assert.deepEqual(how, [
+		{ TTL: 12 * 3600, urgency: "normal", topic: "hello" },
+		{ TTL: 600, urgency: "high", topic: "atagof2026" },
+		{ TTL: 5400, urgency: "high", topic: "hello" },
+	]);
 });
 
 test("two servers at once send it once", async () => {

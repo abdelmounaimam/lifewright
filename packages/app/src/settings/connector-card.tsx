@@ -24,7 +24,12 @@ function Steps({ name, steps }: { name: string; steps: string[] }) {
 	);
 }
 
-export function ConnectorCard() {
+export function ConnectorCard({
+	reach = "They read and write the same data as this app, and nothing else.",
+}: {
+	/** what an assistant can do here, when the app has something more exact to say */
+	reach?: string;
+}) {
 	const [origin, setOrigin] = useState("");
 	const [copied, setCopied] = useState(false);
 	useEffect(() => setOrigin(window.location.origin), []);
@@ -32,7 +37,7 @@ export function ConnectorCard() {
 	return (
 		<SettingsCard
 			title="Connect Claude or ChatGPT"
-			footer="They read and write the same data as this app, and nothing else. Removing your access code cuts them off."
+			footer={`${reach} Removing your access code cuts them off.`}
 		>
 			{/* the address to paste, and Copy */}
 			<div className="flex min-h-14 items-center gap-3 px-4 py-3">

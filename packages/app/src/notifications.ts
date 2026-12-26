@@ -24,6 +24,8 @@ export type NotificationKind = {
 	detail: string;
 	/** on until the person turns it off (default true) */
 	defaultOn?: boolean;
+	/** the app has its own card for it (a reminder with its time): left out of the list in Settings */
+	ownCard?: boolean;
 };
 
 /** Every app has this one: a new version is ready. */
@@ -36,7 +38,7 @@ export const UPDATES: NotificationKind = {
 /** A kind with the account's choice, as Settings shows it. */
 export type NotificationChoice = Pick<
 	NotificationKind,
-	"id" | "label" | "detail"
+	"id" | "label" | "detail" | "ownCard"
 > & { on: boolean };
 
 /** What the server stores with a device's subscription. */

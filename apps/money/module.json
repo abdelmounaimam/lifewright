@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "id": "money",
+  "name": "Headroom",
+  "tagline": "What you can spend today, once everything promised is set aside.",
+  "kinds": ["app"],
+  "status": "draft",
+  "app": {
+    "port": 3302,
+    "accent": 275,
+    "connector": true
+  },
+  "needs": [
+    {
+      "id": "bank",
+      "what": "An Enable Banking account, connected to your bank",
+      "why": "It reads your bank lines for you, and can only read. Without it the app shows a demo.",
+      "required": false,
+      "cost": "Free for your own accounts, its users report: its site gives no price for that",
+      "url": "https://enablebanking.com/cp/applications",
+      "steps": [
+        "Put this app online first: your assistant does it with you. After your bank, Enable Banking sends you back to the web address of the app, and its users report that only one starting with https:// is accepted. Its own pages do not say.",
+        "Sign up at enablebanking.com, open API applications and register one for the Production environment. Let your browser make the private key: it saves a file ending in .pem. Keep it, nobody else has a copy.",
+        "The form also asks for a name, a description, an email for data protection and three addresses. Redirect: the address of this app followed by /api/bank/callback. Privacy policy: the same followed by /privacy. Terms: the same followed by /terms.",
+        "The new application is inactive. Choose Activate by linking accounts and sign in at your bank. Only the accounts you link there can be read: link every one you want to see here.",
+        "Fill in this page. The application id is the name of the .pem file. Write the name of your bank as Enable Banking does: if you are not sure, write it as you know it, and the app lists the right names when none is like it. The country takes two letters: GB, DE, FR.",
+        "Tell your assistant that it is done: it sends the app online again with these keys. Then, in the app, open Settings, Bank, Connect, and confirm at your bank. Your bank asks you to confirm again after 180 days at most."
+      ],
+      "env": [
+        "ENABLE_BANKING_APP_ID",
+        "ENABLE_BANKING_PRIVATE_KEY",
+        "BANK_NAME",
+        "BANK_COUNTRY"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "monthlyPay",
+      "ask": "How much lands on your account each month, after tax?",
+      "why": "The plan, what is left to spend and the first level of the emergency fund start from it. You can change it at any time.",
+      "type": "number",
+      "min": 0
+    },
+    {
+      "id": "payDay",
+      "ask": "On which day of the month does it arrive? Say 31 for the last working day.",
+      "why": "A month starts on pay day, not on the 1st.",
+      "type": "number",
+      "min": 1,
+      "max": 31,
+      "default": 31
+    },
+    {
+      "id": "housing",
+      "ask": "What do you pay each month for your home: rent or mortgage, energy, insurance?",
+      "why": "It is set aside before anything can be spent.",
+      "type": "number",
+      "min": 0
+    },
+    {
+      "id": "loanTo",
+      "ask": "Do you owe money to someone, or have one loan to pay back? Say to whom, as the bank writes the name.",
+      "why": "What you pay back is followed until nothing is left. Leave it out if you owe nothing.",
+      "type": "text"
+    },
+    {
+      "id": "loanLeft",
+      "ask": "How much is left to pay back?",
+      "why": "It is the starting point of that card.",
+      "type": "number",
+      "min": 0
+    },
+    {
+      "id": "loanMonthly",
+      "ask": "How much do you pay back each month?",
+      "why": "It is set aside with your savings, and gives the date when it is over.",
+      "type": "number",
+      "min": 0
+    },
+    {
+      "id": "mealVouchers",
+      "ask": "If you get meal vouchers on a separate card, how much a month?",
+      "why": "They pay a part of the groceries that your bank never sees. 0 if you have none.",
+      "type": "number",
+      "min": 0,
+      "default": 0
+    },
+    {
+      "id": "interestFree",
+      "ask": "Do you refuse interest, paid or received, for a reason of your own?",
+      "why": "The app then never suggests an account or a loan with interest, and warns you when some lands on your account.",
+      "type": "yes-no",
+      "default": false
+    },
+    {
+      "id": "zakat",
+      "ask": "Do you give zakat, and want the app to estimate it?",
+      "why": "It adds a card with an estimate and the day it is due. Nothing about it shows otherwise.",
+      "type": "yes-no",
+      "default": false
+    }
+  ]
+}

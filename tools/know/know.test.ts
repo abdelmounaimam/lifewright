@@ -311,6 +311,12 @@ test("an app gets it once the check is clean, and an older version is said", asy
 		join(src, "rules.ts"),
 		'export const DRY = "late#1", SUNDAY = "early#1", GONE = "early#9";',
 	);
+	// what the tests of the app are made of is no rule of it
+	writeFileSync(
+		join(src, "pack.test-util.ts"),
+		'export const OLD = "early#8";',
+	);
+	writeFileSync(join(src, "rules.test.ts"), 'const OTHER = "early#7";');
 	const giveIt = () => run("give", "plants", "my_garden");
 	const synthesis = (text: string) =>
 		writeFileSync(inside("SYNTHESIS.md"), `${text}\n`);
@@ -325,6 +331,7 @@ test("an app gets it once the check is clean, and an older version is said", asy
 	assert.match(said, /Ana Verde: Pots are watered when/);
 	assert.match(said, /REPLACED, never as advice/);
 	assert.match(said, /NOT THERE: early#9/);
+	assert.doesNotMatch(said, /early#[78]/);
 	assert.equal(held.get("plants"), JSON.stringify(pack("plants", root)));
 	assert.match(await run("status", "plants"), /my_garden holds this version/);
 	assert.equal(knowledgeToSay(["my_garden"], root), null);

@@ -3,14 +3,21 @@
 // rows say so and wait.
 
 import { SwitchControl } from "@lifewright/ui/switch";
-import { BellIcon, DownloadIcon } from "lucide-react";
+import { BellIcon, DownloadIcon, type LucideIcon } from "lucide-react";
 
 import type { Notifications } from "../client/push";
 import { APP } from "../identity";
 import { UPDATES } from "../notifications";
 import { SettingsCard, SettingsRow } from "./card";
 
-export function NotificationKindsCard({ n }: { n: Notifications }) {
+export function NotificationKindsCard({
+	n,
+	icons = {},
+}: {
+	n: Notifications;
+	/** the icon of a kind, by its id; a bell without one */
+	icons?: Partial<Record<string, LucideIcon>>;
+}) {
 	const pushOff = n.server?.enabled === false;
 	const unreachable = n.ready && n.kinds === null;
 	return (
@@ -26,29 +33,33 @@ export function NotificationKindsCard({ n }: { n: Notifications }) {
 			footerTone={unreachable ? "caution" : undefined}
 		>
 			{/* before the answer, the one kind every app has: the card keeps its shape */}
-			{(n.kinds ?? [{ ...UPDATES, on: false }]).map((k) => (
-				<SettingsRow
-					key={k.id}
-					icon={k.id === UPDATES.id ? DownloadIcon : BellIcon}
-					label={k.label}
-					detail={k.detail}
-					htmlFor={pushOff ? undefined : `notify-${k.id}`}
-					control={
-						// nothing is sent yet: a muted value, not a switch that cannot move
-						pushOff ? (
-							<span className="text-body text-muted-foreground">Off</span>
-						) : (
-							<SwitchControl
-								id={`notify-${k.id}`}
-								checked={k.on}
-								disabled={n.kinds === null}
-								readOnly={n.busy}
-								onCheckedChange={(on) => void n.setKind(k.id, on)}
-							/>
-						)
-					}
-				/>
-			))}
+			{(n.kinds?.filter((k) => !k.ownCard) ?? [{ ...UPDATES, on: false }]).map(
+				(k) => (
+					<SettingsRow
+						key={k.id}
+						icon={
+							k.id === UPDATES.id ? DownloadIcon : (icons[k.id] ?? BellIcon)
+						}
+						label={k.label}
+						detail={k.detail}
+						htmlFor={pushOff ? undefined : `notify-${k.id}`}
+						control={
+							// nothing is sent yet: a muted value, not a switch that cannot move
+							pushOff ? (
+								<span className="text-body text-muted-foreground">Off</span>
+							) : (
+								<SwitchControl
+									id={`notify-${k.id}`}
+									checked={k.on}
+									disabled={n.kinds === null}
+									readOnly={n.busy}
+									onCheckedChange={(on) => void n.setKind(k.id, on)}
+								/>
+							)
+						}
+					/>
+				),
+			)}
 		</SettingsCard>
 	);
 }

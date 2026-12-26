@@ -1,0 +1,793 @@
+// The FinanceService implementation, with the engine passed in (service.server.ts binds the real one;
+// tests pass a stub). Reads load a snapshot (cached a few seconds per owner) and ask the engine; writes
+// are validated with zod, scoped to the owner, and drop the cached snapshot.
+
+import type { Notify } from "@lifewright/app/server";
+import {
+	and,
+	desc,
+	eq,
+	gte,
+	ilike,
+	inArray,
+	lte,
+	ne,
+	or,
+	sql,
+} from "drizzle-orm";
+
+import { categorize, isInternalCategory } from "#/bank/categorize";
+import { merchantKey } from "#/bank/merchant";
+import { isDerivedPocket, isPocketMove, takesPocket } from "#/bank/pockets";
+import type { PsuContext } from "#/bank/types";
+import {
+	finAccounts,
+	finExpectedEvents,
+	finGoals,
+	finManualEntries,
+	finMerchantRules,
+	finNudgeLog,
+	finReviewAnswers,
+	finSettings,
+	finSyncRuns,
+	finTransactions,
+} from "#/db/schema";
+import type {
+	AccountRow,
+	Engine,
+	FinanceService,
+	Settings,
+	Snapshot,
+	TransactionPage,
+	TxRow,
+} from "#/finance/contract";
+
+import { bankMessage, providerKind } from "./bank.server";
+import { FinanceError } from "./errors";
+import { inTx, type Me } from "./me";
+import { closeMonths, type NotifyDeps, pushNudges } from "./notify.server";
+import { type PlanWriter, writeMove, writePlan } from "./plan-writes.server";
+import { syncPockets } from "./pockets.server";
+import { toAccountRow, toExpected, toGoal, toManual, toTxRow } from "./rows";
+import { linkGoalsToPockets } from "./seed.server";
+import { loadSettings, loadSnapshot } from "./snapshot.server";
+import {
+	lastRun,
+	matchExpected,
+	overridesOf,
+	reflag,
+	runSync,
+	type SyncMode,
+} from "./sync.server";
+import {
+	categoriesOf,
+	dayIn,
+	deepMerge,
+	newId,
+	REVIEW_CONFIDENCE,
+} from "./util";
+import * as v from "./validate";
+
+export { FinanceError };
+
+export type ServiceDeps = {
+	engine: Engine;
+	/** how a person is told something (the frame's notify); left out, nothing is sent */
+	send?: Notify;
+	now?: () => Date;
+	/** snapshot cache lifetime, ms (0: none) */
+	cacheMs?: number;
+	/** demo data: sync a brand new owner on first read (default true; tests turn it off) */
+	autoSync?: boolean;
+	/** shortest time between two attended syncs ("Sync now"), ms */
+	attendedEveryMs?: number;
+};
+
+const ATTENDED_EVERY_MS = 2 * 60_000;
+
+const quiet: Notify = async () => 0;
+
+// ---------------------------------------------------------------- snapshot cache
+
+const G = globalThis as typeof globalThis & {
+	__moneySnapshots?: Map<string, { at: number; p: Promise<Snapshot> }>;
+};
+G.__moneySnapshots ??= new Map();
+const cache = G.__moneySnapshots;
+
+/** Drop the cached snapshot of an owner (after any write or sync). */
+export function invalidateSnapshot(owner: string) {
+	cache.delete(owner);
+}
+
+function cachedSnapshot(me: Me, now: Date, ttl: number) {
+	const { owner } = me;
+	const hit = cache.get(owner);
+	if (ttl > 0 && hit && Date.now() - hit.at < ttl) return hit.p;
+	const p = loadSnapshot(me, { now });
+	p.catch(() => cache.delete(owner));
+	if (ttl > 0) cache.set(owner, { at: Date.now(), p });
+	return p;
+}
+
+/** Demo data: a brand new owner gets the mock synced on first read instead of an empty app until the
+ * scheduler's first tick. Real banks wait for the consent flow: with BANK_PROVIDER=enablebanking (any
+ * spelling providerKind accepts) this never runs, so no mock row is ever written. Once per owner per
+ * process. */
+const firstSyncChecked = new Map<string, Promise<void>>();
+function firstSync(me: Me, run: () => Promise<void>): Promise<void> {
+	if (providerKind() !== "mock") return Promise.resolve();
+	const { owner } = me;
+	const hit = firstSyncChecked.get(owner);
+	if (hit) return hit;
+	const p = (async () => {
+		if (!(await lastRun(me))) await run();
+	})().catch(() => {
+		firstSyncChecked.delete(owner);
+	});
+	firstSyncChecked.set(owner, p);
+	return p;
+}
+
+// ---------------------------------------------------------------- helpers
+
+async function txRow({ db, owner }: Pick<Me, "db" | "owner">, id: string) {
+	const [row] = await db
+		.select()
+		.from(finTransactions)
+		.where(and(eq(finTransactions.owner, owner), eq(finTransactions.id, id)));
+	if (!row) throw new FinanceError("not_found", "Transaction not found.");
+	return row;
+}
+
+/** The key of a line without a merchant: a rule on it would sort lines that have nothing in common. */
+const NO_RULE_KEYS = new Set(["", merchantKey("Unknown")]);
+
+function encodeCursor(day: string, id: string) {
+	return Buffer.from(JSON.stringify([day, id])).toString("base64url");
+}
+function decodeCursor(c: string): [string, string] | null {
+	try {
+		const x = JSON.parse(Buffer.from(c, "base64url").toString());
+		if (
+			Array.isArray(x) &&
+			typeof x[0] === "string" &&
+			typeof x[1] === "string"
+		)
+			return [x[0], x[1]];
+	} catch {}
+	return null;
+}
+
+/** After a sync: close finished months and push urgent nudges. Never throws. */
+export async function afterSync(
+	me: Me,
+	deps: NotifyDeps & { now?: () => Date },
+) {
+	const { owner } = me;
+	try {
+		invalidateSnapshot(owner);
+		const now = deps.now?.() ?? new Date();
+		let s = await loadSnapshot(me, { now });
+		const closed = await closeMonths(me, s, deps);
+		if (closed.length) s = await loadSnapshot(me, { now });
+		await pushNudges(me, s, deps);
+	} catch (err) {
+		console.error(`[finance] ${owner}: after sync`, err);
+	} finally {
+		invalidateSnapshot(owner);
+	}
+}
+
+// ---------------------------------------------------------------- the service
+
+export function createFinanceService(
+	me: Me,
+	deps: ServiceDeps,
+): FinanceService & {
+	syncAs(mode: SyncMode, psu?: PsuContext): ReturnType<typeof runSync>;
+} {
+	const { engine } = deps;
+	const { db, owner } = me;
+	const now = () => deps.now?.() ?? new Date();
+	const ttl = deps.cacheMs ?? 5000;
+	const send = deps.send ?? quiet;
+	const snap = async () => {
+		if (deps.autoSync !== false)
+			await firstSync(me, async () => {
+				const r = await runSync(me, { mode: "unattended", now: now() });
+				invalidateSnapshot(owner);
+				if (r.ok) await afterSync(me, { engine, send, now });
+			});
+		return cachedSnapshot(me, now(), ttl);
+	};
+	const done = <T>(x: T) => {
+		invalidateSnapshot(owner);
+		return x;
+	};
+	const writer: PlanWriter = { me, engine, now };
+
+	const service: FinanceService & {
+		syncAs(mode: SyncMode, psu?: PsuContext): ReturnType<typeof runSync>;
+	} = {
+		snapshot: () => snap(),
+
+		// ---- reads
+		today: async () => engine.today(await snap()),
+		month: async (month) =>
+			engine.month(await snap(), month ? v.month.parse(month) : undefined),
+		goals: async () => engine.goals(await snap()),
+		recurring: async () => engine.recurring(await snap()),
+		review: async (month) =>
+			engine.review(await snap(), month ? v.month.parse(month) : undefined),
+		weekly: async () => engine.weekly(await snap()),
+		canIAfford: async (q) =>
+			engine.canIAfford(await snap(), v.affordQuery.parse(q)),
+		settings: async () => (await snap()).settings,
+		plans: async () => (await snap()).plans,
+		accounts: async () => {
+			const s = await snap();
+			return [...s.accounts, ...s.foreign.accounts];
+		},
+
+		async transactions(raw): Promise<TransactionPage> {
+			const q = v.transactionQuery.parse(raw ?? {});
+			const t = finTransactions;
+			const conds = [eq(t.owner, owner)];
+			if (q.q) {
+				const like = `%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+				const any = or(
+					ilike(t.merchant, like),
+					ilike(t.description, like),
+					ilike(t.counterparty, like),
+					ilike(t.note, like),
+				);
+				if (any) conds.push(any);
+			}
+			if (q.envelope) conds.push(inArray(t.category, categoriesOf(q.envelope)));
+			if (q.category) conds.push(eq(t.category, q.category));
+			if (q.accountId) conds.push(eq(t.accountId, q.accountId));
+			if (q.from) conds.push(gte(t.bookingDate, q.from));
+			if (q.to) conds.push(lte(t.bookingDate, q.to));
+			// an amount asked for, and a line to sort, are about the person's own currency
+			if (q.minCents !== undefined || q.maxCents !== undefined || q.toReview)
+				conds.push(eq(t.currency, me.subject.currency));
+			if (q.minCents !== undefined)
+				conds.push(sql`abs(${t.amountCents}) >= ${q.minCents}`);
+			if (q.maxCents !== undefined)
+				conds.push(sql`abs(${t.amountCents}) <= ${q.maxCents}`);
+			if (q.toReview)
+				conds.push(
+					sql`${t.userCategorized} = false AND (${t.category} = 'OTHER' OR ${t.confidence} < ${REVIEW_CONFIDENCE})`,
+				);
+			const where = and(...conds);
+			const sums = await db
+				.select({
+					currency: t.currency,
+					n: sql<number>`count(*)::int`,
+					cents: sql<number>`coalesce(sum(${t.amountCents}), 0)::float8`,
+				})
+				.from(t)
+				.where(where)
+				.groupBy(t.currency)
+				.orderBy(t.currency);
+			const own = sums.find((x) => x.currency === me.subject.currency);
+			const limit = q.limit ?? 50;
+			const cursor = q.cursor ? decodeCursor(q.cursor) : null;
+			const rows = await db
+				.select()
+				.from(t)
+				.where(
+					cursor
+						? and(
+								where,
+								sql`(${t.bookingDate}, ${t.id}) < (${cursor[0]}, ${cursor[1]})`,
+							)
+						: where,
+				)
+				.orderBy(desc(t.bookingDate), desc(t.id))
+				.limit(limit + 1);
+			const page = rows.slice(0, limit);
+			const last = page.at(-1);
+			return {
+				items: page.map(toTxRow),
+				totalCount: sums.reduce((n, x) => n + Number(x.n), 0),
+				sumCents: Number(own?.cents ?? 0),
+				otherSums: sums
+					.filter((x) => x !== own)
+					.map((x) => ({ currency: x.currency, cents: Number(x.cents) })),
+				nextCursor:
+					rows.length > limit && last
+						? encodeCursor(last.bookingDate, last.id)
+						: null,
+			};
+		},
+
+		// ---- writes on transactions
+		async categorize(raw): Promise<TxRow> {
+			const input = v.categorizeInput.parse(raw);
+			const row = await txRow(me, input.txId);
+			const debt = input.category === "DEBT" && row.amountCents < 0;
+			const leavingDebt = row.isDebtRepayment && input.category !== "DEBT";
+			await db
+				.update(finTransactions)
+				.set({
+					category: input.category,
+					confidence: 1,
+					userCategorized: true,
+					// their category says whether the line is a move between their accounts (internalAfterDecision)
+					internalTransfer: isInternalCategory(input.category),
+					...(debt || leavingDebt
+						? { isDebtRepayment: debt, debtUserSet: true }
+						: {}),
+					updatedAt: new Date(),
+				})
+				.where(
+					and(eq(finTransactions.owner, owner), eq(finTransactions.id, row.id)),
+				);
+			const key = row.merchantKey || merchantKey(row.merchant);
+			// a Pocket move is never a rule: every Pocket shares its merchant, and its role decides the rest
+			const pocketMove = row.internalTransfer && isPocketMove(row);
+			if (input.always && !pocketMove && !NO_RULE_KEYS.has(key)) {
+				await db
+					.insert(finMerchantRules)
+					.values({ owner, merchantKey: key, category: input.category })
+					.onConflictDoUpdate({
+						target: [finMerchantRules.owner, finMerchantRules.merchantKey],
+						set: { category: input.category, createdAt: new Date() },
+					});
+				// the past lines of that merchant they never touched follow the rule
+				await db
+					.update(finTransactions)
+					.set({
+						category: input.category,
+						confidence: 1,
+						internalTransfer: isInternalCategory(input.category),
+						updatedAt: new Date(),
+					})
+					.where(
+						and(
+							eq(finTransactions.owner, owner),
+							eq(finTransactions.merchantKey, key),
+							eq(finTransactions.userCategorized, false),
+							ne(finTransactions.id, row.id),
+						),
+					);
+			}
+			return done(toTxRow(await txRow(me, row.id)));
+		},
+
+		async setNote(raw) {
+			const input = v.setNoteInput.parse(raw);
+			await txRow(me, input.txId);
+			await db
+				.update(finTransactions)
+				.set({ note: input.note || null, updatedAt: new Date() })
+				.where(
+					and(
+						eq(finTransactions.owner, owner),
+						eq(finTransactions.id, input.txId),
+					),
+				);
+			return done(toTxRow(await txRow(me, input.txId)));
+		},
+
+		async setPocket(raw) {
+			const input = v.setPocketInput.parse(raw);
+			const now = new Date();
+			await db.transaction(async (t) => {
+				const my = inTx(me, t);
+				const q = my.db;
+				const row = await txRow(my, input.txId);
+				if (!takesPocket(row) || isDerivedPocket({ id: row.accountId }))
+					throw new FinanceError(
+						"invalid",
+						"Only a move with a pocket the bank does not identify takes one.",
+					);
+				if (input.pocketId !== null) {
+					const [pocket] = await q
+						.select({ id: finAccounts.id })
+						.from(finAccounts)
+						.where(
+							and(
+								eq(finAccounts.owner, owner),
+								eq(finAccounts.id, input.pocketId),
+							),
+						);
+					if (!pocket || !isDerivedPocket(pocket))
+						throw new FinanceError("not_found", "Pocket not found.");
+				}
+				await q
+					.update(finTransactions)
+					.set({
+						pocketId: input.pocketId,
+						// from now on the pocket's role says what the move counts as (pocketMoveCategory)
+						userCategorized: false,
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(finTransactions.owner, owner),
+							eq(finTransactions.id, row.id),
+						),
+					);
+				await syncPockets(my, dayIn(me.timeZone, now));
+			});
+			return done(toTxRow(await txRow(me, input.txId)));
+		},
+
+		async setExceptional(raw) {
+			const input = v.setExceptionalInput.parse(raw);
+			await txRow(me, input.txId);
+			await db
+				.update(finTransactions)
+				.set({ exceptional: input.exceptional, updatedAt: new Date() })
+				.where(
+					and(
+						eq(finTransactions.owner, owner),
+						eq(finTransactions.id, input.txId),
+					),
+				);
+			// their own choice now: deleting the expected one-off it matched no longer changes it
+			await db
+				.update(finExpectedEvents)
+				.set({ setExceptional: false })
+				.where(
+					and(
+						eq(finExpectedEvents.owner, owner),
+						eq(finExpectedEvents.matchedTxId, input.txId),
+					),
+				);
+			return done(toTxRow(await txRow(me, input.txId)));
+		},
+
+		async markDebtRepayment(raw) {
+			const input = v.markDebtInput.parse(raw);
+			const row = await txRow(me, input.txId);
+			let category = row.category;
+			let confidence = row.confidence;
+			let userCategorized = row.userCategorized;
+			if (input.isDebtRepayment) {
+				category = "DEBT";
+				confidence = 1;
+				userCategorized = true;
+			} else if (row.category === "DEBT") {
+				// not the loan after all: back to what the rules say, and to the review queue if unsure
+				const c = categorize(
+					{ ...row, mcc: row.mcc ?? undefined },
+					await overridesOf(me),
+				);
+				category = c.category === "DEBT" ? "OTHER" : c.category;
+				confidence = c.category === "DEBT" ? 0 : c.confidence;
+				userCategorized = false;
+			}
+			await db
+				.update(finTransactions)
+				.set({
+					isDebtRepayment: input.isDebtRepayment,
+					debtUserSet: true,
+					category,
+					confidence,
+					userCategorized,
+					updatedAt: new Date(),
+				})
+				.where(
+					and(eq(finTransactions.owner, owner), eq(finTransactions.id, row.id)),
+				);
+			return done(toTxRow(await txRow(me, row.id)));
+		},
+
+		// ---- plan (plan-writes.server.ts)
+		updatePlan: async (raw) => done(await writePlan(writer, raw)),
+		moveBudget: async (raw) => done(await writeMove(writer, raw)),
+
+		// ---- manual entries, goals, expected events
+		async recordManual(raw) {
+			const input = v.manualInput.parse(raw);
+			const [row] = await db
+				.insert(finManualEntries)
+				.values({ owner, id: newId("man"), ...input })
+				.returning();
+			return done(toManual(row as typeof finManualEntries.$inferSelect));
+		},
+
+		async deleteManual(id) {
+			const gone = await db
+				.delete(finManualEntries)
+				.where(
+					and(eq(finManualEntries.owner, owner), eq(finManualEntries.id, id)),
+				)
+				.returning({ id: finManualEntries.id });
+			if (!gone.length) throw new FinanceError("not_found", "Entry not found.");
+			done(null);
+		},
+
+		async setGoal(raw) {
+			const input = v.goalInput.parse(raw);
+			const existing = input.id
+				? (
+						await db
+							.select()
+							.from(finGoals)
+							.where(and(eq(finGoals.owner, owner), eq(finGoals.id, input.id)))
+					)[0]
+				: undefined;
+			if (input.accountId) {
+				const [acc] = await db
+					.select({ id: finAccounts.id })
+					.from(finAccounts)
+					.where(
+						and(
+							eq(finAccounts.owner, owner),
+							eq(finAccounts.id, input.accountId),
+							eq(finAccounts.currency, me.subject.currency),
+						),
+					);
+				if (!acc) throw new FinanceError("invalid", "Unknown account.");
+			}
+			const fields = {
+				kind: input.kind,
+				name: input.name,
+				targetCents: input.targetCents,
+				...(input.targetDay !== undefined
+					? { targetDay: input.targetDay }
+					: {}),
+				...(input.accountId !== undefined
+					? { accountId: input.accountId }
+					: {}),
+				...(input.manualCents !== undefined
+					? { manualCents: input.manualCents }
+					: {}),
+				...(input.activeFrom !== undefined
+					? { activeFrom: input.activeFrom }
+					: {}),
+				...(input.priority !== undefined ? { priority: input.priority } : {}),
+				...(input.note !== undefined ? { note: input.note } : {}),
+				...(input.archived !== undefined ? { archived: input.archived } : {}),
+			};
+			let row: typeof finGoals.$inferSelect | undefined;
+			if (existing)
+				[row] = await db
+					.update(finGoals)
+					.set({ ...fields, updatedAt: new Date() })
+					.where(and(eq(finGoals.owner, owner), eq(finGoals.id, existing.id)))
+					.returning();
+			else {
+				const [{ n } = { n: 0 }] = await db
+					.select({ n: sql<number>`count(*)::int` })
+					.from(finGoals)
+					.where(eq(finGoals.owner, owner));
+				[row] = await db
+					.insert(finGoals)
+					.values({
+						owner,
+						id: input.id ?? newId("goal"),
+						priority: Number(n) + 1,
+						...fields,
+					})
+					.returning();
+			}
+			return done(toGoal(row as typeof finGoals.$inferSelect));
+		},
+
+		async archiveGoal(id) {
+			const rows = await db
+				.update(finGoals)
+				.set({ archived: true, updatedAt: new Date() })
+				.where(and(eq(finGoals.owner, owner), eq(finGoals.id, id)))
+				.returning({ id: finGoals.id });
+			if (!rows.length) throw new FinanceError("not_found", "Goal not found.");
+			done(null);
+		},
+
+		async addExpected(raw) {
+			const input = v.expectedInput.parse(raw);
+			const id = newId("exp");
+			await db.insert(finExpectedEvents).values({ owner, id, ...input });
+			await matchExpected(me, now());
+			const [row] = await db
+				.select()
+				.from(finExpectedEvents)
+				.where(
+					and(eq(finExpectedEvents.owner, owner), eq(finExpectedEvents.id, id)),
+				);
+			return done(toExpected(row as typeof finExpectedEvents.$inferSelect));
+		},
+
+		async deleteExpected(id) {
+			await db.transaction(async (t) => {
+				const my = inTx(me, t);
+				const q = my.db;
+				const [gone] = await q
+					.delete(finExpectedEvents)
+					.where(
+						and(
+							eq(finExpectedEvents.owner, owner),
+							eq(finExpectedEvents.id, id),
+						),
+					)
+					.returning({
+						matchedTxId: finExpectedEvents.matchedTxId,
+						setExceptional: finExpectedEvents.setExceptional,
+					});
+				if (!gone) throw new FinanceError("not_found", "Event not found.");
+				// its match marked the line exceptional: the line is a regular one again
+				if (gone.setExceptional && gone.matchedTxId)
+					await q
+						.update(finTransactions)
+						.set({ exceptional: false, updatedAt: new Date() })
+						.where(
+							and(
+								eq(finTransactions.owner, owner),
+								eq(finTransactions.id, gone.matchedTxId),
+							),
+						);
+			});
+			done(null);
+		},
+
+		async setAccountRole(raw): Promise<AccountRow> {
+			const input = v.accountRoleInput.parse(raw);
+			const now = new Date();
+			const row = await db.transaction(async (t) => {
+				const my = inTx(me, t);
+				const q = my.db;
+				const [current] = await q
+					.select({ id: finAccounts.id, currency: finAccounts.currency })
+					.from(finAccounts)
+					.where(
+						and(
+							eq(finAccounts.owner, owner),
+							eq(finAccounts.id, input.accountId),
+						),
+					);
+				if (!current) throw new FinanceError("not_found", "Account not found.");
+				// the bank names its accounts (every sync writes it back): only a pocket derived from the
+				// main account's lines takes the name the person gives
+				const derived = isDerivedPocket(current);
+				if (input.name !== undefined && !derived)
+					throw new FinanceError(
+						"invalid",
+						"Only a pocket found in the main account's lines can be renamed: the bank names the others.",
+					);
+				if (derived && input.role === "main")
+					throw new FinanceError(
+						"invalid",
+						"A pocket cannot be the main account: the pay lands on the bank account.",
+					);
+				if (input.role === "main" && current.currency !== me.subject.currency)
+					throw new FinanceError(
+						"invalid",
+						"The main account is one in your own currency.",
+					);
+				if (input.role === "main")
+					await q
+						.update(finAccounts)
+						.set({ role: "other", updatedAt: now })
+						.where(
+							and(
+								eq(finAccounts.owner, owner),
+								eq(finAccounts.role, "main"),
+								ne(finAccounts.id, input.accountId),
+							),
+						);
+				const [updated] = await q
+					.update(finAccounts)
+					.set({
+						role: input.role,
+						...(input.name !== undefined ? { name: input.name } : {}),
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(finAccounts.owner, owner),
+							eq(finAccounts.id, input.accountId),
+						),
+					)
+					.returning();
+				if (!updated) throw new FinanceError("not_found", "Account not found.");
+				// a goal is in their currency: an account in another one funds none
+				if (updated.currency === me.subject.currency)
+					await linkGoalsToPockets(my, [
+						{ id: updated.id, role: updated.role },
+					]);
+				// the main account's moves with this pocket count by its new role
+				await syncPockets(my, dayIn(me.timeZone, now));
+				// a new name can bring it moves (and a balance) another pocket held until now
+				const [fresh] = await q
+					.select()
+					.from(finAccounts)
+					.where(
+						and(eq(finAccounts.owner, owner), eq(finAccounts.id, updated.id)),
+					);
+				return fresh ?? updated;
+			});
+			return done(toAccountRow(row));
+		},
+
+		async updateSettings(raw) {
+			const patch = v.settingsPatch.parse(raw ?? {});
+			await snap(); // seeds when needed
+			const next = await db.transaction(async (t) => {
+				const my = inTx(me, t);
+				const q = my.db;
+				const current = await loadSettings(my);
+				const next = v.settingsSchema.parse(
+					deepMerge(current, patch),
+				) as Settings;
+				await q
+					.update(finSettings)
+					.set({ value: next, updatedAt: new Date() })
+					.where(eq(finSettings.owner, owner));
+				// the flags follow the new settings in the same transaction: never half reflagged
+				if (patch.payday || patch.loan || patch.rules)
+					await reflag(my, dayIn(me.timeZone, now()));
+				return next;
+			});
+			return done(next);
+		},
+
+		async answerReview(raw) {
+			const input = v.reviewAnswerInput.parse(raw);
+			await db
+				.insert(finReviewAnswers)
+				.values({ owner, ...input })
+				.onConflictDoUpdate({
+					target: [
+						finReviewAnswers.owner,
+						finReviewAnswers.month,
+						finReviewAnswers.envelope,
+					],
+					set: { worthIt: input.worthIt, answeredAt: new Date() },
+				});
+			done(null);
+		},
+
+		async dismissNudge(key) {
+			const k = v.keyInput.parse({ key }).key;
+			await db
+				.insert(finNudgeLog)
+				.values({ owner, key: k, dismissedAt: new Date() })
+				.onConflictDoUpdate({
+					target: [finNudgeLog.owner, finNudgeLog.key],
+					set: { dismissedAt: new Date() },
+				});
+			done(null);
+		},
+
+		async syncNow(opts) {
+			if (opts?.attended) {
+				// a button press is an attended access the bank does not count, but not a free loop
+				const every = deps.attendedEveryMs ?? ATTENDED_EVERY_MS;
+				const [last] = await db
+					.select({ at: finSyncRuns.startedAt })
+					.from(finSyncRuns)
+					.where(
+						and(eq(finSyncRuns.owner, owner), eq(finSyncRuns.mode, "attended")),
+					)
+					.orderBy(desc(finSyncRuns.startedAt))
+					.limit(1);
+				const wait = last ? last.at.getTime() + every - now().getTime() : 0;
+				if (wait > 0)
+					throw new FinanceError(
+						"rate_limited",
+						`Synced less than ${Math.round(every / 60_000)} minutes ago. Try again in ${Math.ceil(wait / 1000)} seconds.`,
+					);
+			}
+			const r = await service.syncAs(
+				opts?.attended ? "attended" : "unattended",
+				opts?.attended,
+			);
+			if (!r.ok) throw new FinanceError("bank", bankMessage(r.code));
+			return { added: r.added, updated: r.updated, lastSyncAt: r.lastSyncAt };
+		},
+
+		async syncAs(mode, psu) {
+			const r = await runSync(me, { mode, psu, now: now() });
+			invalidateSnapshot(owner);
+			if (r.ok) await afterSync(me, { engine, send, now });
+			return r;
+		},
+	};
+	return service;
+}

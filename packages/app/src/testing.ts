@@ -7,6 +7,7 @@
 //   const { error, out } = await claude.call("read_log");
 
 import type { Schema } from "@lifewright/platform/db";
+import { createMcpServer, type McpTool } from "@lifewright/platform/mcp";
 import {
 	connectInMemory,
 	ownerDayViolations,
@@ -15,7 +16,8 @@ import {
 	schemaDrift,
 } from "@lifewright/platform/testing";
 
-import type { AppServer } from "./server/index";
+import type { AppServer, Caller } from "./server/index";
+import type { AppTool } from "./server/mcp";
 
 export {
 	type FakeProvider,
@@ -89,3 +91,32 @@ export const connectTools = async <T extends Schema>(
 			request: new Request("http://localhost/api/mcp"),
 		}),
 	);
+
+/**
+ * The same with a list of tools and the person they run for, for tools that are tested on something else than
+ * the app's database (a service made of fixed answers). What arrives is checked as the real connector
+ * checks it.
+ */
+export async function connectToolList<T extends Schema>(
+	tools: readonly AppTool<T>[],
+	me: Partial<Caller<T>> = {},
+) {
+	const { buildServer } = createMcpServer<unknown>({
+		name: "test",
+		version: "1.0.0",
+		instructions: "",
+		getDb: async () => undefined,
+		oauth: {} as never,
+		tools: tools.map((t): McpTool<unknown> => ({
+			...t,
+			run: (args) => t.run(args, me as Caller<T>),
+		})),
+	});
+	return connectInMemory(
+		await buildServer({
+			label: me.owner ?? "me",
+			db: undefined,
+			request: new Request("http://localhost/api/mcp"),
+		}),
+	);
+}

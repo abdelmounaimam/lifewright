@@ -1,0 +1,9 @@
+<!-- The logo, and every icon made from it: a dumbbell on a 32 by 32 grid, in currentColor. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12.5 16h7" />
+    <rect x="9" y="9.5" width="3.5" height="13" rx="1.25" />
+    <rect x="19.5" y="9.5" width="3.5" height="13" rx="1.25" />
+    <path d="M6 13v6M26 13v6" />
+  </g>
+</svg>

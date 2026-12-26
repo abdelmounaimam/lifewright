@@ -52,7 +52,7 @@ SELECT live_table('notes');`,
 };
 
 const { defineTool } = toolKit<typeof tables>();
-const TOOLS = [
+export const TOOLS = [
 	defineTool({
 		name: "read_notes",
 		title: "Read",

@@ -35,8 +35,9 @@ type McpServerOptions<D> = {
 	>;
 } & (
 	| {
-			/** the tools, or how to know them now: an app may have more once it holds something */
-			tools: McpTool<D>[] | (() => Promise<McpTool<D>[]>);
+			/** the tools, or how to know them now, for one caller: an app may have more once it holds
+			 * something, and none about what this person did not ask for */
+			tools: McpTool<D>[] | ((label: string) => Promise<McpTool<D>[]>);
 			build?: never;
 	  }
 	| {
@@ -68,7 +69,9 @@ export function createMcpServer<D>(o: McpServerOptions<D>) {
 			},
 		);
 		const tools =
-			typeof o.tools === "function" ? await o.tools() : (o.tools ?? []);
+			typeof o.tools === "function"
+				? await o.tools(ctx.label)
+				: (o.tools ?? []);
 		const seen = new Set<string>();
 		for (const t of tools) {
 			if (seen.has(t.name)) throw new Error(`[mcp] two tools named ${t.name}`);

@@ -52,6 +52,20 @@ test("a module says what it is and what it asks", () => {
 	assert.deepEqual(m.needs, []);
 });
 
+test("a need says the steps to get it, none when there is nothing to explain", () => {
+	const need = { id: "bank", what: "A key.", why: "To read.", cost: "free" };
+	const of = (more: object) =>
+		moduleSchema.parse({
+			...food,
+			needs: [{ ...need, required: false, ...more }],
+		}).needs[0]?.steps;
+	assert.deepEqual(of({}), []);
+	assert.deepEqual(of({ steps: ["Sign up.", "Copy it."] }), [
+		"Sign up.",
+		"Copy it.",
+	]);
+});
+
 test("kinds, app and worker agree", () => {
 	assert.deepEqual(invalid({ app: null }), ["app"]);
 	assert.deepEqual(invalid({ kinds: ["app", "worker"] }), ["worker"]);

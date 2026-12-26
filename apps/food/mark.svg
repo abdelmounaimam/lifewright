@@ -1,0 +1,10 @@
+<!-- The logo, and every icon made from it: a bowl and a sprout on a 32 by 32 grid, in currentColor. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7.5 15h17a8.5 8.5 0 0 1-17 0z" stroke-width="1.75" />
+    <path d="M12.5 25.75h7" stroke-width="1.75" />
+    <path d="M16 15v-3.75" stroke-width="1.5" />
+    <path d="M16 11.25c0-3.2 2-5.4 5.5-5.8c-.3 3.4-2.3 5.5-5.5 5.8z" stroke-width="1.5" />
+    <path d="M16 11.75c-.2-2.6-1.8-4.3-4.6-4.6c.2 2.7 1.8 4.4 4.6 4.6z" stroke-width="1.5" />
+  </g>
+</svg>

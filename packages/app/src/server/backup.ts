@@ -32,15 +32,19 @@ export function createBackup(o: {
 	door: Door;
 	getDatabase: () => Promise<Pick<Database<Schema>, "runner" | "schema">>;
 	migrations: () => Migration[];
+	/** tables of the app that never leave its server either */
+	keepHere?: readonly string[];
 	/** after a restore: the process forgets what it knew */
 	replaced: () => Promise<void>;
 }) {
+	const stays = [...OF_THE_SERVER, ...(o.keepHere ?? [])];
+
 	async function give(request: Request): Promise<Response> {
 		const refused = o.door(request);
 		if (refused) return refused;
 		const text = await writeBackup(await o.getDatabase(), {
 			app: o.app,
-			without: OF_THE_SERVER,
+			without: stays,
 		});
 		return new Response(text, {
 			headers: {
@@ -61,7 +65,7 @@ export function createBackup(o: {
 			rows = await restoreBackup(await o.getDatabase(), text, {
 				app: o.app,
 				migrations: o.migrations(),
-				keep: OF_THE_SERVER,
+				keep: stays,
 			});
 		} catch (err) {
 			if (err instanceof BackupError)

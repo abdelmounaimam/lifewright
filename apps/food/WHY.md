@@ -37,7 +37,7 @@ What a first version of this app taught:
 
 | What is true | Who says so | What it changes here |
 |---|---|---|
-| Often beats long | Harvey | three taps to log again what they ate yesterday. The count is a limit, checked before each release |
+| Often beats long | Harvey | three taps at most to log again what they ate yesterday. A test holds the count |
 | Most people have stopped after ten weeks | Turner-McGrievy | gaps are normal: an empty day is grey and left out of the averages, nobody is reminded of it |
 | A wrong table makes every meal wrong | arithmetic | the official table first, products next, and a calorie is always computed, never written by hand or remembered by the assistant |
 | Raw or cooked can double a number: white rice is 350 kcal for 100 g dry, 155 cooked | Ciqual | the state of the food is always said, and always shown |
@@ -55,7 +55,7 @@ What a first version of this app taught:
 - Screens that open on what they usually eat at that time: often beats long.
 - Tools for the assistant: hands are busy in a kitchen.
 - A published view of the body weight: the training app needs it, and it is asked once.
-- No reminder, unless they want one.
+- No reminder and no summary, unless they turn it on.
 
 ## 7. How it fails
 - *Logging takes too long.* The number of taps is a limit, not a wish.

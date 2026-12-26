@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "id": "food",
+  "name": "Plateful",
+  "tagline": "What you eat against your own targets, and what your weeks add up to.",
+  "kinds": ["app"],
+  "status": "draft",
+  "app": { "port": 3303, "accent": 232, "connector": true },
+  "questions": [
+    {
+      "id": "goal",
+      "ask": "What do you want from it: lose weight, keep it, gain some, or only see what you eat?",
+      "why": "It sets the pace your weigh-ins are compared with. With \"only see\", no target and no \"left\" is shown anywhere.",
+      "type": "choice",
+      "options": [
+        { "value": "lose", "label": "Lose weight" },
+        { "value": "keep", "label": "Keep my weight" },
+        { "value": "gain", "label": "Gain weight" },
+        { "value": "look", "label": "Only see what I eat" }
+      ]
+    },
+    {
+      "id": "energyTarget",
+      "ask": "Do you already have a daily energy target? How much?",
+      "why": "Today shows what is left of it. Without one, the app still works: it shows what you ate.",
+      "type": "number",
+      "measure": "energy",
+      "min": 800,
+      "max": 6000
+    },
+    {
+      "id": "proteinTarget",
+      "ask": "And a daily protein target, in grams?",
+      "why": "It is followed next to the energy. Leave it out if you do not count protein.",
+      "type": "number",
+      "unit": "g",
+      "min": 20,
+      "max": 400
+    },
+    {
+      "id": "weight",
+      "ask": "How much do you weigh now, about?",
+      "why": "With your height and year of birth it gives a first estimate of a target, that you may use or not. Your weigh-ins then take over.",
+      "type": "number",
+      "measure": "weight",
+      "min": 30,
+      "max": 300
+    },
+    {
+      "id": "height",
+      "ask": "How tall are you?",
+      "why": "For the same first estimate. It is used for nothing else.",
+      "type": "number",
+      "measure": "height",
+      "min": 120,
+      "max": 230
+    },
+    {
+      "id": "birthYear",
+      "ask": "In which year were you born?",
+      "why": "For the same first estimate: the body needs a little less with age.",
+      "type": "number",
+      "min": 1900,
+      "max": 2020
+    },
+    {
+      "id": "neverEat",
+      "ask": "What do you never eat? Name foods or families, as many as you like: pork, alcohol, red meat, dairy, vegetarian, mushrooms.",
+      "why": "The recipe book and the ideas leave those dishes out, and your assistant never suggests them. Settings shows the words the app does not know: no dish is left out for those. It is not an allergy check.",
+      "type": "list"
+    },
+    {
+      "id": "kitchen",
+      "ask": "What do you cook with?",
+      "why": "The recipes show the way you can make them. You can change it in Settings.",
+      "type": "choices",
+      "options": [
+        { "value": "pan", "label": "Pan" },
+        { "value": "pot", "label": "Pot" },
+        { "value": "microwave", "label": "Microwave" },
+        { "value": "oven", "label": "Oven" },
+        { "value": "air_fryer", "label": "Air fryer" }
+      ]
+    }
+  ]
+}

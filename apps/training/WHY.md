@@ -33,12 +33,12 @@ What a first version of this app taught, used for real by a few people:
 | A paraphrase is not a quote | same work: what is distilled is right to about a minute of video, and in other words | a number is given to the coach only after its passage was opened, and the link goes to that second |
 | A plan in two places is two plans | the first version: the note and the app disagreed | the app holds the only plan. The phone and the assistant change the same one |
 | Between two sets there are ninety seconds and one hand | use in the gym | one exercise on the screen, last time's numbers already there, one tap to say "done". Or they say it aloud |
-| Progress is decided at the next set, not in a chart | our reasoning, to be checked with use | each exercise says what to lift now, from the coach's own rule of progression |
-| People start from very different places | our reasoning, to be checked with use | strength is compared with their own past, never with a norm |
+| Progress is decided at the next set, not in a chart | our reasoning, to be checked with use | each exercise says what to lift now, from the range and the step written in the plan |
+| People start from very different places | our reasoning, to be checked with use | progress is compared with their own past, never with a norm. A board between people of the same copy is there for fun, only for who joins, and it never shows a weight, a load or who is last |
 
 ## 5. The loop
-- **In:** sets, weight, repetitions, effort. Two taps a set, or one sentence for a whole session. Body weight comes from the food app when they have it, and is not asked here.
-- **Decision:** what to lift now, during the rest between two sets. Once a week: what to change in the plan.
+- **In:** sets, weight, repetitions, effort. Two taps a set, or one sentence for a whole session. Body weight comes from the food app when they have it, and is asked here only when they do not.
+- **Decision:** what to lift now, during the rest between two sets. When they ask: what to change in the plan. When a lift stalls too, if the plan says after how long.
 - **What it says:** the weight and repetitions to aim at, the reason in one line, and the coach's words behind it for who wants them.
 - **Proof:** the same exercise, four weeks apart.
 
@@ -46,13 +46,13 @@ What a first version of this app taught, used for real by a few people:
 - Knowledge distilled from one coach: part 3.
 - Screens for the open session: ninety seconds and one hand.
 - Tools for the assistant, on the same open session as the phone: they may tell it instead of tapping it.
-- A view of body weight read from the food app: never asked twice.
-- No notification at first: they know which days they train.
+- A view of body weight read from the food app when there is one: never asked twice.
+- No notification to make them train: they know which days they train. Two they can allow, the rest is over and the answer is ready.
 
 ## 7. How it fails
 - *The programme changes with each video they see.* A change to the plan says what it replaces and what the coach says of it.
-- *Logging takes longer than resting.* The number of taps for a set is measured, and it never grows.
-- *A missed week becomes a debt.* The plan goes on from where it is. Nothing turns red.
+- *Logging takes longer than resting.* Two taps for a set that went as planned, checked by a test.
+- *A missed week becomes a debt.* The plan goes on from where it is. No missed day turns red.
 - *The assistant fills the silences of the coach.* It says "they never spoke of it".
 - **Never wrong:** which weight was lifted, and who said what.
 - **Never without them:** a change of plan.
@@ -60,7 +60,7 @@ What a first version of this app taught, used for real by a few people:
 ## 8. The first version
 Their coach's method as a plan, the session on the phone, and the next weight already chosen.
 
-Left out: classes, watches, social features, videos of technique inside the app (a link is enough).
+Left out: classes, watches, feeds and followers, videos of our own: a film of the chosen coach plays where the coach put it, at the second that matters.
 
 **Success:** eight weeks later, three sessions out of four were logged, and at least half of the main exercises went up.
 

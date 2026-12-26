@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "id": "training",
+  "name": "Spotter",
+  "tagline": "Your plan, your sets and the next weight to lift. In the words of a coach you trust, once you add one.",
+  "kinds": ["app"],
+  "status": "draft",
+  "app": { "port": 3301, "accent": 32, "connector": true },
+  "needs": [
+    {
+      "id": "coach-chat",
+      "what": "An Anthropic API key, to talk with the coach inside the app",
+      "why": "The Coach tab then answers in the app, with charts and plan cards. Without it, you ask the same things in Claude, which is connected to the same plan and the same log.",
+      "required": false,
+      "cost": "A few cents a question, paid on that key. The app stops at 0.80 dollars an answer and 5 dollars a day",
+      "url": "https://platform.claude.com/settings/keys",
+      "env": ["ANTHROPIC_API_KEY"]
+    }
+  ],
+  "questions": [
+    {
+      "id": "daysPerWeek",
+      "ask": "How many days a week can you really train?",
+      "why": "The starting points and the plan are made for that many days, not for the week you wish you had.",
+      "type": "number",
+      "unit": "days",
+      "min": 1,
+      "max": 7
+    },
+    {
+      "id": "equipment",
+      "ask": "What do you train with?",
+      "why": "Every exercise of a plan can be done with it.",
+      "type": "choice",
+      "options": [
+        { "value": "gym", "label": "A gym, with bars, machines and cables" },
+        { "value": "dumbbells", "label": "Dumbbells and a bench" },
+        { "value": "bar", "label": "A bar to hang from, nothing else" },
+        { "value": "none", "label": "Nothing" }
+      ],
+      "default": "gym"
+    },
+    {
+      "id": "sessionMinutes",
+      "ask": "How long may a session last?",
+      "why": "A short session gets fewer sets.",
+      "type": "number",
+      "unit": "minutes",
+      "min": 15,
+      "max": 180
+    },
+    {
+      "id": "excluded",
+      "ask": "What hurts, or which exercises do you refuse to do?",
+      "why": "None of it enters a plan. The app is not a doctor: for pain that is sharp or lasts, see one.",
+      "type": "list"
+    },
+    {
+      "id": "coach",
+      "ask": "Is there a coach whose method you follow, from videos, articles or a book you own?",
+      "why": "What they really said can be put in the app from your computer: its advice then comes from them, with the date and the link. Without one, your log and your plan work the same.",
+      "type": "text"
+    }
+  ]
+}

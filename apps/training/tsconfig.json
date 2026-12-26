@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "worker/**/*.ts",
+    "module.json",
+    "vite.config.ts"
+  ],
+  "compilerOptions": {
+    "paths": { "#/*": ["./src/*"] },
+    "resolveJsonModule": true,
+    "types": ["node", "vite/client"]
+  }
+}

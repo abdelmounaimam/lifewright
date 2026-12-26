@@ -47,6 +47,7 @@ import { createLive } from "@lifewright/platform/live";
 import { createMcpServer } from "@lifewright/platform/mcp";
 import { createOAuth } from "@lifewright/platform/oauth";
 import { createPush } from "@lifewright/platform/push/server";
+import { getTableName, type Table } from "drizzle-orm";
 import type { PgSchema } from "drizzle-orm/pg-core";
 
 import { dayIn } from "../dates";
@@ -89,11 +90,20 @@ export {
 	defineView,
 	migrationsFromDisk,
 	migrationsFromGlob,
+	readPublishedView,
 } from "@lifewright/platform/db";
-export { UserError } from "@lifewright/platform/http";
+export { clientIp, UserError } from "@lifewright/platform/http";
 export type { Job } from "./background";
+export type { Notify, NotifyOptions } from "./notify";
+export { BUILD } from "../identity";
+export type { NotificationKind } from "../notifications";
 export type { ComputerOptions } from "./computer";
-export type { FromKnowledge, Held } from "./knowledge";
+export {
+	type FromKnowledge,
+	type Held,
+	nameLine,
+	nameLines,
+} from "./knowledge";
 
 /** The tables of an app and those of the frame, as its database holds them. */
 type AllTables<T extends Schema> = T &
@@ -105,6 +115,9 @@ type AllTables<T extends Schema> = T &
 export type Caller<T extends Schema = Schema> = {
 	/** the access label: every row belongs to one */
 	owner: string;
+	/** whose copy this is: the owner of the profile, else the first who may sign in. What the environment
+	 * says about one person (the names on their bank accounts) is about them */
+	isCopyOwner: boolean;
 	db: Db<AllTables<T>>;
 	/** name, language, principles, units, currency: from the profile, neutral without one */
 	subject: Subject;
@@ -140,11 +153,17 @@ export type AppServerOptions<T extends Schema, Item = unknown> = {
 	migrations: () => Migration[];
 	/** the connector for Claude; left out, /api/mcp has no tool */
 	mcp?: {
-		/** what the model must know about the app: its rules, which tool for what */
-		instructions: string;
+		/** what the model must know about the app: its rules, which tool for what. A function of the person
+		 * when their answers change the rules */
+		instructions: string | ((me: Caller<T>) => string | Promise<string>);
 		/** completes "Claude wants to …" on the consent page: "read and add to your log" */
 		consent: string;
-		tools: readonly AppTool<T>[];
+		/** a function of the person when some are only for those who asked for them */
+		tools:
+			| readonly AppTool<T>[]
+			| ((
+					me: Caller<T>,
+			  ) => readonly AppTool<T>[] | Promise<readonly AppTool<T>[]>);
 	};
 	/** the work it takes from the person's own computer: with a worker in module.json, and only then */
 	computer?: ComputerOptions<Caller<T>, Item>;
@@ -158,6 +177,11 @@ export type AppServerOptions<T extends Schema, Item = unknown> = {
 	onChange?: (owner: string) => void;
 	/** images from elsewhere, the camera, WebAssembly: nothing by default */
 	security?: Omit<SecurityPolicy, "dev">;
+	/** routes of the app that take more than 1 MB, each with its own cap in bytes, by exact path */
+	bodyLimits?: Readonly<Record<string, number>>;
+	/** the app's tables that never leave its server: a session with a bank, a token of another service. A
+	 * backup does not hold them (it is kept in the person's git) and a restore leaves them as they are */
+	notInBackups?: readonly (keyof T)[];
 	/** names of the app's own error classes whose message is written for the person */
 	personErrors?: string[];
 	/** for tests: the profile to use instead of the one of this copy */
@@ -170,6 +194,11 @@ function startProfile(env: AppServerOptions<Schema>["env"]) {
 	if (variable?.trim()) return loadProfile({ variable });
 	return env.platform("NODE_TEST_CONTEXT") ? null : loadProfile();
 }
+
+/** The names in the database of the tables a backup never holds. */
+const keepHere = <T extends Schema>(
+	o: Pick<AppServerOptions<T>, "tables" | "notInBackups">,
+) => (o.notInBackups ?? []).map((t) => getTableName(o.tables[t] as Table));
 
 /** The app's rules, then the person's: their words, their formats, what they never want. */
 function instructionsFor(rules: string, s: Subject, timeZone: string): string {
@@ -298,6 +327,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		const db = await getDb();
 		const me: Caller<T> = {
 			owner,
+			isCopyOwner: owner === (profile?.owner ?? access.labelList()[0]),
 			db,
 			computer: computerFor(db, owner),
 			knowledge: knowledgeFor(db),
@@ -325,6 +355,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		door,
 		getDatabase,
 		migrations: () => allMigrations(o.migrations()),
+		keepHere: keepHere(o),
 		/** Nothing the process remembers is true any more. */
 		replaced: async () => {
 			firstAccess.clear();
@@ -357,6 +388,15 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		held,
 	});
 
+	const rulesFor = async (owner: string) => {
+		const rules = o.mcp?.instructions ?? "";
+		return typeof rules === "string" ? rules : rules(await as(owner));
+	};
+	const toolsFor = async (owner: string) => {
+		const tools = o.mcp?.tools ?? [];
+		return typeof tools === "function" ? tools(await as(owner)) : tools;
+	};
+
 	const { buildServer: buildMcpServer, handleMcp } = createMcpServer<
 		Db<AllTables<T>>
 	>({
@@ -364,13 +404,13 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		version: BUILD.id,
 		instructions: async (owner) =>
 			instructionsFor(
-				[o.mcp?.instructions ?? "", knowledgeRules(await held())].join("\n\n"),
+				[await rulesFor(owner), knowledgeRules(await held())].join("\n\n"),
 				subject(owner),
 				timeZone(owner),
 			),
-		tools: async () =>
+		tools: async (owner) =>
 			[
-				...(o.mcp?.tools ?? []),
+				...(await toolsFor(owner)),
 				...(o.computer ? [computerTool as AppTool<T>] : []),
 				...(knowledgeTools(await held()) as unknown as AppTool<T>[]),
 			].map((tool) => ({
@@ -410,6 +450,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		bodyLimits: createBodyLimits({
 			formPaths: ["/oauth/", "/api/access", "/api/push"],
 			exact: {
+				...o.bodyLimits,
 				"/api/mcp": MCP_MAX,
 				"/api/backup": BACKUP_MAX,
 				"/api/computer": COMPUTER_MAX,

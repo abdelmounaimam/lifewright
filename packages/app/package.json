@@ -24,6 +24,8 @@
     "./frame": "./src/client/frame.tsx",
     "./signin": "./src/client/signin.tsx",
     "./legal": "./src/client/legal.tsx",
+    "./identity": "./src/identity.ts",
+    "./push": "./src/client/push.ts",
     "./screen": "./src/client/screen.ts",
     "./settings": "./src/settings/index.ts",
     "./worker": "./src/worker.ts",

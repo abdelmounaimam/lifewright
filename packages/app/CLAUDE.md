@@ -7,7 +7,7 @@ An app describes itself once, in `src/server/app.server.ts`, and gets everything
 | Import | What it gives |
 |---|---|
 | `/vite` | `appConfig(root)`: the whole Vite configuration, from `module.json` and `mark.svg`. It also makes the icons, the web manifest and the service worker |
-| `/server` | `createAppServer({ module, env, pgSchema, tables, migrations, mcp, notifications, background, onFirstAccess, onChange, security, personErrors, computer })`. `server.as(owner)` gives a `Caller`: `{ owner, db, subject, timeZone, today, answers, computer, knowledge }` |
+| `/server` | `createAppServer({ module, env, pgSchema, tables, migrations, mcp, notifications, background, onFirstAccess, onChange, security, notInBackups, personErrors, computer })`. `server.as(owner)` gives a `Caller`: `{ owner, db, subject, timeZone, today, answers, computer, knowledge }` |
 | `/boot` | `boot(server)`: what happens when the server starts |
 | `/owner` | `currentOwner()`: who is asking, in a server function |
 | `/mcp` | `toolKit()`, `READ`, `WRITE`, `DELETE`, `text`, `data`, `fail`: the tools for Claude |
@@ -28,7 +28,7 @@ An app describes itself once, in `src/server/app.server.ts`, and gets everything
 - **What the browser is told.** `Viewer` (`src/viewer.ts`): formats and name. Principles and answers stay on the server; the assistant gets the principles with the app's instructions.
 - **One device, several people.** What a device keeps for offline is filed under its owner and wiped when someone else signs in (`src/client/device.ts`, `reads.ts`).
 - **Notifications.** One switch per device, one per kind for the account. At most one a day for each person unless `urgent` (`src/server/notify.ts`).
-- **Backups.** `/api/backup` gives everything the app holds and takes it back, with `BACKUP_TOKEN` (`src/server/backup.ts`). Only the `lw` command of the person has the token, which also opens `/api/computer` and `/api/knowledge`. Who is connected and which phones get notifications are not in it.
+- **Backups.** `/api/backup` gives everything the app holds and takes it back, with `BACKUP_TOKEN` (`src/server/backup.ts`). Only the `lw` command of the person has the token, which also opens `/api/computer` and `/api/knowledge`. Who is connected and which phones get notifications are not in it. An app names its own tables that never leave the server with `notInBackups: ["bankSessions"]` in `createAppServer` (keys of `tables`): a session with a bank, a token of another service. A backup does not hold them and a restore leaves them as they are.
 - **Work done on the person's computer.** An app that says `computer` in `createAppServer` takes what `pnpm lw work` found (`src/server/computer.ts`; how to write such an app: the `worker` skill). Without it, `/api/computer` answers 404, and the server refuses to start when `module.json` has a `worker` and `computer` is missing, or the reverse.
   - `items` checks every thing: one in another shape is left out, counted, and tried again the next time; when none fits, the run is refused. `take` writes the others in one transaction with the run, all or none. The same run sent twice counts once. A run that failed is written down too, so the card can say it. Runs are kept 90 days.
   - `me.computer` in the app: `lastRun()` for `ComputerCard`, `ask({ kind, about, note })`, `requests()`, `withdraw(id)`. Claude gets the tool `computer_work`.
@@ -45,4 +45,4 @@ An app describes itself once, in `src/server/app.server.ts`, and gets everything
 - Many lines here exist because a real phone needed them. The comment says which: read it before you remove one.
 - Client code never imports from `src/server/`, except inside `createIsomorphicFn().server()`, which the build removes from the browser.
 - Tests: `tests/*.test.ts` with `node --test`, `tests/*.spec.tsx` in a fake browser, both with `pnpm test`. With `TEST_POSTGRES_URL` the live screens are also tested on a real Postgres.
-- `scripts/smoke.mjs` checks any running app from outside. `scripts/vapid-keys.mjs` makes the keys notifications need.
+- `scripts/smoke.mjs` checks any running app from outside: every tool that only reads, with the `examples` of its arguments (`z.string().meta({ examples: ["rice"] })`) for one that answers nothing without them. `scripts/vapid-keys.mjs` makes the keys notifications need.

@@ -14,12 +14,17 @@ import {
 	useScreenTab,
 } from "@lifewright/ui/screen-tabs";
 import { Segmented } from "@lifewright/ui/segmented";
-import { UserIcon } from "lucide-react";
+import { cn } from "@lifewright/ui/utils";
+import { type LucideIcon, UserIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
 import { forgetViewer } from "../client/device";
-import { forgetDevicePush, useNotifications } from "../client/push";
+import {
+	forgetDevicePush,
+	type Notifications,
+	useNotifications,
+} from "../client/push";
 import { clearPageCaches } from "../client/reads";
 import { useViewer } from "../client/viewer";
 import { APP } from "../identity";
@@ -58,8 +63,16 @@ function ThemeCard() {
 	);
 }
 
+/** What an app that keeps a person's data on the device does around signing out. */
+export type AroundSignOut = {
+	/** while still signed in: sends what the server does not have yet */
+	before?: () => Promise<unknown>;
+	/** once the session is over, and only then: this device forgets them */
+	after?: () => void;
+};
+
 /** Who is signed in, and signing out (this device also stops getting notifications). */
-function AccountCard() {
+function AccountCard({ around }: { around?: AroundSignOut }) {
 	const { label } = useViewer();
 	const [leaving, setLeaving] = useState(false);
 	const [error, setError] = useState("");
@@ -69,6 +82,7 @@ function AccountCard() {
 		setError("");
 		// first this device's notifications (the server needs the session for it, best effort offline),
 		// then the session, then the pages kept for offline
+		await around?.before?.().catch(() => {});
 		await forgetDevicePush();
 		let ended = false;
 		try {
@@ -79,6 +93,7 @@ function AccountCard() {
 		await clearPageCaches();
 		forgetViewer();
 		if (ended) {
+			around?.after?.();
 			window.location.assign("/signin");
 			return;
 		}
@@ -121,19 +136,36 @@ export type SettingsTab = {
 	label: string;
 	left: React.ReactNode;
 	right?: React.ReactNode;
+	/** `left` takes the whole width on a desktop: one form that lays out its own two columns */
+	wide?: boolean;
 };
 
 export function SettingsScreen({
 	tabs = [],
 	alerts,
 	app,
+	firstTab,
+	aliases,
+	kindIcons,
+	connectorReach,
+	signOut,
 }: {
 	/** the app's own tabs, before the common ones */
 	tabs?: readonly SettingsTab[];
-	/** more cards in the Alerts tab: the time of a reminder */
-	alerts?: React.ReactNode;
+	/** more cards in the Alerts tab: the time of a reminder, which may read this device's notifications */
+	alerts?: React.ReactNode | ((n: Notifications) => React.ReactNode);
 	/** more cards in the App tab: an export, the sources */
 	app?: React.ReactNode;
+	/** the tab shown when the address names none: back from a bank's own pages, the bank's tab */
+	firstTab?: string;
+	/** other names in the address, and the tab that holds them: { pay: "plan" } opens /settings#pay */
+	aliases?: Partial<Record<string, string>>;
+	/** the icon of each notification kind, by its id */
+	kindIcons?: Partial<Record<string, LucideIcon>>;
+	/** what an assistant can do in this app, for the connector's card */
+	connectorReach?: string;
+	/** for an app that keeps data on the device: what to do around signing out */
+	signOut?: AroundSignOut;
 }) {
 	// one look at notifications for both cards: this device's switch, and whether the server sends any
 	const n = useNotifications();
@@ -145,10 +177,10 @@ export function SettingsScreen({
 			left: (
 				<>
 					<NotificationsCard n={n} />
-					{alerts}
+					{typeof alerts === "function" ? alerts(n) : alerts}
 				</>
 			),
-			right: <NotificationKindsCard n={n} />,
+			right: <NotificationKindsCard n={n} icons={kindIcons} />,
 		},
 		{
 			id: "app",
@@ -157,12 +189,12 @@ export function SettingsScreen({
 				<>
 					<UpdatesCard />
 					<ThemeCard />
-					<AccountCard />
+					<AccountCard around={signOut} />
 				</>
 			),
 			right: (
 				<>
-					<ConnectorCard />
+					<ConnectorCard reach={connectorReach} />
 					{app}
 				</>
 			),
@@ -171,7 +203,8 @@ export function SettingsScreen({
 	const [tab, setTab] = useScreenTab(
 		"settings",
 		all.map((t) => t.id),
-		all[0].id,
+		firstTab ?? all[0].id,
+		aliases,
 	);
 	return (
 		// an edit survives a tab change (one save bar for the screen) and asks before leaving Settings
@@ -197,7 +230,14 @@ export function SettingsScreen({
 						// columns of a desktop start level
 						className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8 lg:gap-y-4"
 					>
-						<div className="flex min-w-0 flex-col gap-4">{t.left}</div>
+						<div
+							className={cn(
+								"flex min-w-0 flex-col gap-4",
+								t.wide && "lg:col-span-2",
+							)}
+						>
+							{t.left}
+						</div>
 						{t.right ? (
 							<div className="flex min-w-0 flex-col gap-4">{t.right}</div>
 						) : null}

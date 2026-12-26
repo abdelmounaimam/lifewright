@@ -111,6 +111,8 @@ export const needSchema = z.strictObject({
 	cost: line(120),
 	/** the page where the person gets it */
 	url: z.url({ protocol: /^https$/ }).optional(),
+	/** all of what the person does to get it, in the order they live it: shown where they give the keys */
+	steps: z.array(line(400)).default([]),
 	/** the environment variables it fills */
 	env: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/)).default([]),
 });

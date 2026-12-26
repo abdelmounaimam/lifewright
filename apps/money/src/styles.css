@@ -1,0 +1,18 @@
+@import "@lifewright/app/styles.css";
+@source not "../.output";
+
+/* The accent of module.json, a little deeper than the palette derived from its hue: an ink indigo that
+   keeps its place beside the green, amber and red of a financial state. A variable set in :root here is
+   set in .dark too, or the light value would win over the theme's dark one. */
+:root {
+	--primary: oklch(45% 0.15 275);
+	--primary-strong: oklch(40% 0.16 275);
+	--chart-2: oklch(62% 0.1 275);
+}
+
+.dark {
+	--primary: oklch(72% 0.12 275);
+	--primary-strong: oklch(80% 0.1 275);
+	--primary-foreground: oklch(18% 0.04 275);
+	--chart-2: oklch(58% 0.1 275);
+}

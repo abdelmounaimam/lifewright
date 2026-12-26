@@ -9,7 +9,7 @@ import { pgSchema } from "drizzle-orm/pg-core";
 import { dayIn } from "../src/dates";
 import { connectTools, databaseProblems } from "../src/testing";
 import { isViewer, NOBODY } from "../src/viewer";
-import { exampleApp, MODULE, PROFILE } from "./example";
+import { exampleApp, MODULE, PROFILE, TOOLS } from "./example";
 
 const server = exampleApp();
 after(server.closeDb);
@@ -37,6 +37,10 @@ test("someone else shares the place, never the name, the principles or the answe
 	assert.equal(sam.subject.name, null);
 	assert.deepEqual(sam.subject.principles, []);
 	assert.deepEqual(sam.answers, { goal: 3 }, "the default of module.json");
+	assert.deepEqual(
+		[(await server.as("alex")).isCopyOwner, sam.isCopyOwner],
+		[true, false],
+	);
 });
 
 test("without a profile: neutral, on the server and on a device that knows nobody", async () => {
@@ -172,5 +176,38 @@ test("Claude's tools work for the person signed in, and know how to talk to them
 	} finally {
 		await alex.close();
 		await sam.close();
+	}
+});
+
+test("an app may say less, and give fewer tools, to who asked for less", async () => {
+	const app = await emptied({
+		mcp: {
+			instructions: (me) => `${me.owner} wants ${String(me.answers.goal)}.`,
+			consent: "read notes",
+			tools: async (me) => (me.answers.goal === 5 ? TOOLS : TOOLS.slice(0, 1)),
+		},
+	});
+	const seen = async (owner: string) => {
+		const c = await connectTools(app, owner);
+		try {
+			return {
+				said: (c.client.getInstructions() ?? "").split("\n")[0],
+				tools: (await c.client.listTools()).tools.map((t) => t.name),
+			};
+		} finally {
+			await c.close();
+		}
+	};
+	try {
+		assert.deepEqual(await seen("alex"), {
+			said: "alex wants 5.",
+			tools: ["read_notes", "add_note"],
+		});
+		assert.deepEqual(await seen("sam"), {
+			said: "sam wants 3.",
+			tools: ["read_notes"],
+		});
+	} finally {
+		await app.closeDb();
 	}
 });

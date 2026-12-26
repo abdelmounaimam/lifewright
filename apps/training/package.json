@@ -1,0 +1,51 @@
+{
+  "name": "training",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "start": "node .output/server/index.mjs",
+    "test": "node --import @lifewright/app/ts-hooks --test 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
+    "@electric-sql/pglite": "catalog:",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@lifewright/app": "workspace:*",
+    "@lifewright/core": "workspace:*",
+    "@lifewright/platform": "workspace:*",
+    "@lifewright/ui": "workspace:*",
+    "@streamdown/cjk": "1.0.4",
+    "@streamdown/code": "2.0.0",
+    "@streamdown/math": "1.0.3",
+    "@streamdown/mermaid": "1.0.3",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "ai": "7.0.173",
+    "drizzle-orm": "catalog:",
+    "lucide-react": "catalog:",
+    "motion": "14.14.0",
+    "nanoid": "6.0.2",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "shiki": "4.6.0",
+    "streamdown": "2.7.1",
+    "use-stick-to-bottom": "1.1.6",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

@@ -20,11 +20,18 @@ import {
 	updatePayload,
 } from "../notifications";
 
+export type NotifyOptions = {
+	/** leaves the one a day rule */
+	urgent?: boolean;
+	/** how long it may wait for a device that is off: 10 minutes when urgent, 12 hours otherwise */
+	keepMinutes?: number;
+};
+
 export type Notify = (
 	owner: string,
 	kind: string,
 	payload: PushPayload,
-	options?: { urgent?: boolean },
+	options?: NotifyOptions,
 ) => Promise<number>;
 
 const CLAIMS_KEPT_DAYS = 30;
@@ -51,12 +58,13 @@ export function createNotifications<S extends Schema>(o: {
 		const stored = await o.meta.getMeta<Record<string, unknown>>(
 			choicesKey(owner),
 		);
-		return kinds.map(({ id, label, detail, defaultOn = true }) => {
+		return kinds.map(({ id, label, detail, ownCard, defaultOn = true }) => {
 			const own = stored?.[id];
 			return {
 				id,
 				label,
 				detail,
+				...(ownCard ? { ownCard } : {}),
 				on: typeof own === "boolean" ? own : defaultOn,
 			};
 		});
@@ -118,9 +126,10 @@ export function createNotifications<S extends Schema>(o: {
 		if (!(await o.push.readSubs(owner)).some((s) => s.prefs.on)) return 0;
 		if (!urgent && !(await claimDay(owner, kind))) return 0;
 		return o.push.pushTo(owner, (s) => s.prefs.on, payload, {
-			TTL: urgent ? 600 : 12 * 3600,
+			TTL: (options.keepMinutes ?? (urgent ? 10 : 12 * 60)) * 60,
 			urgency: urgent ? "high" : "normal",
-			topic: kind.slice(0, 32),
+			// one with the same tag takes its place, on the device as at the push service
+			topic: (payload.tag?.replace(/[^\w-]/g, "") || kind).slice(0, 32),
 		});
 	};
 

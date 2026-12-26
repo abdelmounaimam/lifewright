@@ -50,6 +50,25 @@ test("closed without a token, or with another one", async () => {
 	}
 });
 
+test("a table the app names never leaves, and a restore leaves it alone", async () => {
+	process.env.BACKUP_TOKEN = TOKEN;
+	const server = exampleApp({ notInBackups: ["notes"] });
+	try {
+		const me = await server.as("alex");
+		await me.db.insert(notes).values([note("a session with a bank")]);
+		const said = await (await backup.GET(call())).text();
+		assert.ok(!said.includes("a session with a bank"));
+		const done = await backup.POST(call(said));
+		assert.equal(done.status, 200);
+		const db = await server.getDb();
+		assert.deepEqual(await db.select().from(notes), [
+			note("a session with a bank"),
+		]);
+	} finally {
+		await server.closeDb();
+	}
+});
+
 const POSTGRES = process.env.TEST_POSTGRES_URL;
 for (const where of POSTGRES ? ["pglite", "postgres"] : ["pglite"])
 	test(`${where}: a restore under open screens`, async () => {

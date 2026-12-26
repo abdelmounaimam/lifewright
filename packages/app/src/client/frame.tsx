@@ -23,7 +23,7 @@ import {
 	useRouter,
 } from "@tanstack/react-router";
 import { SettingsIcon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 
 import { APP } from "../identity";
 import { type Viewer } from "../viewer";
@@ -93,7 +93,7 @@ const SESSION: ShellSession = {
 };
 
 /** Claude writes something, another device does: the screen follows. */
-const LIVE = { url: "/api/live" };
+const LIVE_URL = "/api/live";
 
 const SETTINGS: ShellNavItem = {
 	to: "/settings",
@@ -128,14 +128,22 @@ export function AppFrame({
 	viewer,
 	nav,
 	children = <Outlet />,
+	refresh,
+	after,
 	...slots
 }: ShellSlots & {
 	viewer: Viewer;
 	/** the app's sections, in order; Settings is added by the frame */
 	nav: readonly ShellNavItem[];
 	children?: React.ReactNode;
+	/** reads the data again after a change, for screens fed by a store on the device; without it the
+	 * route loaders run again. A function that never changes */
+	refresh?: () => unknown;
+	/** what draws nothing in the page and lives as long as the shell (an announcement, a listener) */
+	after?: React.ReactNode;
 }) {
 	const { label } = viewer;
+	const live = useMemo(() => ({ url: LIVE_URL, refresh }), [refresh]);
 	const navigate = useNavigate();
 	// a page drawn by the server: the access check may not run again while it hydrates, so the device is
 	// claimed here too (nothing happens when the check already did), and the check is not asked again
@@ -184,8 +192,13 @@ export function AppFrame({
 				label={label}
 				timeZone={viewer.timeZone}
 				session={SESSION}
-				live={LIVE}
-				after={<PushBridge />}
+				live={live}
+				after={
+					<>
+						<PushBridge />
+						{after}
+					</>
+				}
 			>
 				{children}
 			</AppShell>

@@ -1,0 +1,391 @@
+@import "@lifewright/app/styles.css";
+@import "streamdown/styles.css";
+@source not "../.output";
+@source "../node_modules/streamdown/dist/*.js";
+
+/* The accent of module.json, a little deeper than the palette derived from its hue, and the tokens only
+   this app has. A variable set in :root here is set in .dark too, or the light value would win over the
+   theme's dark one. */
+:root {
+	--primary: oklch(0.55 0.19 32);
+	--primary-strong: oklch(0.5 0.19 32);
+	--primary-soft: color-mix(in oklab, var(--primary) 11%, transparent);
+	/* focus rings are neutral: a red ring reads like a validation error */
+	--ring: color-mix(in oklab, var(--foreground) 55%, var(--background));
+	/* the chat: the composer card and the person's message bubble */
+	--composer: #ffffff;
+	--message-surface: #efefec;
+	--shadow-composer:
+		0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px -12px rgb(0 0 0 / 14%);
+	/* behind white text (the tick button, the switches) */
+	--success-fill: #0a7d55;
+	--link: oklch(0.5 0.17 32);
+	--lane: 46rem;
+}
+
+.dark {
+	/* same hue as light mode (32), only lighter, so the brand does not change identity between themes */
+	--primary: oklch(0.66 0.18 32);
+	--primary-strong: oklch(0.74 0.15 34);
+	--primary-foreground: #160a05;
+	--primary-soft: color-mix(in oklab, var(--primary) 16%, transparent);
+	--ring: color-mix(in oklab, var(--foreground) 55%, var(--background));
+	--composer: #161618;
+	--message-surface: #1c1c1f;
+	--shadow-composer:
+		0 0 0 1px rgb(255 255 255 / 3%), 0 14px 32px -18px rgb(0 0 0 / 80%);
+	--success-fill: #0a7d55;
+	--link: oklch(0.76 0.14 40);
+}
+
+@theme inline {
+	--color-message: var(--message-surface);
+	--color-success-fill: var(--success-fill);
+	--color-link: var(--link);
+	--text-2xs: 0.6875rem;
+	--text-2xs--line-height: 1rem;
+}
+
+/* No native browser scrollbar anywhere: scrolling regions use the ScrollArea component, which draws
+   its own bar. Small inner boxes (code, tables, menus) still scroll by touch, wheel and keyboard. */
+* {
+	scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+	display: none;
+}
+
+/* Thin, quiet scrollbars */
+.scroll-quiet {
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--foreground) 16%, transparent)
+		transparent;
+}
+
+/* Composer: a solid card (white in light mode), never the grey input fill */
+.composer {
+	background: var(--composer);
+}
+
+/* The page scroller of the shell (#page-scroll, @lifewright/ui/app-shell) under a sticky header: focus,
+   anchors and scrollIntoView stop below it. A scroll margin on the content, not a scroll padding on
+   the scroller: the sticky parts would sit inside the padding, and focusing the gear or a tab would
+   scroll the page back up. `--pin-h` is the height that stays pinned: the header, or the header and
+   the screen tabs. */
+@layer components {
+	#page-scroll {
+		--pin-h: calc(env(safe-area-inset-top) + 4rem);
+	}
+	#page-scroll:has([data-pinned-tabs]) {
+		--pin-h: calc(env(safe-area-inset-top) + 7.5rem);
+	}
+	@media (min-width: 1024px) {
+		#page-scroll:has([data-pinned-tabs]) {
+			--pin-h: 8.5rem;
+		}
+	}
+	#page-scroll
+		:not(
+			[data-page-header],
+			[data-page-header] *,
+			[data-pinned-tabs],
+			[data-pinned-tabs] *
+		) {
+		scroll-margin-top: calc(var(--pin-h) + 0.75rem);
+	}
+}
+
+/* What the toasts keep clear of on a phone: the tab bar, the dock (the rest timer, the Resume bar) and,
+   on a chat, the composer. */
+:root {
+	--toast-bottom: calc(
+		var(--tabbar-space) + var(--dock-h, 0px) + var(--toast-lift, 0.75rem)
+	);
+}
+html:has(#composer) {
+	--toast-lift: calc(var(--composer-h, 6.5rem) + 0.25rem);
+}
+
+/* The video pane docked on the right of a wide screen (video-panel.tsx, --pane-w): the dock stays
+   left of it */
+[data-shell-dock] {
+	right: var(--pane-w, 0px);
+}
+
+.pulse-dot {
+	animation: pulse-dot 1.6s var(--ease-standard) infinite;
+}
+@keyframes pulse-dot {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.45;
+		transform: scale(0.85);
+	}
+}
+
+.panel-in {
+	animation: panel-in 320ms var(--ease-drawer) both;
+}
+@keyframes panel-in {
+	from {
+		transform: translateX(24px);
+		opacity: 0;
+	}
+	to {
+		transform: none;
+		opacity: 1;
+	}
+}
+
+/* Answer typography */
+.answer {
+	font-size: 0.9375rem;
+	line-height: 1.7;
+	color: color-mix(in srgb, var(--foreground) 92%, transparent);
+}
+.answer > * + * {
+	margin-top: 0.75rem;
+}
+.answer p,
+.answer li {
+	text-wrap: pretty;
+}
+/* the last word, its punctuation and the chip that follows never break apart (the chip is an atomic
+   inline, so a word joiner alone does not stop Chrome from wrapping it to a line of its own) */
+.answer .cite-glue {
+	white-space: nowrap;
+}
+.answer strong {
+	font-weight: 600;
+	color: var(--foreground);
+}
+/* "Not from your coach directly:": the one part of an answer that is not theirs reads as a label at a
+   glance */
+.answer .uncited {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	margin-right: 0.125rem;
+	padding: 0.0625rem 0.5rem;
+	border-radius: 9999px;
+	background: var(--muted);
+	color: var(--muted-foreground);
+	font-size: 0.8125em;
+	font-weight: 500;
+	line-height: 1.5;
+	vertical-align: 0.0625em;
+}
+.answer .uncited::before {
+	content: "";
+	width: 0.75rem;
+	height: 0.75rem;
+	background: currentColor;
+	-webkit-mask: var(--icon-lightbulb) center / contain no-repeat;
+	mask: var(--icon-lightbulb) center / contain no-repeat;
+}
+:root {
+	--icon-lightbulb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5'/%3E%3Cpath d='M9 18h6'/%3E%3Cpath d='M10 22h4'/%3E%3C/svg%3E");
+}
+.answer h1,
+.answer h2,
+.answer h3,
+.answer h4 {
+	font-weight: 600;
+	line-height: 1.35;
+	color: var(--foreground);
+	margin-top: 1.25rem;
+	margin-bottom: 0.375rem;
+	letter-spacing: -0.01em;
+}
+.answer h1 {
+	font-size: 1.25rem;
+}
+.answer h2 {
+	font-size: 1.125rem;
+}
+.answer h3,
+.answer h4 {
+	font-size: 1.0625rem;
+}
+.answer h1 + *,
+.answer h2 + *,
+.answer h3 + *,
+.answer h4 + * {
+	margin-top: 0;
+}
+.answer ul,
+.answer ol {
+	padding-left: 1.25rem;
+}
+.answer ul {
+	list-style: disc;
+}
+.answer ol {
+	list-style: decimal;
+}
+.answer li + li {
+	margin-top: 0.375rem;
+}
+.answer li > p + p {
+	margin-top: 0.25rem;
+}
+.answer li::marker {
+	color: var(--subtle-foreground);
+}
+.answer a:not([data-cite]) {
+	color: var(--link);
+	text-decoration: none;
+}
+.answer a:not([data-cite]):hover {
+	text-decoration: underline dotted;
+	text-underline-offset: 3px;
+}
+.answer code:not(pre code) {
+	font-family: var(--font-mono);
+	font-size: 0.85em;
+	background: color-mix(in srgb, var(--foreground) 8%, transparent);
+	border-radius: 4px;
+	padding: 0.1em 0.35em;
+}
+.answer blockquote {
+	border-left: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+	padding-left: 0.9rem;
+	color: var(--muted-foreground);
+}
+.answer hr {
+	border-color: var(--border);
+	margin: 1.25rem 0;
+}
+/* Tables: natural height (no inner vertical scroll), horizontal scroll only, with an edge fade */
+.answer .md-table-scroll {
+	overflow-x: auto;
+	overflow-y: visible;
+	overscroll-behavior-x: contain;
+	scrollbar-width: thin;
+	border-radius: 0.75rem;
+	box-shadow: inset 0 0 0 1px var(--border);
+}
+.answer .md-table-scroll[data-more-right] {
+	mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+}
+.answer .md-table-scroll[data-more-left] {
+	mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+}
+.answer .md-table-scroll[data-more-left][data-more-right] {
+	mask-image: linear-gradient(
+		to right,
+		transparent,
+		#000 2.5rem,
+		#000 calc(100% - 2.5rem),
+		transparent
+	);
+}
+.answer table {
+	font-size: 0.875rem;
+	line-height: 1.55;
+	width: 100%;
+	border-collapse: collapse;
+}
+.answer thead {
+	background: color-mix(in srgb, var(--foreground) 3%, transparent);
+}
+.answer th {
+	font-weight: 600;
+	text-align: left;
+	color: var(--foreground);
+	white-space: nowrap;
+}
+.answer th,
+.answer td {
+	padding: 0.55rem 0.75rem;
+	vertical-align: top;
+	min-width: 6rem;
+}
+.answer tr + tr td,
+.answer tbody tr:first-child td {
+	border-top: 1px solid var(--border);
+}
+.answer td:first-child {
+	font-weight: 500;
+	color: var(--foreground);
+}
+/* Narrow lanes (phones, or a tablet with the player open): tables of 3+ columns become one card per
+   row, each value labelled with its column. Keyed to the conversation lane, not the viewport. */
+@container lane (max-width: 34rem) {
+	.answer .md-table-scroll[data-stack] {
+		overflow: visible;
+		box-shadow: none;
+		border-radius: 0;
+		mask-image: none;
+	}
+	.answer [data-stack] thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	.answer [data-stack] table,
+	.answer [data-stack] tbody,
+	.answer [data-stack] tr,
+	.answer [data-stack] td {
+		display: block;
+		width: 100%;
+	}
+	.answer [data-stack] tr {
+		border-radius: 0.75rem;
+		box-shadow: inset 0 0 0 1px var(--border);
+		background: var(--card);
+		padding: 0.7rem 0.85rem;
+	}
+	.answer [data-stack] tr + tr {
+		margin-top: 0.5rem;
+	}
+	.answer [data-stack] td,
+	.answer [data-stack] tr + tr td,
+	.answer [data-stack] tbody tr:first-child td {
+		border: 0;
+		padding: 0.15rem 0;
+		min-width: 0;
+	}
+	.answer [data-stack] td:first-child {
+		font-size: 0.9375rem;
+		font-weight: 600;
+		padding-bottom: 0.3rem;
+	}
+	.answer [data-stack] td:not(:first-child)[data-label]::before {
+		/* alt text "": the cell already has its column header, screen readers must not read it twice */
+		content: attr(data-label);
+		content: attr(data-label) / "";
+		display: block;
+		font-size: 0.6875rem;
+		font-weight: 500;
+		letter-spacing: 0.03em;
+		text-transform: uppercase;
+		color: var(--muted-foreground);
+	}
+	/* a "Source" cell holding only chips: no label, the chips read as the row's citation */
+	.answer
+		[data-stack]
+		td:not(:first-child)[data-label][data-chips-only]::before {
+		display: none;
+	}
+	.answer [data-stack] td[data-chips-only] {
+		padding-top: 0.35rem;
+	}
+	.answer [data-stack] td[data-chips-only] [data-cite]:first-child {
+		margin-left: 0;
+	}
+}
+
+/* Reduced motion: this app's own animations, by name (the shared ones are the frame's) */
+@media (prefers-reduced-motion: reduce) {
+	.panel-in,
+	.pulse-dot {
+		animation: none;
+	}
+}

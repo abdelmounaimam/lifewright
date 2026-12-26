@@ -185,6 +185,17 @@ export function createKnowledge({ knowledgePacks: packs }: KnowledgeTables) {
 					})),
 				),
 
+			/**
+			 * Each subject whole, with its search: for an app that works on the statements themselves (every one
+			 * of a text, every one that names a thing). The same objects as long as the version is the same.
+			 */
+			packs: async () =>
+				(await open()).map(({ subject, pack, search }) => ({
+					subject,
+					pack,
+					search: (words: string) => search()(words),
+				})),
+
 			/** The positions of today in a few pages, and how much there is on each topic. */
 			overview: async ({ subject }: { subject?: string } = {}) =>
 				(await open(subject)).map(({ subject, pack }) => ({
@@ -205,8 +216,34 @@ export type Knowledge = ReturnType<ReturnType<typeof createKnowledge>>;
 // ---- for Claude ----
 
 const LANGUAGES = new Intl.DisplayNames("en", { type: "language" });
+
+/**
+ * A name or a title of a pack, as a sentence of the app may hold it: strangers wrote it, and a sentence of
+ * the app is read as its rules. One line, so that it opens no paragraph of its own, and short.
+ */
+export function nameLine(text: string, most = 80): string {
+	const line = text
+		.replace(/[\s\p{Cc}\u202A-\u202E\u2066-\u2069]+/gu, " ")
+		.trim();
+	const letters = Array.from(line);
+	return letters.length > most
+		? `${letters
+				.slice(0, most - 1)
+				.join("")
+				.trimEnd()}…`
+		: line;
+}
+/** Several of them. */
+const NAMES_SHOWN = 12;
+export const nameLines = (all: string[], most?: number) => [
+	...all.slice(0, NAMES_SHOWN).map((x) => nameLine(x, most)),
+	...(all.length > NAMES_SHOWN ? [`${all.length - NAMES_SHOWN} more`] : []),
+];
+
 const whose = ({ subject, about }: Held) =>
-	`${about.name} (${subject}): ${about.voices.map((v) => v.name).join(", ")}`;
+	`${nameLine(about.name)} (${subject}): ${nameLines(about.voices.map((v) => v.name)).join(", ")}`;
+const notCoveredBy = (about: Subject) =>
+	nameLines(about.notCovered, 120).join("; ") || "not written";
 
 /** What an assistant is told when the app holds something, after the app's own rules. */
 export const knowledgeRules = (held: Held[]) =>
@@ -252,7 +289,7 @@ export function knowledgeTools(held: Held[]) {
 			.filter((h) => !of || h.subject === of)
 			.map(
 				({ about }) =>
-					`Not covered by ${about.name}: ${about.notCovered.join("; ") || "not written"}.`,
+					`Not covered by ${nameLine(about.name)}: ${notCoveredBy(about)}.`,
 			)
 			.join(" ");
 	type Me = { knowledge: Knowledge };
@@ -292,13 +329,18 @@ export function knowledgeTools(held: Held[]) {
 			run: async (args: { subject?: string; topic?: string }, me: Me) => {
 				const all = await me.knowledge.overview(args);
 				const topics = all.flatMap((o) =>
-					o.topics.map((t) => `  ${t.name} (${t.statements}): ${t.what}`),
+					o.topics.map(
+						(t) => `  ${t.name} (${t.statements}): ${nameLine(t.what, 200)}`,
+					),
 				);
 				if (args.topic === undefined)
 					return say(
 						[
 							...all.flatMap(({ subject, about, synthesis }) => [
-								`${about.name} (${subject}), from ${about.voices.map((v) => `${v.name} (${v.who})`).join(", ")}. Not covered: ${about.notCovered.join("; ") || "not written"}.`,
+								`${nameLine(about.name)} (${subject}), from ${nameLines(
+									about.voices.map((v) => `${nameLine(v.name)} (${v.who})`),
+									200,
+								).join(", ")}. Not covered: ${notCoveredBy(about)}.`,
 								synthesis,
 							]),
 							"Topics:",

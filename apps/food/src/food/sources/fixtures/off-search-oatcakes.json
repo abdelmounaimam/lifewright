@@ -1,0 +1,188 @@
+{
+	"hits": [
+		{
+			"code": "00303705",
+			"brands": [
+				"xx:Simply M&S"
+			],
+			"quantity": "300g",
+			"product_quantity": 300.0,
+			"product_quantity_unit": "g",
+			"serving_quantity": 12.5,
+			"serving_size": "12.5g",
+			"nutrition_data_per": "100g",
+			"nutriments": {
+				"energy-kcal_100g": 463.0,
+				"energy-kj_100g": 1936.8,
+				"fat_100g": 20.5,
+				"saturated-fat_100g": 5.5,
+				"carbohydrates_100g": 56.5,
+				"sugars_100g": 2.4,
+				"proteins_100g": 9.8,
+				"fiber_100g": 6.4,
+				"salt_100g": 1.3,
+				"sodium_100g": 0.52
+			},
+			"product_name": "Oatcakes",
+			"product_name_en": "Oatcakes",
+			"generic_name_en": "",
+			"image_front_small_url": "https://images.openfoodfacts.org/images/products/00303705/front_en.6.200.jpg",
+			"_score": 16.871428
+		},
+		{
+			"code": "23220072",
+			"brands": [
+				"xx:nairn"
+			],
+			"product_name": "Oatcakes",
+			"product_name_en": "Oatcakes",
+			"image_front_small_url": "https://images.openfoodfacts.org/images/products/23220072/front_en.3.200.jpg",
+			"_score": 16.857046
+		},
+		{
+			"code": "5010589562801",
+			"brands": [
+				"xx:north-staffs"
+			],
+			"quantity": "6 oatcakes",
+			"serving_quantity": 67.0,
+			"serving_size": "67 g",
+			"nutrition_data_per": "100g",
+			"nutriments": {
+				"energy-kcal_100g": 187.0,
+				"energy-kj_100g": 791.0,
+				"fat_100g": 3.5,
+				"saturated-fat_100g": 0.31,
+				"carbohydrates_100g": 31.2,
+				"sugars_100g": 0.2,
+				"proteins_100g": 5.8,
+				"fiber_100g": 3.9,
+				"salt_100g": 1.1,
+				"sodium_100g": 0.44
+			},
+			"product_name": "Oatcakes",
+			"product_name_en": "Oatcakes",
+			"generic_name_en": "",
+			"image_front_small_url": "https://images.openfoodfacts.org/images/products/501/058/956/2801/front_en.3.200.jpg",
+			"_score": 16.857046
+		},
+		{
+			"code": "5054070234136",
+			"brands": [
+				"xx:Asda"
+			],
+			"quantity": "250g",
+			"product_quantity": 250.0,
+			"product_quantity_unit": "g",
+			"nutrition_data_per": "100g",
+			"nutriments": {
+				"energy-kcal_100g": 428.0,
+				"energy-kj_100g": 1794.0,
+				"fat_100g": 15.0,
+				"saturated-fat_100g": 1.8,
+				"carbohydrates_100g": 54.0,
+				"sugars_100g": 0.8,
+				"proteins_100g": 13.0,
+				"fiber_100g": 13.0,
+				"salt_100g": 1.1,
+				"sodium_100g": 0.44
+			},
+			"product_name": "Oatcakes",
+			"product_name_en": "Oatcakes",
+			"generic_name_en": "",
+			"image_front_small_url": "https://images.openfoodfacts.org/images/products/505/407/023/4136/front_en.15.200.jpg",
+			"_score": 16.857046
+		},
+		{
+			"code": "5014241001301",
+			"quantity": "200 g",
+			"product_quantity": 200.0,
+			"product_quantity_unit": "g",
+			"nutrition_data_per": "100g",
+			"nutriments": {
+				"energy-kcal_100g": 488.0,
+				"energy-kj_100g": 2050.0,
+				"fat_100g": 21.59,
+				"saturated-fat_100g": 6.7,
+				"carbohydrates_100g": 65.8,
+				"sugars_100g": 4.6,
+				"proteins_100g": 6.6,
+				"fiber_100g": 5.8,
+				"salt_100g": 1.8,
+				"sodium_100g": 0.72
+			},
+			"product_name": "Oatcakes",
+			"product_name_en": "Oatcakes",
+			"generic_name_en": "",
+			"image_front_small_url": "https://images.openfoodfacts.org/images/products/501/424/100/1301/front_en.10.200.jpg",
+			"_score": 16.753046
+		},
+		{
+			"code": "0612322001223",
+			"brands": [
+				"xx:nairn-s"
+			],
+			"quantity": "200 g",
+			"product_quantity": 200.0,
+			"product_quantity_unit": "g",
+			"nutrition_data_per": "100g",
+			"nutriments": {
+				"energy-kcal_100g": 486.0,
+				"energy-kj_100g": 1970.7,
+				"fat_100g": 24.5,
+				"saturated-fat_100g": 10.3,
+				"carbohydrates_100g": 50.5,
+				"sugars_100g": 1.1,
+				"proteins_100g": 12.1,
+				"salt_100g": 1.47,
+				"sodium_100g": 0.588
+			},
+			"product_name": "Oatcakes",
+			"product_name_en": "Oatcakes",
+			"image_front_small_url": "https://images.openfoodfacts.org/images/products/061/232/200/1223/front_en.3.200.jpg",
+			"_score": 16.643288
+		},
+		{
+			"code": "4056489046585",
+			"brands": [
+				"xx:lidl"
+			],
+			"quantity": "25 g",
+			"product_quantity": 25.0,
+			"product_quantity_unit": "g",
+			"nutrition_data_per": "100g",
+			"product_name": "Oatcakes",
+			"product_name_en": "Oatcakes",
+			"_score": 16.643288
+		},
+		{
+			"code": "5015168000026",
+			"brands": [
+				"xx:Stockan's"
+			],
+			"quantity": "200 g",
+			"product_quantity": 200.0,
+			"product_quantity_unit": "g",
+			"serving_quantity": 25.0,
+			"serving_size": "1 portion (25 g)",
+			"nutrition_data_per": "100g",
+			"nutriments": {
+				"energy-kcal_100g": 244.5,
+				"energy-kj_100g": 2050.4,
+				"fat_100g": 18.2,
+				"saturated-fat_100g": 6.7,
+				"carbohydrates_100g": 68.0,
+				"sugars_100g": 2.1,
+				"proteins_100g": 9.8,
+				"fiber_100g": 6.8,
+				"salt_100g": 0.003075,
+				"sodium_100g": 0.00123
+			},
+			"product_name": "Oatcakes",
+			"product_name_en": "Oatcakes",
+			"generic_name_en": "",
+			"image_front_small_url": "https://images.openfoodfacts.org/images/products/501/516/800/0026/front_en.37.200.jpg",
+			"_score": 16.643288
+		}
+	]
+}

@@ -20,6 +20,8 @@ function readLocal(): string | null {
 		return null;
 	}
 }
+/** The address this device gets its notifications at, or null when they are off here. */
+export const pushEndpoint = () => readLocal();
 function writeLocal(endpoint: string | null) {
 	try {
 		if (endpoint) localStorage.setItem(KEY, endpoint);

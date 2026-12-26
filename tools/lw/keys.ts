@@ -4,11 +4,15 @@
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
+import { homedir } from "node:os";
 
 import type { Module, Need } from "@lifewright/core/module";
 
+// by its path: this file is read before anything is installed
+import { tidyPem } from "../../packages/core/src/pem.ts";
 import { readLocal, writeLocal } from "./local.ts";
 import { Refusal, ROOT } from "./shell.ts";
 
@@ -37,6 +41,36 @@ export const missingKeys = (m: Module, root = ROOT) => {
 		.filter((name) => !have[name]);
 };
 
+/** A key of several lines, which often comes as a file. */
+const ofLines = (name: string) => /(_PRIVATE_KEY|_PEM)$/.test(name);
+/** Not a secret: read back while it is typed, a bank's name must be spelled right. */
+const inClear = (name: string) => /_(ID|NAME|COUNTRY)$/.test(name);
+
+/** The text of the file a person named instead of its content. */
+function fileNamed(path: string): string | null {
+	const at = path.replace(/^["']|["']$/g, "").replace(/^~(?=[/\\])/, homedir());
+	try {
+		return statSync(at).size <= LONGEST ? readFileSync(at, "utf8") : null;
+	} catch {
+		return null;
+	}
+}
+
+/** What is kept for a variable: for a key of several lines always the key itself, whole. The path of a file
+ * would mean nothing where the app runs. */
+function valueOf(name: string, typed: string): string {
+	const text = typed.trim();
+	if (!ofLines(name)) return text;
+	const key = tidyPem(text) ?? tidyPem(fileNamed(text) ?? "");
+	if (!key)
+		throw new Refusal(
+			`${name} is not a whole key. Choose the file you were given, or paste all of it, from the line that starts with -----BEGIN to the one that starts with -----END.`,
+		);
+	return key.trim();
+}
+
+/** Keeps what was typed and returns the names given. A key that cannot be one is refused, and then nothing
+ * is kept. */
 export function saveKeys(
 	m: Module,
 	given: Record<string, string>,
@@ -47,7 +81,7 @@ export function saveKeys(
 	const all = readLocal<Keys>(root, FILE, {});
 	all[m.id] = {
 		...all[m.id],
-		...Object.fromEntries(names.map((n) => [n, given[n].trim()])),
+		...Object.fromEntries(names.map((n) => [n, valueOf(n, given[n])])),
 	};
 	writeLocal(root, FILE, all);
 	return names;
@@ -63,26 +97,42 @@ const page = (title: string, body: string) => `<!doctype html>
 :root{color-scheme:light dark}
 body{font:17px/1.5 system-ui;max-width:32rem;margin:3rem auto;padding:0 1.25rem}
 label{display:block;margin:1.25rem 0 .25rem;font-weight:600}
-input{font:inherit;width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #8886;border-radius:.6rem}
+input,textarea{font:inherit;width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #8886;border-radius:.6rem}
+textarea{font:13px/1.4 ui-monospace,monospace}input[type=file]{margin-top:.5rem}
+li{margin:.5rem 0}
 button{font:inherit;font-weight:600;margin-top:1.5rem;padding:.7rem 1.4rem;border:0;border-radius:.6rem;background:#0a66d8;color:#fff}
 p{margin:.25rem 0}small{opacity:.75}
 </style>
 <h1>${esc(title)}</h1>${body}</html>`;
 
+/** One variable: a line, hidden when it is a secret, or a box and a file for a key of several lines. */
+function fieldOf(name: string, given: boolean) {
+	const hint = given ? "Already given: leave empty to keep it" : "";
+	const of = `id="${name}" name="${name}" autocomplete="off" placeholder="${hint}"`;
+	const label = `<label for="${name}">${esc(name)}</label>`;
+	return ofLines(name)
+		? `${label}<textarea ${of} rows="6" spellcheck="false"></textarea><input type="file" data-for="${name}" aria-label="${esc(name)}, from a file">`
+		: `${label}<input ${of} type="${inClear(name) ? "text" : "password"}">`;
+}
+
+/** The file stays in the page: its text goes in the box above it. */
+const READ_FILES = `<script>
+for (const file of document.querySelectorAll("input[type=file]"))
+	file.onchange = async () => {
+		if (file.files[0])
+			document.getElementById(file.dataset.for).value = await file.files[0].text();
+	};
+</script>`;
+
 const formOf = (needs: Need[], have: Record<string, string>) =>
 	`<form method="post">${needs
 		.map(
 			(n) =>
-				`<section><h2>${esc(n.what)}</h2><p>${esc(n.why)}</p><p><small>Cost: ${esc(n.cost)}.${n.url ? ` <a href="${esc(n.url)}" target="_blank" rel="noreferrer">Where to get it</a>` : ""}</small></p>${n.env
-					.map(
-						(name) =>
-							`<label for="${name}">${esc(name)}</label><input id="${name}" name="${name}" type="password" autocomplete="off" placeholder="${have[name] ? "Already given: leave empty to keep it" : ""}">`,
-					)
-					.join("")}</section>`,
+				`<section><h2>${esc(n.what)}</h2><p>${esc(n.why)}</p><p><small>Cost: ${esc(n.cost)}.${n.url ? ` <a href="${esc(n.url)}" target="_blank" rel="noreferrer">Where to get it</a>` : ""}</small></p>${n.steps.length ? `<ol>${n.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}${n.env.map((name) => fieldOf(name, Boolean(have[name]))).join("")}</section>`,
 		)
 		.join(
 			"",
-		)}<button>Save</button></form><p><small>Kept on this computer only, for this app only. Your assistant does not see what you type here.</small></p>`;
+		)}<button>Save</button></form><p><small>Kept on this computer only, for this app only. Your assistant does not see what you type here.</small></p>${READ_FILES}`;
 
 async function bodyOf(request: IncomingMessage) {
 	let text = "";
@@ -133,8 +183,8 @@ export function askKeys(
 					`Keys for ${m.name}`,
 					formOf(needs, keysOf(m, root)),
 				);
-			bodyOf(request).then(
-				(form) => {
+			bodyOf(request)
+				.then((form) => {
 					const names = saveKeys(m, Object.fromEntries(form), root);
 					answer(
 						200,
@@ -142,9 +192,14 @@ export function askKeys(
 						"<p>You can close this page and go back to your assistant.</p>",
 					);
 					finish(() => done(names));
-				},
-				() => answer(400, "That did not work", "<p>Go back and try again.</p>"),
-			);
+				})
+				.catch((err: unknown) =>
+					answer(
+						400,
+						"That did not work",
+						`<p>${err instanceof Refusal ? `${esc(err.message)} ` : ""}Go back and try again.</p>`,
+					),
+				);
 		});
 		const timer = setTimeout(
 			() =>
