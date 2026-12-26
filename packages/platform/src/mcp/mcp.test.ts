@@ -59,7 +59,7 @@ const ctx = {
 };
 
 test("a tool gets the caller and its arguments; answers go through forChat", async () => {
-	const c = await connectInMemory(mcp().buildServer(ctx));
+	const c = await connectInMemory(await mcp().buildServer(ctx));
 	try {
 		const r = await c.call("echo", { word: "hi" });
 		assert.equal(r.error, false);
@@ -72,7 +72,7 @@ test("a tool gets the caller and its arguments; answers go through forChat", asy
 });
 
 test("an unknown argument is refused with its name; a crash is a generic refusal", async () => {
-	const c = await connectInMemory(mcp().buildServer(ctx));
+	const c = await connectInMemory(await mcp().buildServer(ctx));
 	const error = console.error;
 	console.error = () => {};
 	try {
@@ -90,9 +90,9 @@ test("an unknown argument is refused with its name; a crash is a generic refusal
 	}
 });
 
-test("two tools of one name are refused", () => {
-	assert.throws(
-		() => mcp([echo, echo]).buildServer(ctx),
+test("two tools of one name are refused", async () => {
+	await assert.rejects(
+		mcp([echo, echo]).buildServer(ctx),
 		/two tools named echo/,
 	);
 });

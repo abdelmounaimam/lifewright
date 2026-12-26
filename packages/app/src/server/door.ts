@@ -1,4 +1,5 @@
-// The door of the person's own computer: /api/backup and /api/computer. Closed unless BACKUP_TOKEN is set.
+// The door of the person's own computer: /api/backup, /api/computer and /api/knowledge. Closed unless
+// BACKUP_TOKEN is set.
 // The token is shared with the `lw` command and nobody else: it opens the data of everyone who uses the
 // app, so no screen and no assistant ever gets it.
 

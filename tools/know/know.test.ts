@@ -1,14 +1,27 @@
 // A small subject from its first file to the value an app receives, with the commands the assistant runs.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
 
 import type { Distilled, Statement } from "@lifewright/core/knowledge";
+import { moduleSchema } from "@lifewright/core/module";
+import { profileSchema } from "@lifewright/core/profile";
+import type { Entry } from "@lifewright/core/registry";
 
 import { formatText, parseText, writeJson } from "./base.ts";
+import { knowledgeToSay } from "./give.ts";
 import { know, slicesOf } from "./know.ts";
 import { pack } from "./pack.ts";
 
@@ -18,9 +31,62 @@ after(() => rmSync(root, { recursive: true, force: true }));
 afterEach(() => {
 	process.exitCode = 0;
 });
+/** An app that is online, as far as the command knows: what it is sent, it holds. */
+const held = new Map<string, string>();
+const app = createServer((req, res) => {
+	const subject = new URL(req.url ?? "", "http://x").searchParams.get(
+		"subject",
+	);
+	const hashOf = (pack: string) =>
+		createHash("sha256").update(pack).digest("hex");
+	const answer = (body: unknown) => res.end(JSON.stringify(body));
+	let body = "";
+	req.on("data", (some) => (body += some));
+	req.on("end", () => {
+		if (!subject)
+			return answer({
+				held: [...held].map(([subject, pack]) => ({
+					subject,
+					hash: hashOf(pack),
+				})),
+			});
+		if (req.method === "DELETE")
+			return answer({ removed: held.delete(subject) });
+		held.set(subject, body);
+		answer({ hash: hashOf(body) });
+	});
+});
+const garden: Entry = {
+	origin: "extensions",
+	path: "extensions/my_garden",
+	module: moduleSchema.parse({
+		version: 1,
+		id: "my_garden",
+		name: "Garden",
+		tagline: "What grows.",
+		kinds: ["app"],
+		status: "ready",
+		app: { port: 3401, accent: 1, connector: true },
+	}),
+};
+const person = {
+	language: "en",
+	locale: "en-CA",
+	timeZone: "America/Toronto",
+	country: "CA",
+	currency: "CAD",
+};
+const profile = profileSchema.parse({
+	version: 1,
+	owner: "sam",
+	modules: ["my_garden"],
+	people: { sam: { ...person, name: "Sam" }, kim: { ...person, name: "Kim" } },
+});
 const run = async (...args: string[]) => {
 	const said: string[] = [];
-	await know(args, (t) => said.push(t), root);
+	const say = (text: string) => void said.push(text);
+	const apps = async () => ({ profile, apps: [garden] });
+	await know(args, { say, apps, sameSecrets: async () => {} }, root);
 	return said.join("\n");
 };
 const inside = (...path: string[]) =>
@@ -215,6 +281,69 @@ test("the questions measure the search, and the app receives everything but the 
 	assert.equal(packed.statements.length, 3);
 	assert.equal(packed.synthesis, "Water when dry (late#1).");
 	assert.doesNotMatch(JSON.stringify(packed), /So it goes on the balcony/);
+});
+
+test("an app gets it once the check is clean, and an older version is said", async () => {
+	await new Promise<void>((done) => app.listen(0, "127.0.0.1", done));
+	after(() => app.close());
+	const { port } = app.address() as AddressInfo;
+	const url = `http://127.0.0.1:${port}`;
+	mkdirSync(join(root, "profile"));
+	writeJson(join(root, "profile", "hosting.json"), {
+		version: 1,
+		provider: "railway",
+		project: "p",
+		environment: "e",
+		apps: { my_garden: { service: "s", url, live: true } },
+	});
+	const src = join(root, "extensions", "my_garden", "src");
+	mkdirSync(src, { recursive: true });
+	writeFileSync(
+		join(src, "rules.ts"),
+		'export const DRY = "late#1", SUNDAY = "early#1", GONE = "early#9";',
+	);
+	const giveIt = () => run("give", "plants", "my_garden");
+	const synthesis = (text: string) =>
+		writeFileSync(inside("SYNTHESIS.md"), `${text}\n`);
+
+	synthesis("Water when dry (late#7).");
+	await assert.rejects(giveIt(), /1 problems/);
+	assert.equal(held.size, 0, "nothing is sent before the check is clean");
+	synthesis("Water when dry (late#1).");
+	const said = await giveIt();
+	assert.match(said, /Garden holds Plants now: 3 statements from 2 texts/);
+	assert.match(said, /can question it: Sam, Kim/);
+	assert.match(said, /Ana Verde: Pots are watered when/);
+	assert.match(said, /REPLACED, never as advice/);
+	assert.match(said, /NOT THERE: early#9/);
+	assert.equal(held.get("plants"), JSON.stringify(pack("plants", root)));
+	assert.match(await run("status", "plants"), /my_garden holds this version/);
+	assert.equal(knowledgeToSay(["my_garden"], root), null);
+
+	// a file that is written again as it was is no new version
+	synthesis("Water when dry (late#1).");
+	assert.equal(knowledgeToSay(["my_garden"], root), null);
+	synthesis("Water when the soil is dry (late#1).");
+	assert.match(
+		knowledgeToSay(["my_garden"], root) ?? "",
+		/my_garden holds an older version of plants.*know give plants my_garden/,
+	);
+	assert.equal(knowledgeToSay(["other"], root), null, "an app not used now");
+	assert.match(await run("status", "plants"), /holds an older version/);
+	const older = held.get("plants") ?? "";
+	assert.match(await giveIt(), /took the place of what was given on/);
+	held.set("plants", older);
+	assert.match(
+		await run("status", "plants"),
+		/holds an older version/,
+		"a restore brought it back: the app is asked, not the note",
+	);
+
+	assert.match(await run("take-back", "plants", "my_garden"), /any more/);
+	assert.equal(held.size, 0);
+	assert.doesNotMatch(await run("status", "plants"), /my_garden/);
+	assert.match(await run("take-back", "plants", "my_garden"), /did not hold/);
+	await assert.rejects(run("give", "plants"), /Usage/);
 });
 
 test("a text is written so that it reads back the same, whatever it holds", () => {

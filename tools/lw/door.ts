@@ -1,5 +1,5 @@
-// The door that an app keeps for this computer: /api/backup and /api/computer, opened by a token that only
-// this computer has.
+// The door that an app keeps for this computer: /api/backup, /api/computer and /api/knowledge, opened by a
+// token that only this computer has.
 
 import { adoptFromServer } from "./railway.ts";
 import { secretsFor } from "./secrets.ts";
@@ -14,7 +14,7 @@ export class Unreachable extends Refusal {}
 export async function askDoor(
 	id: string,
 	address: string,
-	door: "backup" | "computer",
+	door: "backup" | "computer" | "knowledge" | `knowledge?subject=${string}`,
 	root = ROOT,
 	{ method = "GET", body }: { method?: string; body?: string } = {},
 ): Promise<string> {
@@ -34,7 +34,11 @@ export async function askDoor(
 		throw new Unreachable(`${id} does not answer at ${address}.`);
 	}
 	if (res.ok) return said;
-	let why = `it answered ${res.status}`;
+	const [name] = door.split("?");
+	let why =
+		res.status === 404
+			? `it has no /api/${name}. Either the version that runs is older than this copy (pnpm lw start ${id}, or pnpm lw deploy ${id} if it is online), or its code has no src/routes/api/${name}.ts: copy it from templates/app first`
+			: `it answered ${res.status}`;
 	try {
 		why = (JSON.parse(said) as { error: string }).error;
 	} catch {

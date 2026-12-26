@@ -38,6 +38,7 @@ async function state(root: string): Promise<string> {
 	const { oldBackups } = await import("./backup.ts");
 	const { timeToLook } = await import("./update.ts");
 	const { workToSay } = await import("./work.ts");
+	const { knowledgeToSay } = await import("../know/give.ts");
 	const profile = readProfileFile(root);
 	if (!profile) return NOT_SET_UP;
 	const me = profile.people[profile.owner];
@@ -82,6 +83,7 @@ async function state(root: string): Promise<string> {
 			profile,
 			root,
 		),
+		knowledgeToSay(profile.modules, root),
 		...again.map(
 			(a) =>
 				`Since ${a.since} it is time to see with them whether ${a.name} (${a.id}) does what it was made for: "Afterwards" in the first-principles skill. Offer it at a good moment, once.`,

@@ -27,14 +27,18 @@ type McpServerOptions<D> = {
 	name: string;
 	version: string;
 	/** what the model is told about the app (its rules, its tone, which tool for what), or told to one caller */
-	instructions: string | ((label: string) => string);
+	instructions: string | ((label: string) => string | Promise<string>);
 	getDb: () => Promise<D>;
 	oauth: Pick<
 		PlatformOAuth,
 		"json" | "labelForToken" | "preflight" | "unauthorized"
 	>;
 } & (
-	| { tools: McpTool<D>[]; build?: never }
+	| {
+			/** the tools, or how to know them now: an app may have more once it holds something */
+			tools: McpTool<D>[] | (() => Promise<McpTool<D>[]>);
+			build?: never;
+	  }
 	| {
 			tools?: never;
 			/** the app's own server for this caller, or the answer that refuses them */
@@ -43,7 +47,6 @@ type McpServerOptions<D> = {
 );
 
 export function createMcpServer<D>(o: McpServerOptions<D>) {
-	const appTools = o.tools ?? [];
 	const calls = new Map<string, number[]>();
 	function rateOk(label: string, now = Date.now()) {
 		const recent = (calls.get(label) ?? []).filter((t) => now - t < 600_000);
@@ -53,17 +56,19 @@ export function createMcpServer<D>(o: McpServerOptions<D>) {
 		return true;
 	}
 
-	/** An MCP server with `tools` bound to one caller. */
-	function buildServer(ctx: ToolContext<D>, tools: McpTool<D>[] = appTools) {
+	/** An MCP server with the tools bound to one caller. */
+	async function buildServer(ctx: ToolContext<D>) {
 		const server = new McpServer(
 			{ name: o.name, version: o.version },
 			{
 				instructions:
 					typeof o.instructions === "string"
 						? o.instructions
-						: o.instructions(ctx.label),
+						: await o.instructions(ctx.label),
 			},
 		);
+		const tools =
+			typeof o.tools === "function" ? await o.tools() : (o.tools ?? []);
 		const seen = new Set<string>();
 		for (const t of tools) {
 			if (seen.has(t.name)) throw new Error(`[mcp] two tools named ${t.name}`);
@@ -113,7 +118,7 @@ export function createMcpServer<D>(o: McpServerOptions<D>) {
 				{ "retry-after": "60" },
 			);
 		const ctx = { label, db: await o.getDb(), request };
-		const server = o.build ? await o.build(ctx) : buildServer(ctx);
+		const server = o.build ? await o.build(ctx) : await buildServer(ctx);
 		if (server instanceof Response) return server;
 		const transport = new WebStandardStreamableHTTPServerTransport({
 			sessionIdGenerator: undefined,

@@ -22,6 +22,7 @@ import {
 
 import { lockDown } from "../lw/personal.ts";
 import { Refusal, ROOT } from "../lw/shell.ts";
+import type { Tools } from "../lw/work.ts";
 import { add, countWords } from "./add.ts";
 import {
 	blockAt,
@@ -37,6 +38,7 @@ import {
 	textIds,
 } from "./base.ts";
 import { check } from "./check.ts";
+import { give, givenLines, takeBack } from "./give.ts";
 import { load, readSynthesis } from "./pack.ts";
 
 export const KNOW_HELP = `pnpm lw know <command>        what the people they trust teach, in knowledge/<subject>/
@@ -57,7 +59,11 @@ export const KNOW_HELP = `pnpm lw know <command>        what the people they tru
                          in the texts themselves
   sample <subject> [-n 30]
                          statements drawn at random, to check them against their text
-  test <subject>         how many of questions.json the search answers`;
+  test <subject>         how many of questions.json the search answers
+  give <subject> <app>   the app holds it: its screens can show whose an advice is, and Claude answers
+                         from it on their phone. Again: replaces it
+  take-back <subject> <app>
+                         the app does not hold it any more`;
 
 type Say = (text: string) => void;
 
@@ -180,7 +186,7 @@ function patternOf(asked: string) {
 
 const COMMANDS: Record<
 	string,
-	(args: string[], say: Say, root: string) => Promise<void> | void
+	(args: string[], say: Say, root: string, tools: Tools) => Promise<void> | void
 > = {
 	new([subject], say, root) {
 		startSubject(subject, root);
@@ -189,6 +195,9 @@ const COMMANDS: Record<
 			`knowledge/${subject} is ready. Fill its subject.json with the person (name, why these sources, language, topics, voices, what is not covered), then: pnpm lw know add ${subject} <link or file>`,
 		);
 	},
+
+	give: (args, _say, root, tools) => give(args, tools, root),
+	"take-back": (args, _say, root, tools) => takeBack(args, tools, root),
 
 	async add(args, say, root) {
 		const { values, positionals } = parseArgs({
@@ -210,10 +219,14 @@ const COMMANDS: Record<
 		if (failed.length) process.exitCode = 1;
 	},
 
-	status([subject], say, root) {
+	async status([subject], say, root) {
 		const all = subject ? [subject] : subjects(root);
 		if (!all.length) say("No subject yet: pnpm lw know new <subject>");
-		for (const one of all) statusOf(folderOf(one, root), say);
+		for (const one of all) {
+			const folder = folderOf(one, root);
+			statusOf(folder, say);
+			for (const line of await givenLines(folder, root)) say(line);
+		}
 	},
 
 	check([subject, text], say, root) {
@@ -392,11 +405,12 @@ function withCount(args: string[], usual: number) {
 
 export async function know(
 	[name = "help", ...args]: string[],
-	say: Say,
+	tools: Tools,
 	root = ROOT,
 ) {
+	const { say } = tools;
 	const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
-	if (command) return command(args, say, root);
+	if (command) return command(args, say, root, tools);
 	say(KNOW_HELP);
 	if (name !== "help") process.exitCode = 1;
 }

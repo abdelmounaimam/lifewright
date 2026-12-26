@@ -68,7 +68,7 @@ export const platformEnvShape = {
 	VAPID_PUBLIC_KEY: text(),
 	VAPID_PRIVATE_KEY: text(),
 	VAPID_SUBJECT: text(),
-	/** opens /api/backup to the lw command of the person: the whole content of the app; unset: closed */
+	/** opens /api/backup, /api/computer and /api/knowledge to the lw command of the person: the whole content of the app; unset: closed */
 	BACKUP_TOKEN: text(),
 	/** the wait before a new build is announced by push */
 	PUSH_ANNOUNCE_DELAY_MS: numberOr(60_000),

@@ -22,6 +22,7 @@ import { Route as ApiAccessRouteImport } from './routes/api/access'
 import { Route as ApiBackupRouteImport } from './routes/api/backup'
 import { Route as ApiComputerRouteImport } from './routes/api/computer'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiKnowledgeRouteImport } from './routes/api/knowledge'
 import { Route as ApiLiveRouteImport } from './routes/api/live'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiPushRouteImport } from './routes/api/push'
@@ -102,6 +103,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiKnowledgeRoute = ApiKnowledgeRouteImport.update({
+  id: '/api/knowledge',
+  path: '/api/knowledge',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiLiveRoute = ApiLiveRouteImport.update({
   id: '/api/live',
   path: '/api/live',
@@ -178,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/api/backup': typeof ApiBackupRoute
   '/api/computer': typeof ApiComputerRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/knowledge': typeof ApiKnowledgeRoute
   '/api/live': typeof ApiLiveRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/push': typeof ApiPushRouteWithChildren
@@ -203,6 +210,7 @@ export interface FileRoutesByTo {
   '/api/backup': typeof ApiBackupRoute
   '/api/computer': typeof ApiComputerRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/knowledge': typeof ApiKnowledgeRoute
   '/api/live': typeof ApiLiveRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/push': typeof ApiPushRouteWithChildren
@@ -231,6 +239,7 @@ export interface FileRoutesById {
   '/api/backup': typeof ApiBackupRoute
   '/api/computer': typeof ApiComputerRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/knowledge': typeof ApiKnowledgeRoute
   '/api/live': typeof ApiLiveRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/push': typeof ApiPushRouteWithChildren
@@ -260,6 +269,7 @@ export interface FileRouteTypes {
     | '/api/backup'
     | '/api/computer'
     | '/api/health'
+    | '/api/knowledge'
     | '/api/live'
     | '/api/mcp'
     | '/api/push'
@@ -285,6 +295,7 @@ export interface FileRouteTypes {
     | '/api/backup'
     | '/api/computer'
     | '/api/health'
+    | '/api/knowledge'
     | '/api/live'
     | '/api/mcp'
     | '/api/push'
@@ -312,6 +323,7 @@ export interface FileRouteTypes {
     | '/api/backup'
     | '/api/computer'
     | '/api/health'
+    | '/api/knowledge'
     | '/api/live'
     | '/api/mcp'
     | '/api/push'
@@ -339,6 +351,7 @@ export interface RootRouteChildren {
   ApiBackupRoute: typeof ApiBackupRoute
   ApiComputerRoute: typeof ApiComputerRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiKnowledgeRoute: typeof ApiKnowledgeRoute
   ApiLiveRoute: typeof ApiLiveRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiPushRoute: typeof ApiPushRouteWithChildren
@@ -440,6 +453,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/knowledge': {
+      id: '/api/knowledge'
+      path: '/api/knowledge'
+      fullPath: '/api/knowledge'
+      preLoaderRoute: typeof ApiKnowledgeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/live': {
@@ -608,6 +628,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBackupRoute: ApiBackupRoute,
   ApiComputerRoute: ApiComputerRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiKnowledgeRoute: ApiKnowledgeRoute,
   ApiLiveRoute: ApiLiveRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiPushRoute: ApiPushRouteWithChildren,

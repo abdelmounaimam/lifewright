@@ -17,6 +17,9 @@ export const MCP_MAX = 256 * 1024;
 export const BACKUP_MAX = 200 * 1024 * 1024;
 /** What a run on the person's computer found: read only once its token is checked. */
 export const COMPUTER_MAX = 20 * 1024 * 1024;
+/** One subject of distilled knowledge: read only once its token is checked. 500 videos and 15,000
+ * statements weigh 10 MB, three times that in a script of three bytes a letter. */
+export const KNOWLEDGE_MAX = 40 * 1024 * 1024;
 /** Anything else. */
 export const DEFAULT_MAX = 1024 * 1024;
 

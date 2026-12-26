@@ -38,6 +38,7 @@ import {
 	createBodyLimits,
 	createErrorPolicy,
 	createServerFnGate,
+	KNOWLEDGE_MAX,
 	MCP_MAX,
 	type SecurityPolicy,
 	securityHeaders,
@@ -71,6 +72,15 @@ import {
 } from "./computer";
 import { setCurrentServer } from "./current";
 import { createDoor } from "./door";
+import {
+	createKnowledge,
+	createKnowledgeDoor,
+	type Knowledge,
+	knowledgeRules,
+	type KnowledgeTables,
+	knowledgeTables,
+	knowledgeTools,
+} from "./knowledge";
 import type { AppTool } from "./mcp";
 import { allMigrations } from "./migrations";
 import { createNotifications, type Notify } from "./notify";
@@ -83,9 +93,13 @@ export {
 export { UserError } from "@lifewright/platform/http";
 export type { Job } from "./background";
 export type { ComputerOptions } from "./computer";
+export type { FromKnowledge, Held } from "./knowledge";
 
 /** The tables of an app and those of the frame, as its database holds them. */
-type AllTables<T extends Schema> = T & InfraTables & ComputerTables;
+type AllTables<T extends Schema> = T &
+	InfraTables &
+	ComputerTables &
+	KnowledgeTables;
 
 /** One person using the app: whose rows, and everything their data is read and written with. */
 export type Caller<T extends Schema = Schema> = {
@@ -101,6 +115,8 @@ export type Caller<T extends Schema = Schema> = {
 	answers: Answers;
 	/** what their own computer did for the app, and what they ask of it (computer.ts) */
 	computer: Computer;
+	/** what the people they trust said, once it was given to the app (knowledge.ts): the same for everyone */
+	knowledge: Knowledge;
 };
 
 /** What a background job works with. */
@@ -211,7 +227,13 @@ export function createAppServer<T extends Schema, Item = unknown>(
 	const access = createAccess({ app: id, config });
 	const infra = infraTables(o.pgSchema);
 	const forComputer = computerTables(o.pgSchema);
-	const tables: AllTables<T> = { ...o.tables, ...infra, ...forComputer };
+	const forKnowledge = knowledgeTables(o.pgSchema);
+	const tables: AllTables<T> = {
+		...o.tables,
+		...infra,
+		...forComputer,
+		...forKnowledge,
+	};
 	const database = createDatabase({
 		app: id,
 		config,
@@ -264,6 +286,11 @@ export function createAppServer<T extends Schema, Item = unknown>(
 			staleAfterHours: module.worker?.staleAfterHours ?? 0,
 		});
 
+	const knowledgeIn = createKnowledge(forKnowledge);
+	const knowledgeFor = (db: Db<AllTables<T>>) =>
+		knowledgeIn(db as unknown as Db<Schema>);
+	const held = async () => knowledgeFor(await getDb()).held();
+
 	/** Everything the app's code needs to work for `owner`. */
 	async function as(owner: string): Promise<Caller<T>> {
 		const s = subject(owner);
@@ -273,6 +300,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 			owner,
 			db,
 			computer: computerFor(db, owner),
+			knowledge: knowledgeFor(db),
 			subject: s,
 			timeZone: zone,
 			today: dayIn(zone),
@@ -318,7 +346,15 @@ export function createAppServer<T extends Schema, Item = unknown>(
 			...me,
 			db: tx,
 			computer: computerFor(tx, me.owner),
+			knowledge: knowledgeFor(tx),
 		}),
+	});
+
+	const knowledge = createKnowledgeDoor({
+		door,
+		tables: forKnowledge,
+		getDb: getDb as unknown as () => Promise<Db<Schema>>,
+		held,
 	});
 
 	const { buildServer: buildMcpServer, handleMcp } = createMcpServer<
@@ -326,19 +362,21 @@ export function createAppServer<T extends Schema, Item = unknown>(
 	>({
 		name: id,
 		version: BUILD.id,
-		instructions: (owner) =>
+		instructions: async (owner) =>
 			instructionsFor(
-				o.mcp?.instructions ?? "",
+				[o.mcp?.instructions ?? "", knowledgeRules(await held())].join("\n\n"),
 				subject(owner),
 				timeZone(owner),
 			),
-		tools: [
-			...(o.mcp?.tools ?? []),
-			...(o.computer ? [computerTool as AppTool<T>] : []),
-		].map((tool) => ({
-			...tool,
-			run: async (args, ctx) => tool.run(args, await as(ctx.label)),
-		})),
+		tools: async () =>
+			[
+				...(o.mcp?.tools ?? []),
+				...(o.computer ? [computerTool as AppTool<T>] : []),
+				...(knowledgeTools(await held()) as unknown as AppTool<T>[]),
+			].map((tool) => ({
+				...tool,
+				run: async (args, ctx) => tool.run(args, await as(ctx.label)),
+			})),
 		getDb,
 		oauth,
 	});
@@ -363,6 +401,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		notifications,
 		backup,
 		computer,
+		knowledge,
 		/** Tells a person something (src/server/notify.ts says when it stays quiet). */
 		notify: notifications.notify,
 		buildMcpServer,
@@ -374,6 +413,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 				"/api/mcp": MCP_MAX,
 				"/api/backup": BACKUP_MAX,
 				"/api/computer": COMPUTER_MAX,
+				"/api/knowledge": KNOWLEDGE_MAX,
 			},
 		}),
 		errors: createErrorPolicy(o.personErrors ?? []),

@@ -55,6 +55,17 @@ export const computer = {
 		currentServer().computer.change(request)) satisfies Handler,
 };
 
+/** /api/knowledge: what was distilled on the person's computer, given by its lw command, which has the
+ * token. GET says what is held, PUT gives a subject (?subject=<id>), DELETE takes it back. */
+export const knowledge = {
+	GET: (({ request }) =>
+		currentServer().knowledge.held(request)) satisfies Handler,
+	PUT: (({ request }) =>
+		currentServer().knowledge.take(request)) satisfies Handler,
+	DELETE: (({ request }) =>
+		currentServer().knowledge.takeBack(request)) satisfies Handler,
+};
+
 /** /api/access: who is signed in (GET, with how to write dates and amounts for them), sign in with an
  * access code (POST), sign out (DELETE). */
 export const access = {

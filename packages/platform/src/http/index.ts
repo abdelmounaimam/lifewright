@@ -10,6 +10,7 @@ export {
 	createBodyLimits,
 	DEFAULT_MAX,
 	type HandlerType,
+	KNOWLEDGE_MAX,
 	MCP_MAX,
 	SERVER_FN_MAX,
 } from "./body-limit";

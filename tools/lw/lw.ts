@@ -36,7 +36,8 @@ const HELP = `pnpm lw <command>
   new <id> --name "..." --tagline "..." [--core]
                          a new app that works, in extensions/my_<id> (--core: in apps/<id>).
                          Its plan is there first: WHY.md, from the first-principles skill
-  know [command]         what the people they trust teach: collect it, check it, question it.
+  know [command]         what the people they trust teach: collect it, check it, question it,
+                         give it to an app.
                          Alone: its own list of commands
   client list            the clients of this person for sites (the site-client skill)
   client <site> <read> [name=value...] [--json]
@@ -388,7 +389,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		if (!installed())
 			throw new Refusal("The packages are not installed. Run: pnpm install");
 		const { know } = await import("../know/know.ts");
-		await know(args, say);
+		await know(args, { apps: chosenApps, sameSecrets, say });
 	},
 
 	async client(args) {

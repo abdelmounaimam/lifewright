@@ -124,6 +124,19 @@ SELECT live_table('computer_runs');
 SELECT live_table('computer_requests');
 `,
 	},
+	{
+		name: "0003_knowledge.sql",
+		sql: `-- What was distilled on the person's computer and given to the app (src/server/knowledge.ts), a subject a
+-- row. No owner: everyone who uses the app can question it. No live_table: nothing on a screen waits for it.
+CREATE TABLE knowledge_packs (
+  subject  text PRIMARY KEY,
+  about    jsonb NOT NULL,
+  hash     text NOT NULL,
+  pack     text NOT NULL,
+  given_at timestamptz NOT NULL
+);
+`,
+	},
 ];
 
 /** The frame's migrations, then the app's; an app file that takes one of the frame's numbers is refused. */
