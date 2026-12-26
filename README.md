@@ -29,14 +29,14 @@ Three of these pages to read: [training](apps/training/WHY.md), [money](apps/mon
 - **A profile** holds who you are and what must always be respected. No app is written for one person.
 - **A life folder** holds the why: your direction, your situation, your decisions. Plain text that you can read and correct.
 - **Apps** hold the numbers. Each one is a set of screens for you and a set of tools for your assistant, on the same data.
-- **Knowledge** comes from whom you choose. Videos, articles, books and notes become statements you can question, each with its date, its place and the exact words behind it, checked by a program. It stays on your side.
+- **Knowledge** comes from whom you choose. Videos, articles, books and notes become statements you can question, each with its date, its place and the exact words behind it, checked by a program. An app can hold it: a screen then shows whose an advice is, and Claude answers from it on your phone.
 - **Work on your computer** feeds an app that must look outside. Your computer reads the sources, your own Claude sorts them with no tool in hand, and your phone shows what is worth it. It never writes to anybody.
 - **A site read for you**, when nothing official exists: with your own access, only reading, slowly, and it stops when the site says stop. The method is here, never a client.
 - **A template** makes the next app, on the same base, from the page you agreed on.
 
 ## Your privacy
 
-Your notes, your profile and your knowledge are never part of this project. They go to a private repository of yours or nowhere: a guard refuses any push that would make them public. The apps listen on your computer only, until you ask for them on your phone: they then run on a [Railway](https://railway.com) account of your own, which you pay for, behind your code. There is no account to create here, and nothing is measured.
+Your notes, your profile and your knowledge are never part of this project. They go to a private repository of yours, into your own apps, or nowhere: a guard refuses any push that would make them public. The apps listen on your computer only, until you ask for them on your phone: they then run on a [Railway](https://railway.com) account of your own, which you pay for, behind your code. There is no account to create here, and nothing is measured.
 
 What you say to your assistant goes to Anthropic, as in any conversation with Claude.
 

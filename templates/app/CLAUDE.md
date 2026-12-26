@@ -50,6 +50,8 @@ The checks of the whole repository (`npx vp check` at the root) must stay clean 
 
 **Add a tool.** An entry in `TOOLS`. Write the description for the model: what it does, when to use it, how to undo it. Mark it `READ`, `WRITE` or `DELETE`. Return one sentence a person could hear, then the data.
 
+**Say whose an advice is.** The app was given a subject (`pnpm lw know give <subject> <app>`, the `distill` skill). Keep the id of the statement next to the rule it justifies, send `await me.knowledge.statement("yt-abc#4")` with the data of the screen, and put `<Source source={...} />` from `@lifewright/app/screen` under the advice. Nothing shows when the statement is gone.
+
 **Add work done on their computer.** Things found outside (offers, homes, prices), read and sorted there, then sent here: the `worker` skill of the repository.
 
 **Add a setup question.** An entry in `questions` of `module.json`. Its answer is in `me.answers`, or its default.

@@ -94,7 +94,7 @@ A second way to get the same session for the same label, never a second identity
 For an app whose accounts live in its database instead of static lists: `createAccess({ app, config, directory })` and `defineEnv(extra, { accountDirectory: true })`.
 - `isLabel(label)` and `fromGoogle(identity)` ask the database, so sessions are read with `readSession`. The functions of the static lists (`isAccessLabel`, `readAccess`, `labelList`...) throw rather than answer wrongly. `ACCESS_CODES` is not read, and `GOOGLE_ACCOUNTS` must stay unset.
 - `fromGoogle` matches by Google subject first, then by verified email, never by an unverified one.
-- `createOAuth` takes `canAuthorize` (refuse an account on the consent page), `signInLinks` and `resourcePath`. `createMcpServer` takes `build` instead of `tools`, for a server written another way.
+- `createOAuth` takes `canAuthorize` (refuse an account on the consent page), `signInLinks` and `resourcePath`. `createMcpServer` takes `build` instead of `tools`, for a server written another way; `tools` may also be a function, asked at each request, when what an app offers depends on what it holds.
 
 ## Live screens
 Whoever writes (the app, Claude through MCP, a job, `psql`), the open screens read their data again: a `live_change` trigger, `NOTIFY life_changes`, one `LISTEN` per server, `GET /api/live`, then `useLiveRefresh` of `@lifewright/ui`.

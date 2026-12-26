@@ -124,7 +124,7 @@ export function Source({
 			</CollapsibleTrigger>
 			<CollapsibleContent>
 				{open ? (
-					<div className="flex flex-col gap-2 rounded-lg bg-muted px-3 pt-3 pb-1">
+					<div className="mb-2 flex flex-col gap-2 rounded-lg bg-muted px-3 pt-3 pb-1">
 						<Proof said={source} words={words} />
 						{latest ? (
 							<div className="flex flex-col gap-2 border-t border-border pt-3">

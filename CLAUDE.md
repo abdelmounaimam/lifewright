@@ -26,7 +26,7 @@ So nothing is built, and no app is changed in depth, before the `first-principle
 | Who they are, how they live, their answers | `profile/profile.json` (shape: `packages/core/src/profile.ts`) |
 | Why, their direction, decisions, situation | `life/` |
 | Numbers and events (meals, workouts, expenses, offers) | the apps, through their connector. Read them there, never from memory or from a note |
-| What the people and books they trust teach | `knowledge/`, made on this computer. Question it with `pnpm lw know search`, never from memory |
+| What the people and books they trust teach | `knowledge/`, made on this computer. Question it with `pnpm lw know search`, never from memory. An app that was given a subject answers from it too, with its `knowledge_` tools |
 | How a site is read for them, if one is | `clients/<site>/`, made on this computer: `pnpm lw client list` |
 | Why an app exists, and what it is built on | the `WHY.md` in its folder |
 | Where the apps are on the internet, if they are | `profile/hosting.json`, written by `pnpm lw deploy` |

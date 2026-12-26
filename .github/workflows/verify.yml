@@ -37,6 +37,8 @@ jobs:
             run: node tools/e2e/update.ts
           - name: work on the computer
             run: node tools/e2e/worker.ts
+          - name: knowledge in an app
+            run: node tools/e2e/knowledge.ts
           - name: nothing private
             run: |
               test -z "$(git ls-files life profile knowledge backups clients extensions)" || { echo "Personal folders do not belong here."; exit 1; }

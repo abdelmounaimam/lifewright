@@ -65,7 +65,7 @@ Then go and read it. A source counts when you opened it during this work, and ca
 | a notification | the moment passes if nobody says it. One is a help, five are noise |
 | a published view | another app holds the fact, or needs it |
 | reference data | the numbers must be right for everyone: imported once, by a script, with its licence |
-| knowledge, distilled | the advice must be someone's: the `distill` skill makes `knowledge/<subject>/`, see below |
+| knowledge, distilled | the advice must be someone's: the `distill` skill makes `knowledge/<subject>/`, then gives it to the app, which shows whose each advice is and answers from it on their phone. See below |
 | an outside service | facts that nobody should type (a bank). It costs, it needs a key, it can stop |
 | work on this computer | it takes long, needs their own accounts, or many texts must be read and sorted: the `worker` skill. It reads and shows, it never acts for them |
 | a site read for them | facts that only a site has. First an official export or interface, then its mail alerts, then links they paste. Read only, their own account, and stop when the site says stop: the `site-client` skill |
@@ -82,7 +82,7 @@ Then go and read it. A source counts when you opened it during this work, and ca
 - Every statement has its date, its voice, its place and its exact words. `pnpm lw know search` finds them, `pnpm lw know quote` shows the passage before any figure is given.
 - What you add yourself is labelled as yours, every time.
 
-What must hold everywhere, on their phone too, goes into the app: in a calculation, in a limit, in the instructions of its connector. `knowledge/` is read only from this folder.
+The app is given the subject (`pnpm lw know give <subject> <app>`), so they can question it on their phone too. What must always hold is more than an answer: it goes into a calculation or a limit of the app, with the id of the statement it comes from.
 
 ## Before you show it
 

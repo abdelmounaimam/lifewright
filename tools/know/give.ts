@@ -61,19 +61,33 @@ function citedIn(folder: string): string[] {
 }
 
 /** What the rules of the app stand on now. A text distilled again may number its statements otherwise. */
-function citedLines(entry: Entry, pack: KnowledgePack, root: string): string[] {
+function citedLines(
+	entry: Entry,
+	subject: string,
+	pack: KnowledgePack,
+	root: string,
+): string[] {
 	const src = join(root, entry.path, "src");
 	const ids = existsSync(src) ? citedIn(src) : [];
 	if (!ids.length) return [];
-	return [
-		"Its code names these statements. Read each one next to the rule that names it: a new version may have moved or replaced it.",
-		...ids.map((id) => {
-			const s = pack.statements.find((one) => one.id === id);
-			return s
-				? lineOf(cite(s, pack))
-				: `NOT THERE: ${id}. No screen shows it any more.`;
-		}),
-	];
+	const others = subjects(root)
+		.filter((s) => s !== subject)
+		.map((s) => join(root, "knowledge", s))
+		.filter((folder) => readGiven(folder)[entry.module.id])
+		.flatMap((folder) => packNow(folder)?.statements ?? []);
+	const lines = ids.flatMap((id) => {
+		const s = pack.statements.find((one) => one.id === id);
+		if (s) return [lineOf(cite(s, pack))];
+		return others.some((one) => one.id === id)
+			? []
+			: [`NOT THERE: ${id}. No screen can show it.`];
+	});
+	return lines.length
+		? [
+				"Its code names these statements. Read each one next to the rule that names it: a new version may have moved or replaced it.",
+				...lines,
+			]
+		: [];
 }
 
 export async function give(
@@ -105,7 +119,7 @@ export async function give(
 	tools.say(
 		`Everyone who uses ${entry.module.name} can question it: ${who.join(", ")}. Say it to the person. Claude finds it by the connector of the app, in a new conversation.`,
 	);
-	for (const line of citedLines(entry, packed, root)) tools.say(line);
+	for (const line of citedLines(entry, subject, packed, root)) tools.say(line);
 }
 
 export async function takeBack(
@@ -143,13 +157,14 @@ export async function takeBack(
 }
 
 /** What the base says now, the unfinished parts left out; null: it cannot be read. */
-function hashNow(folder: string): string | null {
+function packNow(folder: string): KnowledgePack | null {
 	try {
-		return hashOf(JSON.stringify(load(folder).pack));
+		return load(folder).pack;
 	} catch {
 		return null;
 	}
 }
+const hashNow = (folder: string) => hashOf(JSON.stringify(packNow(folder)));
 
 const older = (id: string, subject: string) =>
 	`${id} holds an older version of ${subject} than this computer: pnpm lw know give ${subject} ${id}`;
