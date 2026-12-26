@@ -112,7 +112,7 @@ Its screens can then show whose each advice is (the `new-app` skill, step 3), an
 
 ## Update
 
-`pnpm lw know add` with the same address and `--last 10` takes only what is new. Then `status` gives the new slice, and steps 4 and 5 are done for it: does a new statement replace an old one? Is a line of the synthesis no longer true? Is something covered now that was not? The measures of step 6 again when a quarter of the base is new. Then give it again to the apps that hold it: `status` says which ones have an older version, and so do the first lines of a conversation.
+`pnpm lw know add` with the same address and `--last 10` takes only what is new. Then `status` gives the new slice, and steps 4 and 5 are done for it: does a new statement replace an old one? Is a line of the synthesis no longer true? Is something covered now that was not? The measures of step 6 again when a quarter of the base is new. Then give it again to the apps that hold it: `pnpm lw know status` says which ones have an older version, and so do the first lines of a conversation.
 
 Offer it when they mention something recent, or about twice a year. Not at each conversation.
 
