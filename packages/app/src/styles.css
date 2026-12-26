@@ -1,0 +1,190 @@
+/* The stylesheet of every app: the components, Tailwind, the shell, and what belongs to a page as a
+   whole (fonts, focus, toasts). An app's own src/styles.css:
+     @import "@lifewright/app/styles.css";
+     @source not "../.output";
+   The second line keeps Tailwind out of the build's own output: the server build would read the browser
+   build's scripts, take words in them for classes, and link to a stylesheet that is not published.
+
+   The accent is not here: it is the hue of module.json, set on <html> (src/client/root.tsx), and the
+   whole palette derives from it (@lifewright/ui/theme.css). */
+@import "@lifewright/ui/styles.css";
+@import "tailwindcss";
+@import "@lifewright/ui/shell.css";
+@import "tw-animate-css";
+@import "@fontsource-variable/inter";
+@source "./";
+
+:root {
+	/* a toast floats 0.75rem above the tab bar; while Settings' save bar shows, above that bar too */
+	--toast-bottom: calc(var(--tabbar-space) + 0.75rem);
+}
+
+@layer base {
+	* {
+		border-color: var(--border);
+	}
+	html,
+	body {
+		height: 100%;
+		/* no rubber-band of the whole page on iOS: the content scrolls inside its own container */
+		overscroll-behavior: none;
+	}
+	body {
+		background: var(--background);
+		color: var(--foreground);
+		font-family: var(--font-sans);
+		/* Inter: the single-storey a and open digits read calmer in tables */
+		font-feature-settings: "cv11", "ss01";
+		/* proportional figures in running text: tabular ones widen Inter's hyphens. Numbers get tabular
+       digits where they stand (.amount, number fields, chart labels) */
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+		text-rendering: optimizeLegibility;
+		/* iOS standalone: no grey flash on tap, no callout on long press of a link */
+		-webkit-tap-highlight-color: transparent;
+		-webkit-touch-callout: none;
+		-webkit-text-size-adjust: 100%;
+	}
+	::selection {
+		background: color-mix(in oklab, var(--primary) 26%, transparent);
+	}
+	svg.lucide {
+		stroke-width: 1.75;
+	}
+	button {
+		cursor: pointer;
+	}
+	button:disabled {
+		cursor: default;
+	}
+	:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+		border-radius: 6px;
+	}
+	/* number fields and chart labels: tabular digits (see body) */
+	input[inputmode="decimal"],
+	input[inputmode="numeric"],
+	svg text {
+		font-variant-numeric: tabular-nums;
+	}
+	/* iOS zooms into any field under 16px when it gets focus: phones always get 16px */
+	@media (pointer: coarse) {
+		input,
+		select,
+		textarea {
+			font-size: max(16px, 1em);
+		}
+	}
+}
+
+/* Amounts: tabular figures, so columns of numbers line up, and the true minus sign spacing */
+@utility amount {
+	font-variant-numeric: tabular-nums;
+	font-feature-settings: "tnum", "cv11", "ss01";
+	white-space: nowrap;
+}
+
+/* The page dimmed behind a modal: every sheet and alert shares it (0.28 light, 0.6 dark). */
+@utility scrim {
+	background-color: rgb(0 0 0 / var(--backdrop-opacity));
+}
+
+@utility no-scrollbar {
+	scrollbar-width: none;
+	&::-webkit-scrollbar {
+		display: none;
+	}
+}
+
+.fade-in {
+	animation: fade-in 220ms var(--ease-standard) both;
+}
+@keyframes fade-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.fade-in {
+		animation: none;
+	}
+}
+
+/* Toasts in the app's own font, and an Undo a thumb can reach before it goes. */
+body [data-sonner-toaster] {
+	font-family: var(--font-sans);
+}
+body [data-sonner-toast][data-styled="true"] [data-button] {
+	height: 2.25rem;
+	padding-inline: 1rem;
+	border-radius: 9999px;
+	font-size: 0.875rem;
+}
+
+/* Toasts below 1024 px, where the tab bar shows: above it, and above Settings' save bar only while
+   that bar is there (its 3.75rem and its 0.5rem gap added), so a "Saved" toast drops to the tab bar as the bar goes
+   instead of floating where it was. Sonner switches from `mobileOffset` to `offset` at 600 px, hence
+   both. The desktop keeps Sonner's own 24 px. */
+:root:has(:is([data-save-bar], section[aria-label="Unsaved changes"])) {
+	--toast-bottom: calc(var(--tabbar-space) + 5rem);
+}
+@media (max-width: 63.98rem) {
+	[data-sonner-toaster][data-y-position="bottom"] {
+		--offset-bottom: var(--toast-bottom) !important;
+		--mobile-offset-bottom: var(--toast-bottom) !important;
+	}
+}
+
+/* Toasts while a sheet is open on a phone: the tab bar offset would float them mid sheet. They sit
+   right above the footer's top line (--sheet-footer-h, measured by sheet.tsx; the home indicator
+   inset alone without a footer), and the body gets room at its end while one shows, so the last
+   control scrolls clear of it. After the rule above, so it wins while both match. (Toasts go to the
+   top while a sheet is open, src/client/toaster.tsx: this only covers a bottom toast that was already
+   showing.) */
+@media (max-width: 63.98rem) {
+	body:has([data-sheet]) [data-sonner-toaster][data-y-position="bottom"] {
+		--offset-bottom: calc(
+			var(--sheet-footer-h, env(safe-area-inset-bottom)) + 0.75rem
+		) !important;
+		--mobile-offset-bottom: calc(
+			var(--sheet-footer-h, env(safe-area-inset-bottom)) + 0.75rem
+		) !important;
+	}
+}
+
+/* A desktop sheet is a panel on the right, where the toasts stack: they move left of it. */
+@media (min-width: 64rem) {
+	body:has([data-sheet]) [data-sonner-toaster][data-x-position="right"] {
+		--offset-right: calc(26rem + 2.25rem) !important;
+	}
+	body:has([data-sheet][data-wide])
+		[data-sonner-toaster][data-x-position="right"] {
+		--offset-right: calc(32rem + 2.25rem) !important;
+	}
+}
+
+/* Toasts while the on-screen keyboard is up (@lifewright/ui/keyboard sets data-keyboard and the visible
+   box): right above the keyboard, not under it. iOS keeps the layout viewport full height, so the
+   offset is what the keyboard covers; Android shrinks the layout and it comes to the usual gap. */
+[data-keyboard] [data-sonner-toaster] {
+	--mobile-offset-bottom: calc(
+		100% - var(--vv-top, 0px) - var(--vv-h, 100%) + 0.75rem
+	) !important;
+}
+
+/* Screen tabs (@lifewright/ui/screen-tabs, pinned under the header): what focus or a hash link scrolls to
+   stops under the header and the pinned tabs instead of behind them. */
+#page-scroll:has([data-pinned-tabs]) {
+	scroll-padding-top: calc(env(safe-area-inset-top) + 8rem);
+}
+@media (min-width: 64rem) {
+	#page-scroll:has([data-pinned-tabs]) {
+		scroll-padding-top: 9rem;
+	}
+}

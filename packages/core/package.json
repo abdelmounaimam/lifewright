@@ -1,0 +1,26 @@
+{
+  "name": "@lifewright/core",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "The two contracts everything else reads: who the person is (the profile) and what a module is (module.json).",
+  "sideEffects": false,
+  "exports": {
+    "./profile": "./src/profile.ts",
+    "./module": "./src/module.ts",
+    "./profile/server": "./src/profile.server.ts",
+    "./registry": "./src/registry.server.ts"
+  },
+  "scripts": {
+    "test": "node --test 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

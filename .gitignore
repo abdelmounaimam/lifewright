@@ -1,0 +1,23 @@
+node_modules
+.output
+.tanstack
+.nitro
+dist
+*.log
+.DS_Store
+
+# secrets and local state: never in git, in a public or a private copy
+.env
+.env.*
+!.env.example
+.local/
+.data/
+*.pem
+
+# browser sessions and network recordings carry live cookies
+.session.json
+*.session.json
+*.har
+
+# life/, profile/ and knowledge/ are not listed here on purpose: they belong in the person's own private
+# copy, where they are backed up. tools/git-hooks/pre-push refuses to send them anywhere public.

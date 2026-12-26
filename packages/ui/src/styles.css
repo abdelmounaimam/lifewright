@@ -1,0 +1,9 @@
+/* The stylesheet of @lifewright/ui. An app's own stylesheet starts with these two lines, in this order:
+     @import "@lifewright/ui/styles.css";
+     @import "tailwindcss";
+   It declares ui-sdk's cascade layer, which has to exist before Tailwind's layers, brings the base
+   theme (theme.css: every shared token and its Tailwind mapping; the app then sets its accent), and
+   tells Tailwind to read the class names written in this package. */
+@import "@ui-sdk/core/layer.css";
+@import "./theme.css";
+@source "./";

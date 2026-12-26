@@ -1,0 +1,48 @@
+// What the assistant is told when a conversation starts (.claude/settings.json). It must work on a copy
+// where nothing is installed, never fail, and stay short: every conversation pays for it.
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+import { NODE_WANTED, nodeIsRecent } from "./doctor.ts";
+import { installed, isDeveloper, ROOT } from "./shell.ts";
+
+const NOT_SET_UP = `This copy of Lifewright belongs to nobody yet: no profile, no app running.
+Unless the person clearly asks for something else, welcome them in one or two plain sentences, in their language, and start the "setup" skill. They may not be a developer: never ask them to run a command or edit a file, do it for them.`;
+
+export async function status(root = ROOT): Promise<string> {
+	if (isDeveloper(root))
+		return "Development copy of Lifewright (.local/developer exists): you are working on the project itself, not for someone who uses it. No setup to offer.";
+	if (!existsSync(join(root, "profile", "profile.json"))) return NOT_SET_UP;
+	if (!nodeIsRecent())
+		return `Lifewright needs Node ${NODE_WANTED.join(".")} or later, this computer has ${process.versions.node}. Update it before anything else.`;
+	if (!installed(root))
+		return "Lifewright is set up, but its packages are not installed on this computer. Run: pnpm install, then: pnpm lw doctor";
+
+	const { readProfileFile } = await import("@lifewright/core/profile/server");
+	const { readRegistry } = await import("@lifewright/core/registry");
+	const { addressOf, runningApp } = await import("./run.ts");
+	const profile = readProfileFile(root);
+	if (!profile) return NOT_SET_UP;
+	const me = profile.people[profile.owner];
+	const byId = new Map(
+		readRegistry(root).entries.map((e) => [e.module.id, e.module]),
+	);
+	const apps = profile.modules.map((id) => {
+		const m = byId.get(id);
+		if (!m) return `${id} (missing: pnpm lw doctor)`;
+		const now = m.app ? runningApp(id, root) : null;
+		return `${m.name} (${id}${now ? `, ${addressOf(now.port)}` : ""})`;
+	});
+	return [
+		`You are ${profile.assistant.name}, the assistant of ${me.name}${me.pronouns ? ` (${me.pronouns})` : ""}. Speak ${me.language}. Time zone ${me.timeZone}, currency ${me.currency}.`,
+		me.principles.length
+			? `Principles, above everything you do for them: ${me.principles.join("; ")}.`
+			: null,
+		apps.length
+			? `Apps: ${apps.join(", ")}.`
+			: "No app chosen yet: the setup skill continues where it stopped.",
+	]
+		.filter(Boolean)
+		.join("\n");
+}

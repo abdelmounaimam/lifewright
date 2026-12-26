@@ -1,0 +1,53 @@
+{
+  "name": "@lifewright/ui",
+  "private": true,
+  "type": "module",
+  "description": "Every UI primitive of the workspace, on ui-sdk. Apps import components from here and nowhere else.",
+  "exports": {
+    "./utils": "./src/lib/utils.ts",
+    "./agent-bridge": "./src/agent-bridge.ts",
+    "./keyboard": "./src/keyboard.ts",
+    "./styles.css": "./src/styles.css",
+    "./theme.css": "./src/theme.css",
+    "./shell.css": "./src/shell.css",
+    "./vite": "./vite.ts",
+    "./*": "./src/components/*.tsx"
+  },
+  "scripts": {
+    "test": "vp test run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@shadcn/react": "0.3.1",
+    "@tanstack/react-table": "catalog:",
+    "@ui-sdk/core": "catalog:",
+    "@ui-sdk/react": "catalog:",
+    "class-variance-authority": "catalog:",
+    "clsx": "catalog:",
+    "lucide-react": "catalog:",
+    "next-themes": "catalog:",
+    "react-is": "catalog:",
+    "recharts": "catalog:",
+    "tailwind-merge": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/react-router": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@tanstack/react-router": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

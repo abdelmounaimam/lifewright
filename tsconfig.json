@@ -1,0 +1,7 @@
+{
+  // Editor and tools: each app and package has its own tsconfig.json, this one covers the tools
+  // written in TypeScript and the root configuration.
+  "extends": "./tsconfig.base.json",
+  "include": ["tools/**/*.ts", "vite.config.ts"],
+  "compilerOptions": { "types": ["node"] }
+}

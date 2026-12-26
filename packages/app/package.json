@@ -1,0 +1,75 @@
+{
+  "name": "@lifewright/app",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "The frame of every app: server, routes, sign in, shell, settings, updates, notifications, icons. An app describes itself once and adds only its own logic.",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    "./vite": "./src/vite/index.ts",
+    "./styles.css": "./src/styles.css",
+    "./env": "./src/env.ts",
+    "./dates": "./src/dates.ts",
+    "./server": "./src/server/index.ts",
+    "./boot": "./src/nitro/boot.ts",
+    "./routes": "./src/server/routes.ts",
+    "./start": "./src/start.ts",
+    "./owner": "./src/server/owner.ts",
+    "./mcp": "./src/server/mcp.ts",
+    "./router": "./src/client/router.ts",
+    "./root": "./src/client/root.tsx",
+    "./frame": "./src/client/frame.tsx",
+    "./signin": "./src/client/signin.tsx",
+    "./legal": "./src/client/legal.tsx",
+    "./screen": "./src/client/screen.ts",
+    "./settings": "./src/settings/index.ts",
+    "./testing": "./src/testing.ts",
+    "./ts-hooks": "./scripts/ts-hooks.mjs"
+  },
+  "scripts": {
+    "test": "node --import ./scripts/ts-hooks.mjs --test 'tests/**/*.test.ts' && vp test run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "catalog:",
+    "@lifewright/core": "workspace:*",
+    "@lifewright/platform": "workspace:*",
+    "@lifewright/ui": "workspace:*",
+    "@modelcontextprotocol/sdk": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "drizzle-orm": "catalog:",
+    "lucide-react": "catalog:",
+    "next-themes": "catalog:",
+    "nitro": "catalog:",
+    "sharp": "catalog:",
+    "tailwindcss": "catalog:",
+    "tw-animate-css": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "zod": "catalog:"
+  }
+}

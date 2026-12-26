@@ -1,0 +1,20 @@
+{
+  "id": "starter",
+  "name": "Starter",
+  "tagline": "A few lines a day about whatever you want to keep.",
+  "kinds": ["app"],
+  "status": "draft",
+  "app": { "port": 3399, "accent": 200, "connector": true },
+  "questions": [
+    {
+      "id": "linesPerDay",
+      "ask": "How many lines a day would you like to write?",
+      "why": "The first screen shows how many are left today. You can change it in Settings.",
+      "type": "number",
+      "unit": "lines",
+      "min": 1,
+      "max": 20,
+      "default": 1
+    }
+  ]
+}

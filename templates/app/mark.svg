@@ -1,0 +1,8 @@
+<!-- The logo, and every icon made from it: a drawing on a 32 by 32 grid, in currentColor. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <path d="M9 11h14" />
+    <path d="M9 16h14" />
+    <path d="M9 21h8" />
+  </g>
+</svg>

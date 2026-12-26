@@ -1,0 +1,95 @@
+/* The stylesheet of the app shell (components/app-shell.tsx, page-header.tsx). An app that uses the
+   shell imports it right after Tailwind:
+     @import "@lifewright/ui/styles.css";
+     @import "tailwindcss";
+     @import "@lifewright/ui/shell.css";
+   It holds the shell's measures and the surfaces its pieces and the app's screens share: the glass of
+   the tab bar, the veil of sticky bands, and `pressable`. An app overrides a measure in its own :root. */
+
+:root {
+	/* the mobile tab bar, a floating capsule: its height, its gap from the foot of the screen (on a
+     phone with a home indicator, just above it), and the room both take, which the page, the dock, an
+     app's own bottom bar and its toasts keep clear of */
+	--tabbar-h: 4rem;
+	--tabbar-gap: max(0.75rem, calc(env(safe-area-inset-bottom) - 0.25rem));
+	--tabbar-space: calc(var(--tabbar-h) + var(--tabbar-gap));
+	/* the desktop sidebar's width */
+	--sidebar-w: 15.5rem;
+}
+
+/* Pressed feedback for anything tappable that is not a <Button> (rows, tiles, card headers): touch
+   screens never get hover, so without this a tap shows nothing until the next screen opens. */
+@utility pressable {
+	-webkit-tap-highlight-color: transparent;
+	/* the focus ring drawn inside: a row inside a card (overflow hidden, full bleed) would clip an outer
+     ring to a stray line, typically when focus comes back to it as a sheet closes */
+	&:focus-visible {
+		outline-offset: -2px;
+	}
+	transition: background-color 120ms var(--ease-standard);
+	&:active {
+		/* the ink at 8%: visible on a light card and on a dark one (the muted fill barely moved there) */
+		background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
+	}
+}
+
+/* Glass surfaces (the mobile tab bar, sticky headers once scrolled). Only the standard property:
+   Lightning CSS adds the -webkit- copy Safari needs, and when both are written it keeps the prefixed
+   one alone, which Chrome ignores (no blur at all). */
+.glass {
+	background: var(--glass);
+	backdrop-filter: blur(24px) saturate(1.3);
+}
+@supports not (backdrop-filter: blur(1px)) {
+	.glass {
+		background: var(--card);
+	}
+}
+
+/* The veil of a sticky bar (page header, tabs band, a list's sticky day header): no surface or line
+   of its own. Behind the bar it is the page background, solid, so nothing ghosts through the title;
+   below the bar it fades out over --veil-fade (blurred) instead of ending on a line. At rest nothing
+   changes; it fades in once something is under it ([data-under]).
+   Reuse: any sticky band on the page background, `className="veil sticky top-…"` plus `data-under`
+   (always set for a band that is only ever pinned over content, like a day header). The element needs
+   a position (sticky or relative). `--veil-fade: 0px` ends it flat at its own edge. */
+.veil {
+	isolation: isolate;
+	--veil-fade: 1.5rem;
+}
+.veil::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 calc(-1 * var(--veil-fade)) 0;
+	z-index: -1;
+	pointer-events: none;
+	/* solid page colour over the bar itself, the fade only in the part that hangs below it */
+	background: linear-gradient(
+		to bottom,
+		var(--background) 0%,
+		var(--background) calc(100% - var(--veil-fade)),
+		color-mix(in oklab, var(--background) 70%, transparent)
+			calc(100% - var(--veil-fade) * 0.6),
+		transparent 100%
+	);
+	backdrop-filter: blur(16px) saturate(1.4);
+	mask-image: linear-gradient(
+		to bottom,
+		#000 calc(100% - var(--veil-fade)),
+		transparent
+	);
+	opacity: 0;
+	transition: opacity 200ms var(--ease-standard);
+}
+.veil[data-under]::before {
+	opacity: 1;
+}
+/* A band pinned under the header (tabs, a search field: [data-tabs-pinned] while it is) carries the
+   fade: the header's veil stops at its own edge, flat, so the two read as one and the header never
+   blurs what is in the band. */
+body:has([data-tabs-pinned]) [data-page-header].veil {
+	--veil-fade: 0px;
+}
+body:has([data-tabs-pinned]) [data-page-header].veil::before {
+	background: var(--background);
+}

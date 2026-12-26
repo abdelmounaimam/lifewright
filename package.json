@@ -1,0 +1,33 @@
+{
+  "name": "lifewright",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": "github:abdelmounaimam/lifewright",
+  "type": "module",
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "lw": "node tools/lw/lw.ts",
+    "check": "vp check",
+    "fix": "vp check --fix",
+    "typecheck": "vp run -r --concurrency-limit 2 typecheck",
+    "test": "vp run -r --concurrency-limit 1 test && pnpm test:tools",
+    "test:tools": "node --test 'tools/**/*.test.ts' 'tools/**/*.test.mjs'",
+    "build": "vp run -r --concurrency-limit 1 build",
+    "scan": "node tools/lw/lw.ts scan",
+    "verify": "pnpm scan && pnpm check && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "@lifewright/core": "workspace:*",
+    "@types/node": "catalog:",
+    "pixelmatch": "catalog:",
+    "playwright": "catalog:",
+    "pngjs": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

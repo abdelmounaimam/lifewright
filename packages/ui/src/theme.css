@@ -1,0 +1,225 @@
+/* The base theme of every app: the design tokens that are the same everywhere (neutrals, borders,
+   radius scale, fonts, type scale, shadows, easings, states, charts) in light and dark, and their
+   Tailwind mapping. Imported by @lifewright/ui/styles.css; an app that does not use the components
+   imports this file alone, before Tailwind:
+     @import "@lifewright/ui/theme.css";
+     @import "tailwindcss";
+
+   The accent contract. An app's own stylesheet sets, after the imports:
+     :root { --accent-hue: 232; }
+   and gets a complete palette: the primary colour, its strong and soft shades, the text on it, the
+   tinted hover fill (--accent), the focus ring and the first two chart colours, in both themes, all
+   derived below from that one hue. An app may then override, in :root and .dark, any of the derived
+   accent variables to tune its lightness or chroma (--primary, --primary-strong, --primary-foreground,
+   --primary-soft, --ring, --accent, --chart-2), and nothing else of this file: a token that exists for
+   that app alone is declared in its own stylesheet, with its own @theme mapping.
+
+   Green, amber and red are not decoration: they mean a state and nothing else (positive or success =
+   on track, caution or warning = close to a limit, negative or error = over). */
+
+@custom-variant dark (&:is(.dark, .dark *));
+/* the on-screen keyboard is up (watchKeyboard of @lifewright/ui/keyboard sets data-keyboard on <html>) */
+@custom-variant kb (&:where([data-keyboard], [data-keyboard] *));
+
+:root {
+	color-scheme: light;
+	/* the accent: one hue (set by the app), everything below derives from it */
+	--accent-hue: 250;
+	--primary: oklch(47% 0.1 var(--accent-hue));
+	--primary-strong: oklch(41% 0.105 var(--accent-hue));
+	--primary-foreground: #ffffff;
+	--primary-soft: color-mix(in oklab, var(--primary) 10%, transparent);
+	--ring: color-mix(in oklab, var(--primary) 60%, var(--background));
+	--accent: oklch(95.2% 0.006 var(--accent-hue));
+	--accent-foreground: var(--foreground);
+
+	/* neutrals: a warm base */
+	--background: oklch(98.6% 0.003 95);
+	--foreground: oklch(20% 0.008 270);
+	--card: #ffffff;
+	--card-foreground: var(--foreground);
+	--popover: #ffffff;
+	--popover-foreground: var(--foreground);
+	--secondary: oklch(95.6% 0.004 95);
+	--secondary-foreground: var(--foreground);
+	--muted: oklch(96.2% 0.004 95);
+	--muted-foreground: oklch(50% 0.01 270);
+	--subtle-foreground: oklch(
+		53% 0.008 270
+	); /* 4.6:1 on the page, the muted and secondary fills */
+	--border: oklch(91% 0.005 95);
+	--input: oklch(87% 0.006 95);
+	--destructive: oklch(52% 0.19 27);
+	--radius: 0.75rem;
+
+	/* states: text colours dark enough for small text on white (4.5:1 and more) */
+	--positive: oklch(48% 0.12 155);
+	--positive-soft: color-mix(in oklab, var(--positive) 11%, transparent);
+	--caution: oklch(
+		49% 0.11 70
+	); /* 5.1:1 as pill text on its own -soft fill, 4.7:1 on that fill over muted */
+	--caution-soft: color-mix(in oklab, var(--caution) 13%, transparent);
+	/* the caution text colour is dark enough for small text, so as a fill (a dot, a meter) it reads brown:
+     dots and fills take this brighter amber instead (never for text) */
+	--caution-dot: oklch(72% 0.15 70);
+	--negative: oklch(52% 0.19 27);
+	--negative-soft: color-mix(in oklab, var(--negative) 10%, transparent);
+	/* the same states under the names the components use */
+	--success: var(--positive);
+	--warning: var(--caution);
+	--error: var(--negative);
+
+	/* charts: the accent first, then neutral steps (states keep their own colours) */
+	--chart-1: var(--primary);
+	--chart-2: oklch(64% 0.07 var(--accent-hue));
+	/* a cool slate, its own hue, so it never reads as the accent or as grey */
+	--chart-3: oklch(66% 0.08 220);
+	--chart-4: oklch(70% 0.01 270);
+	--chart-5: oklch(84% 0.005 270);
+
+	--sidebar: oklch(97.4% 0.003 95);
+	--sidebar-foreground: var(--foreground);
+	--sidebar-border: var(--border);
+
+	--glass: color-mix(in srgb, var(--card) 94%, transparent);
+	/* the selected thumb of a segmented control: lifted off the track by a shadow, never a ring, and
+     lighter than the track on a card, a sheet and the page alike */
+	--thumb: #ffffff;
+	--thumb-shadow: 0 1px 2px rgb(16 16 32 / 10%), 0 1px 1px rgb(16 16 32 / 4%);
+	--shadow-card: 0 1px 2px rgb(16 16 32 / 4%);
+	--shadow-pop:
+		0 1px 2px rgb(16 16 32 / 6%), 0 18px 48px -18px rgb(16 16 32 / 28%);
+	--ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+	--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+	/* the dimmed page behind a sheet or an alert */
+	--backdrop-opacity: 0.28;
+}
+
+.dark {
+	color-scheme: dark;
+	/* same hue as light mode, only lighter: the brand keeps its identity between themes */
+	--primary: oklch(75% 0.09 var(--accent-hue));
+	--primary-strong: oklch(83% 0.075 var(--accent-hue));
+	--primary-foreground: oklch(18% 0.035 var(--accent-hue));
+	--primary-soft: color-mix(in oklab, var(--primary) 15%, transparent);
+	--ring: color-mix(in oklab, var(--primary) 70%, var(--background));
+	--accent: rgb(255 255 255 / 6%);
+	--accent-foreground: var(--foreground);
+
+	--backdrop-opacity: 0.6;
+	--background: oklch(15.5% 0.006 270);
+	--foreground: oklch(94% 0.004 270);
+	--card: oklch(19% 0.007 270);
+	--card-foreground: var(--foreground);
+	--popover: oklch(21% 0.008 270);
+	--popover-foreground: var(--foreground);
+	--secondary: rgb(255 255 255 / 7%);
+	--secondary-foreground: var(--foreground);
+	--muted: rgb(255 255 255 / 4.5%);
+	--muted-foreground: oklch(72% 0.01 270);
+	--subtle-foreground: oklch(62% 0.01 270);
+	--border: rgb(255 255 255 / 9%);
+	--input: rgb(255 255 255 / 14%);
+	--destructive: oklch(68% 0.18 25);
+
+	--positive: oklch(74% 0.13 155);
+	--positive-soft: color-mix(in oklab, var(--positive) 14%, transparent);
+	--caution: oklch(80% 0.13 75);
+	--caution-soft: color-mix(in oklab, var(--caution) 14%, transparent);
+	--caution-dot: oklch(78% 0.14 72);
+	--negative: oklch(70% 0.17 25);
+	--negative-soft: color-mix(in oklab, var(--negative) 14%, transparent);
+
+	--chart-2: oklch(58% 0.07 var(--accent-hue));
+	--chart-3: oklch(80% 0.07 215);
+	--chart-4: oklch(52% 0.01 270);
+	--chart-5: oklch(34% 0.006 270);
+
+	--sidebar: oklch(13.5% 0.006 270);
+	--sidebar-border: rgb(255 255 255 / 7%);
+
+	--glass: color-mix(in srgb, oklch(19% 0.007 270) 93%, transparent);
+	/* above the popover (21%) and the muted track over it, so a thumb in a sheet never looks sunk */
+	--thumb: oklch(33% 0.012 270);
+	--thumb-shadow: inset 0 1px rgb(255 255 255 / 5%), 0 1px 2px rgb(0 0 0 / 40%);
+	--shadow-card: 0 0 0 1px rgb(255 255 255 / 2%);
+	--shadow-pop:
+		inset 0 1px rgb(255 255 255 / 4%), 0 24px 64px -20px rgb(0 0 0 / 90%);
+}
+
+@theme inline {
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-subtle-foreground: var(--subtle-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-primary: var(--primary);
+	--color-primary-strong: var(--primary-strong);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-primary-soft: var(--primary-soft);
+	--color-ring: var(--ring);
+	--color-destructive: var(--destructive);
+	--color-positive: var(--positive);
+	--color-positive-soft: var(--positive-soft);
+	--color-caution: var(--caution);
+	--color-caution-soft: var(--caution-soft);
+	--color-caution-dot: var(--caution-dot);
+	--color-negative: var(--negative);
+	--color-negative-soft: var(--negative-soft);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-error: var(--error);
+	/* data series in charts and bars (neutral ink): the accent stays for what can be tapped or is active */
+	--color-data: color-mix(in oklab, var(--foreground) 62%, transparent);
+	--color-chart-1: var(--chart-1);
+	--color-chart-2: var(--chart-2);
+	--color-chart-3: var(--chart-3);
+	--color-chart-4: var(--chart-4);
+	--color-chart-5: var(--chart-5);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-thumb: var(--thumb);
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
+	--radius-2xl: calc(var(--radius) + 8px);
+	/* The type scale (the hero figure of a screen keeps its own clamp).
+     figure: every headline number; title: card and sheet titles; body: rows and paragraphs;
+     meta: secondary lines under a row; caption: the smallest labels. page: the screen title (h1) on
+     a phone, a clear step above the card titles; page-lg: the same from 1024 px. */
+	--text-page: 1.5rem;
+	--text-page--line-height: 1.2;
+	--text-page--letter-spacing: -0.02em;
+	--text-page-lg: 1.875rem;
+	--text-page-lg--line-height: 1.15;
+	--text-page-lg--letter-spacing: -0.025em;
+	--text-figure: 2rem;
+	--text-figure--line-height: 1;
+	--text-figure--letter-spacing: -0.03em;
+	--text-title: 1.25rem;
+	--text-title--line-height: 1.3;
+	--text-title--letter-spacing: -0.015em;
+	--text-body: 0.9375rem;
+	--text-body--line-height: 1.45;
+	--text-meta: 0.8125rem;
+	--text-meta--line-height: 1.4;
+	--text-caption: 0.75rem;
+	--text-caption--line-height: 1.35;
+	--font-sans:
+		"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui,
+		sans-serif;
+	--font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	--ease-drawer: var(--ease-drawer);
+}

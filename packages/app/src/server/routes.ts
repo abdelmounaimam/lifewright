@@ -1,0 +1,203 @@
+// The handlers of the routes every app has. TanStack Start needs a file per route in the app; the file
+// names one of these and holds nothing else:
+//
+//   export const Route = createFileRoute("/api/health")({ server: { handlers: health } });
+
+import { jsonResponse, readJsonBody } from "@lifewright/platform/http";
+
+import { BUILD } from "../identity";
+import { isSubscription, testPayload } from "../notifications";
+import { currentServer } from "./current";
+
+type Handler = (ctx: { request: Request }) => Response | Promise<Response>;
+
+const NO_STORE = { headers: { "cache-control": "no-store" } };
+const signInAgain = () => jsonResponse(401, { error: "Sign in again." });
+const pushOff = () =>
+	jsonResponse(503, { error: "Notifications are off on the server." });
+
+const preflight: Handler = () => currentServer().oauth.preflight();
+
+/** /api/health: the build and whether the database answers; 503 while it does not, so a deploy whose
+ * migrations fail never takes the traffic. Public: no data. */
+export const health = {
+	GET: (async () => {
+		const db = await currentServer().dbHealth();
+		return Response.json(
+			{ ok: db === "ok", version: BUILD.id, builtAt: BUILD.builtAt, db },
+			{ ...NO_STORE, status: db === "ok" ? 200 : 503 },
+		);
+	}) satisfies Handler,
+};
+
+/** /api/version: the build deployed now, for the update check. Public. */
+export const version = {
+	GET: (() => Response.json(BUILD, NO_STORE)) satisfies Handler,
+};
+
+/** /api/access: who is signed in (GET, with how to write dates and amounts for them), sign in with an
+ * access code (POST), sign out (DELETE). */
+export const access = {
+	GET: (async ({ request }) => {
+		const { access: a, viewer } = currentServer();
+		const res = a.accessGet(request);
+		const label = a.requestLabel(request);
+		if (!label) return res;
+		const answer = (await res.json()) as object;
+		return Response.json(
+			{ ...answer, viewer: viewer(label) },
+			{ headers: res.headers },
+		);
+	}) satisfies Handler,
+	POST: ((ctx) => currentServer().access.handlers.POST(ctx)) satisfies Handler,
+	DELETE: ((ctx) =>
+		currentServer().access.handlers.DELETE(ctx)) satisfies Handler,
+};
+
+/** /api/auth/google: to Google; 404 when Google sign-in is off. */
+export const google = {
+	GET: ((ctx) =>
+		currentServer().google.startHandlers.GET(ctx)) satisfies Handler,
+};
+
+/** /api/auth/google/callback: back from Google, with a session or the reason there is none. */
+export const googleCallback = {
+	GET: ((ctx) =>
+		currentServer().google.callbackHandlers.GET(ctx)) satisfies Handler,
+};
+
+/** /api/live: "something of yours changed", as server-sent events. Never the data. */
+export const live = {
+	GET: (({ request }) => {
+		const server = currentServer();
+		return server.live.stream(request, server.access.requestLabel(request));
+	}) satisfies Handler,
+};
+
+const mcpHandler: Handler = ({ request }) => currentServer().handleMcp(request);
+
+/** /api/mcp: the connector for Claude and other assistants, behind OAuth. */
+export const mcp = {
+	POST: mcpHandler,
+	GET: mcpHandler,
+	DELETE: mcpHandler,
+	OPTIONS: mcpHandler,
+};
+
+/** Signed in, or 401. */
+const signedIn =
+	(answer: (owner: string, request: Request) => Promise<Response>): Handler =>
+	({ request }) => {
+		const owner = currentServer().access.requestLabel(request);
+		return owner ? answer(owner, request) : signInAgain();
+	};
+
+/**
+ * /api/push. GET: whether the server sends notifications, whether this device (its endpoint) gets them,
+ * and the account's choices. PUT: this device gets them. DELETE: it does not any more. PATCH: a kind of
+ * notification on or off, for the account.
+ */
+export const push = {
+	GET: signedIn(async (owner, request) => {
+		const server = currentServer();
+		const keys = server.push.vapid();
+		const endpoint = new URL(request.url).searchParams.get("endpoint");
+		const sub = endpoint
+			? (await server.push.readSubs(owner)).find((s) => s.endpoint === endpoint)
+			: undefined;
+		return jsonResponse(200, {
+			enabled: Boolean(keys),
+			publicKey: keys?.publicKey ?? null,
+			device: sub ? sub.prefs.on : null,
+			kinds: await server.notifications.choices(owner),
+		});
+	}),
+	PUT: signedIn(async (owner, request) => {
+		const server = currentServer();
+		if (!server.push.vapid()) return pushOff();
+		const body = await readJsonBody(request);
+		if (!body || !isSubscription(body.subscription))
+			return jsonResponse(400, { error: "Invalid subscription" });
+		await server.push.saveSub(owner, body.subscription, { on: true });
+		return jsonResponse(200, { ok: true });
+	}),
+	PATCH: signedIn(async (owner, request) => {
+		const body = await readJsonBody(request);
+		const kinds =
+			typeof body?.kind === "string" && typeof body.on === "boolean"
+				? await currentServer().notifications.choose(owner, body.kind, body.on)
+				: null;
+		return kinds
+			? jsonResponse(200, { kinds })
+			: jsonResponse(400, { error: "No such notification" });
+	}),
+	DELETE: signedIn(async (owner, request) => {
+		const body = await readJsonBody(request);
+		if (typeof body?.endpoint !== "string" || body.endpoint.length > 2000)
+			return jsonResponse(400, { error: "No endpoint" });
+		await currentServer().push.removeSub(owner, body.endpoint);
+		return jsonResponse(200, { ok: true });
+	}),
+};
+
+/** /api/push/send-test: one notification to this device, whatever the account's choices. */
+export const pushTest = {
+	POST: signedIn(async (owner, request) => {
+		const server = currentServer();
+		if (!server.push.vapid()) return pushOff();
+		const endpoint = (await readJsonBody(request))?.endpoint;
+		if (typeof endpoint !== "string")
+			return jsonResponse(400, { error: "No endpoint" });
+		const sent = await server.push.pushTo(
+			owner,
+			(s) => s.endpoint === endpoint,
+			testPayload(),
+			{ TTL: 300, urgency: "high" },
+		);
+		return sent
+			? jsonResponse(200, { ok: true })
+			: jsonResponse(404, {
+					error:
+						"This device isn’t subscribed anymore. Turn notifications off and on again.",
+				});
+	}),
+};
+
+// ---- OAuth, for the connector ----
+
+/** /oauth/register: a client registers itself (RFC 7591). */
+export const oauthRegister = {
+	POST: (({ request }) =>
+		currentServer().oauth.register(request)) satisfies Handler,
+	OPTIONS: preflight,
+};
+
+/** /oauth/authorize: the page where the person signs in and allows the client. */
+export const oauthAuthorize = {
+	GET: (({ request }) =>
+		currentServer().oauth.authorizeGet(request)) satisfies Handler,
+	POST: (({ request }) =>
+		currentServer().oauth.authorizePost(request)) satisfies Handler,
+};
+
+/** /oauth/token: a code with its PKCE verifier, or a refresh token, for tokens. */
+export const oauthToken = {
+	POST: (({ request }) =>
+		currentServer().oauth.token(request)) satisfies Handler,
+	OPTIONS: preflight,
+};
+
+/** /.well-known/oauth-authorization-server (RFC 8414), with or without the resource's path, and
+ * /.well-known/openid-configuration for the clients that look there first. */
+export const authorizationServer = {
+	GET: (({ request }) =>
+		currentServer().oauth.authorizationServer(request)) satisfies Handler,
+	OPTIONS: preflight,
+};
+
+/** /.well-known/oauth-protected-resource (RFC 9728), with or without the resource's path. */
+export const protectedResource = {
+	GET: (({ request }) =>
+		currentServer().oauth.protectedResource(request)) satisfies Handler,
+	OPTIONS: preflight,
+};

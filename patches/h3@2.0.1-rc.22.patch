@@ -1,0 +1,58 @@
+diff --git a/dist/h3.mjs b/dist/h3.mjs
+index 0ddb766541c3fefcd37e810a89fa5d57a3593f20..afa25bc8dce3c20585c1d5d37f75012c2e1b0cdc 100644
+--- a/dist/h3.mjs
++++ b/dist/h3.mjs
+@@ -21,7 +21,11 @@ function withoutBase(input = "", base = "") {
+ 	return "/" + input.slice(_base.length).replace(/^\/+/, "");
+ }
+ function decodePathname(pathname) {
+-	return decodeURI(pathname.includes("%25") ? pathname.replace(/%25/g, "%2525") : pathname);
++	try {
++		return decodeURI(pathname.includes("%25") ? pathname.replace(/%25/g, "%2525") : pathname);
++	} catch {
++		return;
++	}
+ }
+ function resolveDotSegments(path) {
+ 	if (!path.includes(".") && !path.includes("%2")) return path;
+@@ -39,6 +43,7 @@ const kEventNS = "h3.internal.event.";
+ const kEventRes = /* @__PURE__ */ Symbol.for(`${kEventNS}res`);
+ const kEventResHeaders = /* @__PURE__ */ Symbol.for(`${kEventNS}res.headers`);
+ const kEventResErrHeaders = /* @__PURE__ */ Symbol.for(`${kEventNS}res.err.headers`);
++const kMalformedURL = /* @__PURE__ */ Symbol.for(`${kEventNS}malformed`);
+ var H3Event = class {
+ 	app;
+ 	req;
+@@ -51,7 +56,11 @@ var H3Event = class {
+ 		this.app = app;
+ 		const _url = req._url;
+ 		const url = _url && _url instanceof URL ? _url : new FastURL(req.url);
+-		if (url.pathname.includes("%")) url.pathname = decodePathname(url.pathname);
++		if (url.pathname.includes("%")) {
++			const decoded = decodePathname(url.pathname);
++			if (decoded === void 0) this[kMalformedURL] = true;
++			else url.pathname = decoded;
++		}
+ 		this.url = url;
+ 	}
+ 	get res() {
+@@ -565,7 +574,7 @@ function requestWithURL(req, url) {
+ }
+ function requestWithBaseURL(req, base) {
+ 	const url = new URL(req.url);
+-	url.pathname = decodePathname(url.pathname).slice(base.length) || "/";
++	url.pathname = (decodePathname(url.pathname) ?? url.pathname).slice(base.length) || "/";
+ 	return requestWithURL(req, url.href);
+ }
+ function toRequest(input, options) {
+@@ -742,6 +751,10 @@ var H3Core = class {
+ 		const event = new H3Event(request, context, this);
+ 		let handlerRes;
+ 		try {
++			if (event[kMalformedURL]) throw new HTTPError({
++				status: 400,
++				message: "Malformed URL"
++			});
+ 			if (this.config.onRequest) {
+ 				const hookRes = this.config.onRequest(event);
+ 				handlerRes = typeof hookRes?.then === "function" ? hookRes.then(() => this.handler(event)) : this.handler(event);

@@ -1,0 +1,36 @@
+# The frame of every app (`@lifewright/app`)
+
+An app describes itself once, in `src/server/app.server.ts`, and gets everything below. `templates/app` shows every piece in use: read it to see how an app is written, and this file to know what the frame does or to change it.
+
+## What an app imports
+
+| Import | What it gives |
+|---|---|
+| `/vite` | `appConfig(root)`: the whole Vite configuration, from `module.json` and `mark.svg`. It also makes the icons, the web manifest and the service worker |
+| `/server` | `createAppServer({ module, env, pgSchema, tables, migrations, mcp, notifications, background, onFirstAccess, onChange, security, personErrors })`. `server.as(owner)` gives a `Caller`: `{ owner, db, subject, timeZone, today, answers }` |
+| `/boot` | `boot(server)`: what happens when the server starts |
+| `/owner` | `currentOwner()`: who is asking, in a server function |
+| `/mcp` | `toolKit()`, `READ`, `WRITE`, `DELETE`, `text`, `data`, `fail`: the tools for Claude |
+| `/routes`, `/start` | the handlers of the routes every app has, the middleware of every request |
+| `/root`, `/router`, `/signin`, `/legal`, `/frame` | the page around everything, the router, the door, privacy and terms, the shell with its sections |
+| `/screen` | `cachedRead`, `cachedAt`, `useWrite`, `useViewer`, `ScreenError`: what a screen needs |
+| `/settings` | `SettingsScreen` with the common cards and tabs for the app's own; `SettingsCard`, `SettingsRow`, `useDraft` |
+| `/dates`, `/env` | days as text in a time zone; `defineEnv` |
+| `/testing` | `databaseProblems(server)`, `connectTools(server, owner)` |
+
+## How it holds together
+- **Which app this is.** Vite writes `module.json`, the mark and the build into both bundles (`src/identity.ts`). The id prefixes the cookie, the caches and the keys kept in the browser.
+- **The server.** `createAppServer` registers the one server of the process (`src/server/current.ts`). Routes, middleware and plugins of the frame find it there, so a file that also goes to the browser never imports the app's server.
+- **Migrations.** The frame owns the numbers 0001 to 0099 (`src/server/migrations.ts`), an app starts at 0100. A file that shipped is never edited.
+- **Live screens.** `SELECT live_table('entries')` in a migration: every committed write to the table tells its owner's open screens to read again, whoever wrote it.
+- **The person.** The profile is read once at the start. A wrong one, or an answer that does not fit its question, stops the start with the place of the mistake. Someone without an entry shares the place of the owner and nothing else. `APP_TZ` wins over the profile's time zone. A test never reads the profile of the copy it runs in.
+- **What the browser is told.** `Viewer` (`src/viewer.ts`): formats and name. Principles and answers stay on the server; the assistant gets the principles with the app's instructions.
+- **One device, several people.** What a device keeps for offline is filed under its owner and wiped when someone else signs in (`src/client/device.ts`, `reads.ts`).
+- **Notifications.** One switch per device, one per kind for the account. At most one a day for each person unless `urgent` (`src/server/notify.ts`).
+- **Updates.** The page compares its build with `/api/version` and offers a reload. Never a reload the person did not ask for.
+
+## Changing it
+- Many lines here exist because a real phone needed them. The comment says which: read it before you remove one.
+- Client code never imports from `src/server/`, except inside `createIsomorphicFn().server()`, which the build removes from the browser.
+- Tests: `tests/*.test.ts` with `node --test`, `tests/*.spec.tsx` in a fake browser, both with `pnpm test`. With `TEST_POSTGRES_URL` the live screens are also tested on a real Postgres.
+- `scripts/smoke.mjs` checks any running app from outside. `scripts/vapid-keys.mjs` makes the keys notifications need.

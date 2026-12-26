@@ -1,0 +1,107 @@
+// The command as the assistant runs it, and what it says on a copy at each stage.
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+
+import { writeProfileFile } from "@lifewright/core/profile/server";
+
+import { doctor, isHealthy, nodeIsRecent } from "./doctor.ts";
+import { secretsFor } from "./secrets.ts";
+import { ROOT } from "./shell.ts";
+import { status } from "./status.ts";
+import { testCopy } from "./test-copy.ts";
+
+const copy = testCopy();
+after(copy.remove);
+copy.write("package.json", '{"repository":"github:someone/lifewright"}');
+
+const lw = (...args: string[]) =>
+	spawnSync(process.execPath, ["tools/lw/lw.ts", ...args], {
+		cwd: ROOT,
+		encoding: "utf8",
+	});
+
+test("the command: help, an unknown command, a wrong option", () => {
+	assert.equal(lw().status, 0);
+	assert.match(lw("nope").stdout, /pnpm lw <command>/);
+	assert.equal(lw("nope").status, 1);
+	assert.equal(lw("constructor").status, 1);
+	const wrong = lw("modules", "--nope");
+	assert.equal(wrong.status, 1);
+	assert.doesNotMatch(wrong.stderr, /at .*lw\.ts/);
+});
+
+test("a fresh copy welcomes the person", async () => {
+	assert.match(await status(copy.root), /belongs to nobody yet/);
+});
+
+test("a copy with a profile but no packages says what to do", async () => {
+	writeProfileFile(copy.root, {
+		version: 1,
+		owner: "sam",
+		people: {
+			sam: {
+				name: "Sam",
+				language: "fr",
+				locale: "fr-CA",
+				timeZone: "America/Toronto",
+				country: "CA",
+				currency: "CAD",
+				principles: ["no alcohol"],
+			},
+		},
+		assistant: { name: "Ada" },
+		modules: ["gone"],
+	});
+	assert.match(await status(copy.root), /pnpm install/);
+});
+
+test("set up: who the assistant is, for whom, and the principles", async () => {
+	copy.write("node_modules/@lifewright/core/package.json", "{}");
+	const said = await status(copy.root);
+	assert.match(said, /You are Ada, the assistant of Sam\. Speak fr\./);
+	assert.match(said, /no alcohol/);
+	assert.match(said, /gone \(missing/);
+	const checks = await doctor(copy.root);
+	assert.equal(isHealthy(checks), false);
+	assert.ok(checks.some((c) => c.what === 'Module "gone"' && !c.ok));
+});
+
+test("the repository of the project is not a copy of one's own", async () => {
+	const own = async () => (await doctor(copy.root)).find((c) => c.optional)?.ok;
+	assert.equal(await own(), false);
+	copy.git("remote", "add", "origin", "https://github.com/someone/lifewright");
+	assert.equal(await own(), false);
+	copy.git("remote", "set-url", "origin", "git@github.com:sam/life.git");
+	assert.equal(await own(), true);
+});
+
+test("a developer's copy never offers the setup", async () => {
+	copy.write(".local/developer", "");
+	assert.match(await status(copy.root), /Development copy/);
+});
+
+test("secrets are made once, and only this account reads them", () => {
+	const first = secretsFor(["sam"], ["food"], copy.root);
+	assert.match(first.codes.sam, /^([a-z2-9]{4}-){3}[a-z2-9]{4}$/);
+	const second = secretsFor(["sam", "kim"], ["food", "money"], copy.root);
+	assert.equal(second.codes.sam, first.codes.sam);
+	assert.equal(second.sessions.food, first.sessions.food);
+	assert.deepEqual(second.vapid, first.vapid);
+	assert.notEqual(second.sessions.money, second.sessions.food);
+	const file = join(copy.root, ".local/secrets.json");
+	assert.equal(existsSync(`${file}.new`), false);
+	assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), second);
+	if (process.platform !== "win32")
+		assert.equal(statSync(file).mode & 0o777, 0o600);
+});
+
+test("the version of Node", () => {
+	assert.equal(nodeIsRecent("22.18.0"), true);
+	assert.equal(nodeIsRecent("26.0.1"), true);
+	assert.equal(nodeIsRecent("22.17.9"), false);
+	assert.equal(nodeIsRecent("20.19.0"), false);
+});

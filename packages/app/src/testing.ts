@@ -1,0 +1,78 @@
+// What an app's tests need (node --test, the database in memory). Never imported by app code.
+//
+//   test("the database is what the code says", async () => {
+//     assert.deepEqual(await databaseProblems(server, { views: [dailyCounts] }), []);
+//   });
+//   const claude = await connectTools(server, "alex");
+//   const { error, out } = await claude.call("read_log");
+
+import type { Schema } from "@lifewright/platform/db";
+import {
+	connectInMemory,
+	ownerDayViolations,
+	publishedViewProblems,
+	quietTables,
+	schemaDrift,
+} from "@lifewright/platform/testing";
+
+import type { AppServer } from "./server/index";
+
+export {
+	type FakeProvider,
+	freshPostgresDatabase,
+	startFakeProvider,
+} from "@lifewright/platform/testing";
+
+/** The frame's tables that belong to no single owner, or say it another way. */
+const FRAME_WITHOUT_OWNER = {
+	app_meta: "server state, one value per key",
+	oauth_clients: "assistants that registered themselves, shared by everyone",
+	oauth_codes: "bound to an access label (column label), single use",
+	oauth_tokens: "bound to an access label (column label), checked on every use",
+};
+const FRAME_QUIET = [...Object.keys(FRAME_WITHOUT_OWNER), "push_subscriptions"];
+
+/**
+ * What is wrong with the app's real, migrated database, in words; empty when nothing is:
+ * - a table or a column that src/db/schema.ts describes differently from the migrations;
+ * - a table without an owner, a day that is not YYYY-MM-DD text;
+ * - a table whose writes no open screen follows (`SELECT live_table('…')` is missing);
+ * - a view that is not published, or not as declared.
+ * `withoutOwner` and `quiet` name the exceptions, each with its reason.
+ */
+export async function databaseProblems<T extends Schema>(
+	server: AppServer<T>,
+	o: {
+		views?: Parameters<typeof publishedViewProblems>[1];
+		withoutOwner?: Record<string, string>;
+		quiet?: Record<string, string>;
+	} = {},
+): Promise<string[]> {
+	const d = await server.getDatabase();
+	const quiet = await quietTables(d);
+	const silent = new Set([...FRAME_QUIET, ...Object.keys(o.quiet ?? {})]);
+	return [
+		...(await schemaDrift(d, server.tables)),
+		...(await ownerDayViolations(d, {
+			...FRAME_WITHOUT_OWNER,
+			...o.withoutOwner,
+		})),
+		...(await publishedViewProblems(d, o.views ?? [])),
+		...quiet
+			.filter((t) => !silent.has(t))
+			.map((t) => `${t}: open screens never hear of its writes (live_table)`),
+	];
+}
+
+/** Claude's side of the connector, in memory, signed in as `owner`: `call(tool, arguments)`. */
+export const connectTools = async <T extends Schema>(
+	server: AppServer<T>,
+	owner: string,
+) =>
+	connectInMemory(
+		server.buildMcpServer({
+			label: owner,
+			db: await server.getDb(),
+			request: new Request("http://localhost/api/mcp"),
+		}),
+	);
