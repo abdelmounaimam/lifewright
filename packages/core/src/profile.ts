@@ -29,7 +29,7 @@ const isTimeZone = (v: string) => {
 
 const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 
-const isLocale = (v: string) => {
+export const isLocale = (v: string) => {
 	try {
 		return Intl.getCanonicalLocales(v).length === 1;
 	} catch {

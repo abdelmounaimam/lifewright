@@ -31,6 +31,8 @@ const HELP = `pnpm lw <command>
   new <id> --name "..." --tagline "..." [--core]
                          a new app that works, in extensions/my_<id> (--core: in apps/<id>).
                          Its plan is there first: WHY.md, from the first-principles skill
+  know [command]         what the people they trust teach: collect it, check it, question it.
+                         Alone: its own list of commands
   scan [--history]       nothing private in what would be published
 `;
 
@@ -352,6 +354,13 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		say(
 			`${m.name} is in ${path}, on port ${m.app?.port}. Next: pnpm install, then read ${path}/CLAUDE.md.`,
 		);
+	},
+
+	async know(args) {
+		if (!installed())
+			throw new Refusal("The packages are not installed. Run: pnpm install");
+		const { know } = await import("../know/know.ts");
+		await know(args, say);
 	},
 
 	async scan(args) {

@@ -12,7 +12,9 @@
     "./module": "./src/module.ts",
     "./profile/server": "./src/profile.server.ts",
     "./registry": "./src/registry.server.ts",
-    "./process": "./src/process.server.ts"
+    "./process": "./src/process.server.ts",
+    "./knowledge": "./src/knowledge.ts",
+    "./knowledge/search": "./src/knowledge-search.ts"
   },
   "scripts": {
     "test": "node --test 'src/**/*.test.ts'",
