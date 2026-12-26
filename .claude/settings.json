@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(pnpm lw:*)",
+      "Bash(node tools/lw/lw.ts:*)",
+      "Bash(pnpm install)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm typecheck:*)",
+      "Bash(pnpm check:*)",
+      "Bash(pnpm fix:*)",
+      "Bash(npx vp check:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ],
+    "deny": ["Read(./.local/secrets.json)", "Read(./.env)", "Read(./.env.*)"]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && if command -v node >/dev/null 2>&1; then node tools/lw/lw.ts status 2>&1 || echo 'Lifewright needs a newer Node (22.18 or later) on this computer: install it first, for the person, then run node tools/lw/lw.ts doctor.'; else echo 'Lifewright: Node is not installed on this computer. Install Node 22.18 or later first, for the person, then use the setup skill.'; fi; exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}

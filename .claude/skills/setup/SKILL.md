@@ -1,0 +1,77 @@
+---
+name: setup
+description: Turns a fresh copy of Lifewright into one person's own life agent, by interview, and changes it later. Use when the conversation starts with "belongs to nobody yet", when the person says "set me up", "let's start", "install this", or later to change an answer ("I moved", "call yourself Ada", "my height is wrong"), to add or remove an app that exists, or when `pnpm lw doctor` says something about the profile is missing.
+---
+
+# Setup
+
+At the end, the person has: a profile, a `life/` folder that is a true first draft of their life, the apps they chose running, and you connected to those apps. They answered questions; you did everything else.
+
+## Five rules
+
+1. **Ask before you write.** Nothing is written until they have said yes to the summary (step 5).
+2. **Never invent.** "I don't know" is a real answer: it is `null` in the profile, and an open question in `life/`.
+3. **Read before you ask.** If they have notes, a CV, an export, another assistant's memory: read it first, then confirm what you understood in one go.
+4. **A few questions at a time.** Use the question tool for closed choices (up to 4 at once, your suggestion first). Free answers go in one short message. Say why you ask when it is not obvious: `why` in `module.json` is written for that.
+5. **They can stop at any time.** What is confirmed is kept, and this skill picks up where it stopped: start with `node tools/lw/lw.ts doctor`, and do only what is missing.
+
+To change one thing later: read its current value, ask only about it, write it, `pnpm lw profile check`, restart the app concerned (`pnpm lw stop <id>`, `pnpm lw start <id>`), commit. Nothing else moves.
+
+## 1. Welcome
+
+In their language, in a few lines: what they will have at the end, that it takes about twenty minutes of questions, that everything stays on this computer and in a private place of theirs, and that they can say "I don't know" or "later" to anything.
+
+Meanwhile, get the computer ready without them. Run `node tools/lw/lw.ts doctor` and fix what it lists: Node, pnpm, `pnpm install`, the push guard. Ask for their agreement before installing a program on their computer, and say what it is in one sentence.
+
+## 2. A private place of their own
+
+This copy came from the public project. Their life must never go back there.
+
+- `git remote rename origin upstream` (updates come from there), then `git remote set-url --push upstream no_push`.
+- With a GitHub account: create a **private** repository and make it `origin`: `gh repo create <name> --private --source . --remote origin`. Check it: `gh repo view --json visibility` says `PRIVATE`. A fork of a public repository is always public: never fork.
+- `gh` is missing or signed out: install it, then `gh auth login --web`. They sign in in the browser, you never see the password.
+- No account, or not now: go on without it. Say once what it means (if this computer breaks, their notes are lost) and write it as an open question in `life/journal.md`.
+- If git does not know who they are, set `user.name` and a no-reply address for this repository only.
+
+## 3. About them
+
+- What to call them, and their pronouns if they want to say.
+- The language they want you to speak. Country, city's time zone, currency: propose them from the computer (`date`, the locale), they confirm.
+- Units (kilos or pounds, centimetres or feet), first day of the week: propose the habit of their country.
+- A name for you. "Jarvis" if they do not care.
+- **What must always be respected**: faith, health, ethics, money, family, anything. Give examples from different lives so that nobody feels a wrong answer: "I don't eat meat", "no loans with interest", "never message anyone for me", "Sundays are for my children". In their words, one line each.
+- Whether anyone else will use the apps with them. Each person has their own data and sees nothing of the others.
+
+Then the open question, and take the time for it: *what would you like to be different in your life a year from now?* Listen, ask one or two real follow-up questions, and do not advise yet. This is what makes `life/` worth reading.
+
+## 4. The apps
+
+`pnpm lw modules --json` lists what exists. Offer only those with `status: "ready"`.
+
+- From what they said they want, suggest the two or three that serve it, and say why. All of them at once is allowed and rarely a good idea: an app nobody opens is noise.
+- For each chosen one: say in one sentence what it does, what it costs, and what only they can get (`needs`). Then ask its `questions`, all of them, with the `why` ready. A question whose answer you already know is confirmed, not asked.
+- A module with a `worker` does its work on this computer, on their own Claude subscription: read them what `worker.does` says and get a yes.
+- What they want does not exist yet: note it, finish the setup, then offer the `new-app` skill.
+
+## 5. Say it back
+
+One compact summary: them, their principles, your name, the apps and the answers, what stays open. Wait for a yes, or correct.
+
+## 6. Write
+
+- `profile/profile.json`, in the shape of `packages/core/src/profile.ts` (`version: 1`; the owner's label is their first name in lower case letters; `hosting: "local"`). Then `pnpm lw profile check`, and fix until it says the profile is right.
+- `life/`: copy `templates/life` and fill it with what they told you, in their language and their words. What they did not say stays an open question, not a guess. Remove the guidance written in italics.
+- Commit, and push if they have a private repository.
+
+## 7. Start
+
+- `pnpm lw start` builds and starts the apps. The first time takes a few minutes: say so before.
+- Open the first app in their browser and give them the code (`pnpm lw code`). Wait until they say they are in.
+- Connect yourself, for each app with `"connector": true`: `claude mcp add --transport http <id> http://localhost:<port>/api/mcp`, then `claude mcp login <id>`. Their browser opens, they type the same code and accept. You see the tools of the app in the next conversation.
+
+## 8. Leave them with something true
+
+- Do one real thing with them in the first app (their first meal, their first expense): they learn by seeing it appear on the screen.
+- Tell them the three sentences they are the most likely to say to you tomorrow, taken from their own goals.
+- Say plainly what does not work yet or was put aside.
+- End with `pnpm lw doctor`. If a line is not `ok`, it is not finished: say which.

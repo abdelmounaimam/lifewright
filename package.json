@@ -13,12 +13,13 @@
     "lw": "node tools/lw/lw.ts",
     "check": "vp check",
     "fix": "vp check --fix",
-    "typecheck": "vp run -r --concurrency-limit 2 typecheck",
+    "typecheck": "tsc --noEmit -p . && vp run -r --concurrency-limit 4 typecheck",
     "test": "vp run -r --concurrency-limit 1 test && pnpm test:tools",
     "test:tools": "node --test 'tools/**/*.test.ts' 'tools/**/*.test.mjs'",
     "build": "vp run -r --concurrency-limit 1 build",
+    "test:e2e": "node tools/e2e/from-nothing.ts",
     "scan": "node tools/lw/lw.ts scan",
-    "verify": "pnpm scan && pnpm check && pnpm typecheck && pnpm test && pnpm build"
+    "verify": "pnpm scan && pnpm check && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e"
   },
   "devDependencies": {
     "@lifewright/core": "workspace:*",

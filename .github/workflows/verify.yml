@@ -1,0 +1,58 @@
+# What a change must pass. The same commands as `pnpm verify`, side by side.
+name: verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    # not in someone's own copy: it would spend their minutes and send them mail about nothing
+    if: github.repository == 'abdelmounaimam/lifewright'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: code
+            run: pnpm check && pnpm typecheck
+          - name: tests
+            run: pnpm test
+          - name: build
+            run: pnpm build
+          - name: from nothing
+            run: node tools/e2e/from-nothing.ts
+          - name: nothing private
+            run: |
+              test -z "$(git ls-files life profile knowledge extensions)" || { echo "Personal folders do not belong here."; exit 1; }
+              pnpm scan --history
+    name: ${{ matrix.name }}
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 20
+    env:
+      TEST_POSTGRES_URL: postgres://postgres:test@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: ${{ matrix.run }}
