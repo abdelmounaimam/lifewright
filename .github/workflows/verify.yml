@@ -25,8 +25,10 @@ jobs:
         include:
           - name: code
             run: pnpm check && pnpm typecheck
-          - name: tests
-            run: pnpm test
+          - name: tests of the platform
+            run: pnpm --filter @lifewright/platform test
+          - name: tests of the rest
+            run: pnpm --filter '!@lifewright/platform' --workspace-concurrency 1 -r test && pnpm test:tools
           - name: build
             run: pnpm build
           - name: from nothing
