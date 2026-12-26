@@ -145,11 +145,10 @@ try {
 	const saved = readFileSync(file, "utf8");
 	expect(saved.includes("planted basil"), "a backup has what was written");
 	const lines = saved.split("\n");
-	const at = lines.findIndex((l) => l.includes("planted basil"));
 	const changed = join(first, "changed.ndjson");
 	writeFileSync(
 		changed,
-		lines.with(at, lines[at].replace("planted basil", "pulled out")).join("\n"),
+		lines.map((l) => l.replace("planted basil", "pulled out")).join("\n"),
 	);
 	lw(first, "restore", "my_garden", "--from", "changed.ndjson", "--yes");
 	lw(first, "backup");
