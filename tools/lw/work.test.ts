@@ -1,0 +1,330 @@
+// What must hold when a computer works by itself: a broken source never looks like a quiet day, nothing is
+// judged twice nor lost, what strangers wrote finds nothing to use, and a run that fails harms nothing.
+
+import assert from "node:assert/strict";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { after, afterEach, test } from "node:test";
+
+import { moduleSchema } from "@lifewright/core/module";
+import { profileSchema } from "@lifewright/core/profile";
+import type { Entry } from "@lifewright/core/registry";
+import type { Collect } from "@lifewright/core/worker";
+
+import { UNJUDGED } from "./judge.ts";
+import { type Found, look, readWorker, writeNote } from "./look.ts";
+import { fakeClaude } from "./test-claude.ts";
+import { reportOf, workToSay } from "./work.ts";
+
+const root = mkdtempSync(join(tmpdir(), "lifewright-work-"));
+const programs = join(root, "programs");
+const claude = fakeClaude(programs);
+const PATH = process.env.PATH;
+process.env.PATH = `${programs}${delimiter}${PATH}`;
+process.env.ANTHROPIC_API_KEY = "never used";
+after(() => {
+	process.env.PATH = PATH;
+	delete process.env.ANTHROPIC_API_KEY;
+	rmSync(root, { recursive: true, force: true });
+});
+afterEach(() => {
+	rmSync(join(root, ".data"), { recursive: true, force: true });
+	rmSync(join(programs, "limit"), { force: true });
+	claude.calls();
+});
+
+const entry = (judge: object | null = {}): Entry => ({
+	origin: "extensions",
+	path: "extensions/my_homes",
+	module: moduleSchema.parse({
+		version: 1,
+		id: "my_homes",
+		name: "Homes",
+		tagline: "Homes to visit.",
+		kinds: ["app", "worker"],
+		status: "ready",
+		app: { port: 3401, accent: 1, connector: true },
+		worker: {
+			does: "Reads a page.",
+			staleAfterHours: 24,
+			judge: judge && { atMost: 3, reasons: ["too far"], ...judge },
+		},
+		questions: [
+			{ id: "budget", ask: "How much a month?", why: "x", type: "number" },
+		],
+	}),
+});
+const profile = profileSchema.parse({
+	version: 1,
+	owner: "sam",
+	modules: ["my_homes"],
+	people: {
+		sam: {
+			name: "Sam",
+			language: "en",
+			locale: "en-CA",
+			timeZone: "America/Toronto",
+			country: "CA",
+			currency: "CAD",
+			principles: ["no loans"],
+			modules: { my_homes: { budget: 900 } },
+		},
+	},
+});
+
+const page = (...ids: string[]): Collect =>
+	(async () => ({
+		items: ids.map((id) => ({ id, title: `Home ${id}` })),
+		sources: [{ name: "The page", ok: true, found: ids.length }],
+	})) satisfies Collect;
+
+const heard: string[] = [];
+const run = (
+	collect: Collect,
+	o: { again?: boolean; guide?: string; entry?: Entry } = {},
+) => {
+	const e = o.entry ?? entry();
+	return look(
+		e,
+		profile,
+		{ collect, guide: e.module.worker?.judge ? (o.guide ?? "Near.") : null },
+		"sam",
+		{
+			again: o.again,
+			requests: [],
+			say: (text) => heard.push(text),
+			root,
+		},
+	);
+};
+/** The app has it, as after a real send. */
+const sent = (found: Found) => {
+	assert.equal(found.run.problem, null);
+	found.told();
+	writeNote("my_homes", "sam", found.run, root);
+	return found;
+};
+const ids = (found: Found) => found.items.map((i) => i.id);
+const asked = () => claude.calls().map((c) => c.things.map((t) => t.id));
+
+test("what is new is judged, once; the rest of a long list waits its turn", async () => {
+	const first = sent(await run(page("a", "far1", "c", "d", "far2")));
+	assert.deepEqual(ids(first), ["a", "c"]);
+	assert.deepEqual(first.items[0].verdict, { why: "Because of a" });
+	assert.deepEqual(first.run.counts, {
+		seen: 5,
+		before: 0,
+		kept: 2,
+		waiting: 2,
+		leftOut: { "too far": 1 },
+	});
+	assert.deepEqual(asked(), [["a", "far1", "c"]]);
+
+	const second = sent(await run(page("a", "far1", "c", "d", "far2")));
+	assert.deepEqual(asked(), [["d", "far2"]]);
+	assert.deepEqual(second.run.counts, {
+		seen: 5,
+		before: 3,
+		kept: 1,
+		waiting: 0,
+		leftOut: { "too far": 1 },
+	});
+	assert.deepEqual(ids(second), ["a", "c", "d"], "with their newer facts");
+	sent(await run(page("a", "d")));
+	assert.deepEqual(asked(), []);
+});
+
+test("what strangers wrote finds nothing to use, and only their text is data", async () => {
+	await run(page("a"));
+	const [call] = claude.calls();
+	const after = (name: string) => call.args[call.args.indexOf(name) + 1];
+	assert.equal(after("--tools"), "");
+	assert.equal(after("--setting-sources"), "");
+	assert.ok(call.args.includes("--strict-mcp-config"));
+	assert.ok(call.args.includes("--no-session-persistence"));
+	assert.deepEqual(call.folder, [], "an empty folder");
+	assert.ok(!call.variables.includes("ANTHROPIC_API_KEY"));
+	for (const known of ["Near.", "How much a month? 900", "no loans"]) {
+		assert.ok(call.rules.includes(known), known);
+		assert.ok(!call.args.join().includes(known), "not for other programs");
+	}
+	assert.ok(!call.rules.includes("Home a"));
+});
+
+test("a run that was not sent loses nothing, and pays for no verdict twice", async () => {
+	await run(page("a", "far1"));
+	claude.calls();
+	const next = await run(async ({ known }) => {
+		assert.equal(known(["a", "far1"]).size, 0, "the app does not have them");
+		return page("a", "far1")({} as never);
+	});
+	assert.deepEqual(asked(), []);
+	assert.deepEqual(ids(next), ["a"]);
+	assert.equal(next.run.counts.kept, 1);
+	assert.deepEqual(next.run.counts.leftOut, { "too far": 1 });
+});
+
+test("a collect that skips what is known says so, and it is counted", async () => {
+	sent(await run(page("a", "far1")));
+	const next = await run(async ({ known }) => {
+		const dealtWith = known(["a", "far1", "new"]);
+		assert.deepEqual([...dealtWith], ["a", "far1"]);
+		return {
+			items: [{ id: "new" }],
+			sources: [{ name: "The page", ok: true, found: 3 }],
+			leftOut: { "too expensive": 0 },
+		};
+	});
+	assert.equal(next.run.counts.before, 2);
+	assert.deepEqual(ids(next), ["new"]);
+});
+
+test("a source that does not work never looks like a quiet day", async () => {
+	const many = Array.from({ length: 12 }, (_, i) => `h${i}`);
+	sent(await run(page(...many)));
+	const silent = await run(async () => ({
+		items: [],
+		sources: [
+			{ name: "The page", ok: true, found: 0 },
+			{ name: "The other", ok: true, found: 0 },
+		],
+	}));
+	assert.equal(silent.run.ok, true, "the other one may be quiet");
+	assert.deepEqual(
+		silent.run.sources.map((s) => s.ok),
+		[false, true],
+	);
+	assert.match(reportOf(silent), /The page: DID NOT WORK\. .*12 before/);
+
+	const none = await run(async () => ({
+		items: [],
+		sources: [{ name: "The page", ok: false, found: 0, problem: "503" }],
+	}));
+	assert.equal(none.run.ok, false);
+	assert.match(none.run.problem ?? "", /No source answered\. The page: 503/);
+});
+
+test("a run that fails leaves what was there", async () => {
+	sent(await run(page("a", "b")));
+	const things = join(root, ".data/work/my_homes/sam/things.json");
+	const before = readFileSync(things, "utf8");
+	for (const collect of [
+		async () => {
+			throw new Error("the page moved");
+		},
+		(async () => ({ items: "many" })) as unknown as Collect,
+	]) {
+		const found = await run(collect as Collect);
+		assert.equal(found.run.ok, false);
+		assert.deepEqual(found.items, []);
+		assert.match(reportOf(found), /FAILED, nothing was sent/);
+	}
+	assert.equal(readFileSync(things, "utf8"), before);
+
+	writeFileSync(join(programs, "limit"), "");
+	const stopped = await run(page("a", "b", "c"));
+	assert.match(stopped.run.problem ?? "", /hit your limit/);
+	rmSync(join(programs, "limit"));
+	claude.calls();
+	assert.deepEqual(ids(await run(page("a", "b", "c"))), ["a", "b", "c"]);
+	assert.deepEqual(asked(), [["c"]]);
+});
+
+test("one text that spoils the answer costs only itself", async () => {
+	const found = await run(page("a", "SPOILS", "far1"));
+	assert.deepEqual(ids(found), ["a"]);
+	assert.deepEqual(found.run.counts.leftOut, { "too far": 1, [UNJUDGED]: 1 });
+});
+
+test("--again judges what other rules judged, and says what the app must drop", async () => {
+	sent(await run(page("a", "b", "far1")));
+	claude.calls();
+	heard.length = 0;
+	await run(page("a"), { guide: "Nearer." });
+	assert.match(heard.join(), /1 things keep the verdict of other rules/);
+	assert.deepEqual(asked(), []);
+	assert.deepEqual((await run(page(), { again: true })).run.counts.waiting, 0);
+	assert.deepEqual(asked(), [], "the same rules: nothing to judge");
+
+	// the fake judges by the id: a verdict that changes is written by hand
+	const file = join(root, ".data/work/my_homes/sam/things.json");
+	writeFileSync(
+		file,
+		readFileSync(file, "utf8").replace('"title": "Home b"', '"title": "far"'),
+	);
+	const again = await run(page(), { again: true, guide: "Nearer." });
+	assert.equal(asked().flat().length, 3);
+	assert.deepEqual(ids(again), ["a"]);
+	assert.deepEqual(again.run.dropped, ["b"]);
+});
+
+test("without a judge, everything is sent and nothing is asked", async () => {
+	const found = sent(await run(page("a", "far1"), { entry: entry(null) }));
+	assert.deepEqual(found.items, [
+		{ id: "a", title: "Home a" },
+		{ id: "far1", title: "Home far1" },
+	]);
+	assert.deepEqual(asked(), []);
+	assert.equal(
+		(await run(page("a", "far1"), { entry: entry(null) })).run.counts.kept,
+		0,
+	);
+});
+
+test("a conversation starts with what failed, what is old and what waits", async () => {
+	const now = Date.now();
+	const says = (at = now) => workToSay([entry()], profile, root, at);
+	assert.equal(says(), null, "it never ran here");
+	sent(await run(page("a")));
+	assert.equal(says(), null, "all is well");
+	assert.match(says(now + 3 * 86_400_000) ?? "", /nothing since \d{4}-/);
+	const failed = await run(async () => {
+		throw new Error("the page moved");
+	});
+	writeNote("my_homes", "sam", failed.run, root);
+	assert.match(says() ?? "", /the last run failed: .*the page moved/);
+	writeFileSync(join(root, ".data/work/my_homes/requests.json"), "2");
+	assert.match(says() ?? "", /2 requests waited/);
+	writeFileSync(join(root, ".data/work/my_homes/sam/last.json"), "{ half");
+	assert.match(says() ?? "", /cannot be read/);
+});
+
+test("a worker is whole, or what is missing is said", async () => {
+	const folder = join(root, "extensions/my_homes");
+	const put = (file: string, text: string) => {
+		mkdirSync(join(folder, "worker"), { recursive: true });
+		mkdirSync(join(folder, "src"), { recursive: true });
+		writeFileSync(join(folder, file), text);
+	};
+	mkdirSync(join(root, "packages/app/scripts"), { recursive: true });
+	writeFileSync(
+		join(root, "packages/app/scripts/ts-hooks.mjs"),
+		readFileSync(
+			join(import.meta.dirname, "../../packages/app/scripts/ts-hooks.mjs"),
+		),
+	);
+	const says = async (e = entry()) => {
+		const worker = await readWorker(e, root);
+		return Array.isArray(worker) ? worker.join() : "whole";
+	};
+	assert.match(await says(), /collect\.ts does not exist/);
+	put("src/contract.ts", 'export { limit } from "./limit";');
+	put("src/limit.ts", "export const limit: number = 3;");
+	put(
+		"worker/collect.ts",
+		'import { limit } from "#/contract";\nexport const collect = async () => limit;',
+	);
+	assert.match(await says(), /JUDGE\.md does not exist or is empty/);
+	put("worker/JUDGE.md", "Near.");
+	assert.equal(await says(), "whole", "it shares the code of the app");
+	assert.match(await says(entry(null)), /no judge/);
+	assert.ok(existsSync(folder));
+});

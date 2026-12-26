@@ -26,6 +26,11 @@ const HELP = `pnpm lw <command>
   restore <id> [--from <day in git or file>] --yes
                          put a backup back in an app (the last one by default)
   update [--yes]         what is new in Lifewright; with --yes, brings it in and starts the apps again
+  work <id>              what an app needs from this computer: reads its sources, judges, sends to the app
+                         [--dry: nothing is sent] [--again: judges again what is on disk]
+                         [--every <07:30, or a number of hours>: by itself] [--never: not any more]
+  requests <id>          what they asked for in the app and that waits for you.
+                         Then: requests <id> take <request>, requests <id> done <request> "<what was done>"
   check <id>             uses a running app from outside, as a browser and the assistant do
   keys <id>              opens a page where the person types the keys an app needs
   new <id> --name "..." --tagline "..." [--core]
@@ -270,6 +275,16 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		say(`This copy is now at ${news.target}.`);
 	},
 
+	async work(args) {
+		const { workCommand } = await import("./work.ts");
+		await workCommand(args, { apps: chosenApps, sameSecrets, say });
+	},
+
+	async requests(args) {
+		const { requestsCommand } = await import("./work.ts");
+		await requestsCommand(args, { apps: chosenApps, sameSecrets, say });
+	},
+
 	async check([id]) {
 		if (!id) throw new Refusal("Usage: pnpm lw check <id>");
 		const { profile, apps } = await chosenApps([id]);
@@ -281,9 +296,10 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		if (!port) throw new Refusal(`"${id}" has no app to check.`);
 		// the code goes through the environment: it is never in a command someone may save
 		const { codes } = secretsFor(Object.keys(profile.people), []);
+		const address = onlineAddress(id) ?? addressOf(port);
 		const run = spawnSync(
 			process.execPath,
-			["packages/app/scripts/smoke.mjs", onlineAddress(id) ?? addressOf(port)],
+			["packages/app/scripts/smoke.mjs", address],
 			{
 				cwd: ROOT,
 				stdio: "inherit",
@@ -292,10 +308,16 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		);
 		process.exitCode = run.status ?? 1;
 		const { PLAN_FILE, planProblems } = await import("./plan.ts");
+		const { workerProblems } = await import("./work.ts");
 		const [{ path, origin }] = apps;
-		const missing = planProblems(join(ROOT, path), origin);
+		const missing = [
+			...planProblems(join(ROOT, path), origin).map(
+				(p) => `${PLAN_FILE}: ${p}`,
+			),
+			...(await workerProblems(apps[0], address)),
+		];
 		if (!missing.length) return;
-		for (const p of missing) say(`TO DO ${path}/${PLAN_FILE}: ${p}`);
+		for (const p of missing) say(`TO DO ${path}/${p}`);
 		process.exitCode = 1;
 	},
 

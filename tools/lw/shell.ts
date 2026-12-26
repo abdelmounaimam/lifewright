@@ -2,8 +2,8 @@
 // `pnpm install` has never run.
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { accessSync, constants, existsSync, statSync } from "node:fs";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
 
 /** The root of this copy. */
 export const ROOT = resolve(import.meta.dirname, "..", "..");
@@ -28,6 +28,22 @@ export function read(
 			["pnpm", "claude", "railway"].includes(command),
 	});
 	return run.status === 0 ? run.stdout.trim() : null;
+}
+
+/** Where a program is, or null. On Windows only a real program: a script would need a shell. */
+export function findProgram(name: string, path = process.env.PATH ?? "") {
+	const file = process.platform === "win32" ? `${name}.exe` : name;
+	for (const folder of path.split(delimiter)) {
+		if (!isAbsolute(folder)) continue;
+		const full = join(folder, file);
+		try {
+			accessSync(full, constants.X_OK);
+			if (statSync(full).isFile()) return full;
+		} catch {
+			// not in this folder
+		}
+	}
+	return null;
 }
 
 export const git = (args: string[], cwd = ROOT) => read("git", args, cwd);

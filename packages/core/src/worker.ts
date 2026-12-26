@@ -11,7 +11,7 @@
 
 import { z } from "zod";
 
-import type { Answers } from "./module.ts";
+import { type Answers, KEEP } from "./module.ts";
 import type { Subject } from "./profile.ts";
 
 const cut = (max: number) =>
@@ -34,6 +34,30 @@ export const itemSchema = z.looseObject({
 	id: z.string().min(1).max(200),
 });
 export type Item = z.output<typeof itemSchema>;
+
+/** `export const verdict` of a collect: z.object({ score: z.int().min(0).max(10) }). */
+export type VerdictFields = z.ZodObject;
+
+/**
+ * What the judge answers, for the things it was given: a verdict each, "keep" or one of the reasons of
+ * module.json, and what the module asks for on top. `json` is the same shape for Claude.
+ */
+export function judgeAnswer(reasons: string[], more?: VerdictFields) {
+	const schema = z.strictObject({
+		verdicts: z.array(
+			z.strictObject({
+				...more?.shape,
+				/** which thing, by its number: an id is a text of a stranger */
+				n: z.int(),
+				verdict: z.enum([KEEP, ...reasons]),
+				why: cut(300),
+			}),
+		),
+	});
+	const { $schema: _, ...json } = z.toJSONSchema(schema, { io: "input" });
+	return { schema, json };
+}
+export type Verdict = { verdict: string; why: string; [more: string]: unknown };
 
 const leftOutSchema = z.record(z.string().min(1).max(80), count);
 

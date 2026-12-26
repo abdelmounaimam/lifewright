@@ -15,9 +15,9 @@ import { join } from "node:path";
 import type { Profile } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
 
+import { askDoor } from "./door.ts";
 import { onlineAddress, refuseIfMovingElsewhere } from "./hosting.ts";
 import { lockDown } from "./personal.ts";
-import { adoptFromServer } from "./railway.ts";
 import {
 	addressOf,
 	runningApp,
@@ -25,38 +25,17 @@ import {
 	type Started,
 	stopApp,
 } from "./run.ts";
-import { secretsFor } from "./secrets.ts";
 import { git, read, Refusal, ROOT } from "./shell.ts";
 
 const FOLDER = "backups";
 export const backupFile = (id: string) => `${FOLDER}/${id}.ndjson`;
 const OLD_AFTER_DAYS = 7;
-const ANSWERS_WITHIN_MS = 5 * 60_000;
 
-async function ask(id: string, address: string, root: string, body?: string) {
-	await adoptFromServer(id, root);
-	const token = secretsFor([], [id], root).backups[id];
-	let res: Response;
-	try {
-		res = await fetch(`${address}/api/backup`, {
-			method: body === undefined ? "GET" : "POST",
-			headers: { authorization: `Bearer ${token}` },
-			body,
-			signal: AbortSignal.timeout(ANSWERS_WITHIN_MS),
-		});
-	} catch {
-		throw new Refusal(`${id} does not answer at ${address}.`);
-	}
-	const said = await res.text();
-	if (res.ok) return said;
-	let why = `it answered ${res.status}`;
-	try {
-		why = (JSON.parse(said) as { error: string }).error;
-	} catch {
-		// not an answer of the app
-	}
-	throw new Refusal(`${id}: ${why}`);
-}
+const ask = (id: string, address: string, root: string, body?: string) =>
+	askDoor(id, address, "backup", root, {
+		method: body === undefined ? "GET" : "POST",
+		body,
+	});
 
 /** Everything an app holds, as it is now. */
 export async function takeBackup(id: string, address: string, root = ROOT) {
