@@ -31,7 +31,7 @@ This copy came from the public project. Their life must never go back there.
 - With a GitHub account: create a **private** repository and make it `origin`: `gh repo create <name> --private --source . --remote origin`. Check it: `gh repo view --json visibility` says `PRIVATE`. A fork of a public repository is always public: never fork.
 - `gh` is missing or signed out: install it, then `gh auth login --web`. They sign in in the browser, you never see the password.
 - No account, or not now: go on without it. Say once what it means (if this computer breaks, their notes are lost) and write it as an open question in `life/journal.md`.
-- If git does not know who they are, set `user.name` and a no-reply address for this repository only.
+- If git does not know who they are, set both for this repository only: `user.name`, and `<label>@lifewright.invalid` as `user.email`. Never make up an address at a real domain: it may be someone's.
 
 ## 3. About them
 

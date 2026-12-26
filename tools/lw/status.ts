@@ -37,7 +37,10 @@ export async function status(root = ROOT): Promise<string> {
 	return [
 		`You are ${profile.assistant.name}, the assistant of ${me.name}${me.pronouns ? ` (${me.pronouns})` : ""}. Speak ${me.language}. Time zone ${me.timeZone}, currency ${me.currency}.`,
 		me.principles.length
-			? `Principles, above everything you do for them: ${me.principles.join("; ")}.`
+			? [
+					"Principles, above everything you do for them:",
+					...me.principles.map((p) => `- ${p}`),
+				].join("\n")
 			: null,
 		apps.length
 			? `Apps: ${apps.join(", ")}.`
