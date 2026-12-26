@@ -40,8 +40,12 @@ export const boot = <T extends Schema>(server: AppServer<T>) =>
 		if (server.config.isDev()) return;
 
 		let open = 0;
-		nitroApp.hooks.hook("request", () => void open++);
-		nitroApp.hooks.hook("response", () => void open--);
+		nitroApp.hooks.hook("request", () => {
+			open += 1;
+		});
+		nitroApp.hooks.hook("response", () => {
+			open -= 1;
+		});
 		const stop = async () => {
 			stopBackground();
 			server.live.endAll();
