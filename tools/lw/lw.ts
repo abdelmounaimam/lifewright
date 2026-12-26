@@ -23,6 +23,7 @@ const HELP = `pnpm lw <command>
   backup [id...]         save what the apps hold in backups/, keep it in git, send it to the private copy
   restore <id> [--from <day in git or file>] --yes
                          put a backup back in an app (the last one by default)
+  update [--yes]         what is new in Lifewright; with --yes, brings it in and starts the apps again
   check <id>             uses a running app from outside, as a browser and the assistant do
   keys <id>              opens a page where the person types the keys an app needs
   new <id> --name "..." --tagline "..." [--core]
@@ -220,6 +221,41 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		say(
 			`${id}: ${rows} rows are back, as on ${at}. What it held a moment ago (${before} rows) is in ${kept}: pnpm lw restore ${id} --from ${kept} --yes brings it back.`,
 		);
+	},
+
+	async update(args) {
+		const { values } = parseArgs({
+			args,
+			options: { yes: { type: "boolean" } },
+		});
+		const { look, update } = await import("./update.ts");
+		const news = look();
+		if (!news) return say("Nothing new.");
+		if (!values.yes) {
+			say(`New (${news.target}):`);
+			for (const change of news.changes) say(`- ${change}`);
+			return say("Say it to the person in plain words, then: update --yes");
+		}
+		const { profile } = await profileAndModules();
+		if (!profile)
+			throw new Refusal("No profile yet: there is nothing to update.");
+		const apps = profile.modules.length ? (await chosenApps([])).apps : [];
+		await sameSecrets();
+		const { onlineAddress } = await import("./hosting.ts");
+		const { runningApp } = await import("./run.ts");
+		const { backup, keepBackups } = await import("./backup.ts");
+		const ids = apps.map((e) => e.module.id);
+		const online = ids.filter((id) => onlineAddress(id));
+		const here = ids.filter((id) => runningApp(id));
+		// one that is stopped may be out of order: its data does not change before it starts
+		const answering = apps.filter((e) =>
+			[...online, ...here].includes(e.module.id),
+		);
+		await backup(answering, profile);
+		keepBackups();
+		say("What the apps hold is saved");
+		update(news, { here, online }, say);
+		say(`This copy is now at ${news.target}.`);
 	},
 
 	async check([id]) {

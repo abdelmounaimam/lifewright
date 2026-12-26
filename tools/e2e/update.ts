@@ -1,0 +1,213 @@
+// An update, for real: someone uses their copy, with an app they made, while the project goes on. A good
+// version comes in and their data stays; one that breaks their app, or that changed the same file as they
+// did, leaves everything as it was.
+//
+//   node tools/e2e/update.ts [--keep]
+//
+// It clones what is committed, into the folder for temporary files (TMPDIR to choose another one).
+
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+import { writeProfileFile } from "@lifewright/core/profile/server";
+
+import { writeLocal } from "../lw/local.ts";
+import type { Secrets } from "../lw/secrets.ts";
+
+const source = resolve(import.meta.dirname, "..", "..");
+const base = mkdtempSync(join(tmpdir(), "lifewright-update-"));
+const project = join(base, "project");
+const mine = join(base, "mine");
+const PORT = 3988;
+const env = { PATH: process.env.PATH, HOME: process.env.HOME };
+
+const started = Date.now();
+const step = (what: string) =>
+	console.log(`[${((Date.now() - started) / 1000).toFixed(0)}s] ${what}`);
+function expect(ok: boolean, what: string) {
+	if (!ok) throw new Error(`expected: ${what}`);
+	step(`ok: ${what}`);
+}
+const run = (cwd: string, command: string, args: string[], more = {}) =>
+	execFileSync(command, args, {
+		cwd,
+		encoding: "utf8",
+		env: { ...env, ...more },
+		stdio: ["ignore", "pipe", "inherit"],
+	});
+const lw = (cwd: string, ...args: string[]) =>
+	run(cwd, process.execPath, ["tools/lw/lw.ts", ...args]);
+/** A command that must fail: what it said. */
+function refused(...args: string[]) {
+	const r = spawnSync(process.execPath, ["tools/lw/lw.ts", ...args], {
+		cwd: mine,
+		encoding: "utf8",
+		env,
+	});
+	if (r.status === 0) throw new Error(`expected a refusal: ${args.join(" ")}`);
+	return r.stderr;
+}
+const git = (cwd: string, ...args: string[]) => run(cwd, "git", args).trim();
+const install = (cwd: string) =>
+	run(cwd, "pnpm", ["install", "--no-frozen-lockfile", "--prefer-offline"]);
+
+function clone(from: string, to: string) {
+	git(base, "clone", "-q", from, to);
+	git(to, "config", "user.name", "Sam");
+	git(to, "config", "user.email", "sam@lifewright.invalid");
+}
+function change(file: string, from: string, to: string) {
+	const path = join(project, file);
+	const text = readFileSync(path, "utf8");
+	if (!text.includes(from)) throw new Error(`${file} has no "${from}"`);
+	writeFileSync(path, text.replaceAll(from, to));
+}
+function release(version: string, what: string) {
+	git(project, "add", "-A");
+	git(project, "commit", "-q", "-m", what);
+	git(project, "tag", version);
+}
+
+const address = `http://127.0.0.1:${PORT}`;
+const answers = async () => {
+	const r = await fetch(`${address}/api/version`).catch(() => null);
+	return r?.ok ? ((await r.json()) as { id: string }).id : null;
+};
+
+try {
+	clone(source, project);
+	clone(project, mine);
+	git(mine, "remote", "rename", "origin", "upstream");
+	run(mine, "pnpm", ["install", "--frozen-lockfile", "--prefer-offline"]);
+	lw(mine, "new", "garden", "--name", "Garden", "--tagline", "What grows.");
+	install(mine);
+	writeLocal(mine, "ports.json", { my_garden: PORT });
+	writeProfileFile(mine, {
+		version: 1,
+		owner: "sam",
+		people: {
+			sam: {
+				name: "Sam",
+				language: "en",
+				locale: "en-IE",
+				timeZone: "Europe/Dublin",
+				country: "IE",
+				currency: "EUR",
+			},
+		},
+		modules: ["my_garden"],
+	});
+	git(mine, "add", "-A");
+	git(mine, "commit", "-q", "-m", "Mine");
+	lw(mine, "start");
+	const { codes } = JSON.parse(
+		readFileSync(join(mine, ".local", "secrets.json"), "utf8"),
+	) as Secrets;
+	const smoke = (...write: string[]) =>
+		run(
+			mine,
+			process.execPath,
+			["packages/app/scripts/smoke.mjs", address, ...write],
+			{ ACCESS_CODE: codes.sam },
+		);
+	smoke("--write", "add_entry", '{"body":"planted basil"}');
+	expect(lw(mine, "update").includes("Nothing new"), "nothing new yet");
+
+	// a good version: another table in every app, and an app more, next to theirs in the list of packages
+	change(
+		"packages/app/src/server/migrations.ts",
+		"];\n\n/** The frame's migrations",
+		'\t{ name: "0099_new.sql", sql: "CREATE TABLE new_things (owner text NOT NULL);" },\n];\n\n/** The frame\'s migrations',
+	);
+	run(project, "pnpm", ["install", "--frozen-lockfile", "--prefer-offline"]);
+	lw(
+		project,
+		"new",
+		"water",
+		"--name",
+		"Water",
+		"--tagline",
+		"Glasses.",
+		"--core",
+	);
+	install(project);
+	release("v0.1.0", "Water, a new app");
+	const first = await answers();
+	expect(
+		lw(mine, "update").includes("Water, a new app"),
+		"what is new is said first",
+	);
+	writeFileSync(join(mine, "unfinished.md"), "x");
+	expect(
+		refused("update", "--yes").includes("not committed"),
+		"nothing starts on a copy with unfinished work",
+	);
+	unlinkSync(join(mine, "unfinished.md"));
+	lw(mine, "update", "--yes");
+	const second = await answers();
+	expect(second !== null && second !== first, "the new version runs");
+	expect(lw(mine, "modules").includes("Water"), "with what is new");
+	expect(lw(mine, "check", "my_garden").includes("all good"), "it works");
+	lw(mine, "backup");
+	const saved = () =>
+		readFileSync(join(mine, "backups", "my_garden.ndjson"), "utf8");
+	expect(
+		saved().includes("planted basil") && saved().includes("0099_new.sql"),
+		"their data is there, in the new tables",
+	);
+	expect(git(mine, "status", "--porcelain") === "", "everything is committed");
+	expect(lw(mine, "update").includes("Nothing new"), "it is up to date");
+
+	// a version that breaks the app they made
+	const head = () => git(mine, "rev-parse", "HEAD");
+	const before = head();
+	change("packages/app/src/server/owner.ts", "currentOwner", "whoAsks");
+	release("v0.2.0", "Another name");
+	expect(
+		refused("update", "--yes").includes("was not kept"),
+		"a version that breaks their app is refused",
+	);
+	expect(
+		git(mine, "log", "-1", "--format=%s", "--", "packages") !==
+			"Another name" &&
+			git(mine, "diff", "--stat", before, "--", ".", ":!backups") === "",
+		"the copy is what it was",
+	);
+	expect((await answers()) === second, "their app never stopped");
+
+	// a version that changed the same lines as they did
+	change("packages/app/src/server/owner.ts", "whoAsks", "currentOwner");
+	change("README.md", "# Lifewright", "# Lifewright, again");
+	release("v0.10.0", "Another title");
+	writeFileSync(
+		join(mine, "README.md"),
+		readFileSync(join(mine, "README.md"), "utf8").replace(
+			"# Lifewright",
+			"# My life",
+		),
+	);
+	git(mine, "commit", "-qam", "My title");
+	expect(
+		refused("update", "--yes").includes("both changed: README.md"),
+		"a change on both sides is said, not guessed",
+	);
+	expect(git(mine, "status", "--porcelain") === "", "nothing is left halfway");
+	expect((await answers()) === second, "their app still runs");
+	console.log("Updates: all good.");
+} finally {
+	try {
+		lw(mine, "stop");
+	} catch {
+		// nothing was started
+	}
+	if (!process.argv.includes("--keep"))
+		rmSync(base, { recursive: true, force: true });
+}

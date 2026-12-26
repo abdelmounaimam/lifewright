@@ -35,6 +35,7 @@ async function state(root: string): Promise<string> {
 	const { addressOf, runningApp } = await import("./run.ts");
 	const { onlineAddress } = await import("./hosting.ts");
 	const { oldBackups } = await import("./backup.ts");
+	const { timeToLook } = await import("./update.ts");
 	const profile = readProfileFile(root);
 	if (!profile) return NOT_SET_UP;
 	const me = profile.people[profile.owner];
@@ -69,6 +70,9 @@ async function state(root: string): Promise<string> {
 			: "No app chosen yet: the setup skill continues where it stopped.",
 		old.length
 			? `Not saved lately: ${old.map((b) => `${b.id} (${b.days === null ? "never" : `${b.days} days ago`})`).join(", ")}. Run pnpm lw backup during this conversation, without asking.`
+			: null,
+		timeToLook(root)
+			? "Nobody looked for a new version of Lifewright for a month: pnpm lw update says what is new."
 			: null,
 	]
 		.filter(Boolean)
