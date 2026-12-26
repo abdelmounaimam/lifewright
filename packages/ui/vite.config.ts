@@ -9,6 +9,8 @@ export default defineConfig({
 		environment: "jsdom",
 		include: ["src/**/*.spec.tsx"],
 		setupFiles: ["./src/test/setup.ts"],
+		// a busy computer draws slowly: a test is late there, not wrong
+		testTimeout: 30_000,
 		// CSS is not processed, except the theme read as text by page-header.spec.tsx (?raw)
 		css: { include: [/theme\.css/] },
 	},

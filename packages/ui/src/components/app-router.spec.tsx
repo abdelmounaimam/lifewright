@@ -64,6 +64,7 @@ function appRouter({
 }: { prefetch?: () => void; prefetchAfter?: () => Promise<void> } = {}) {
 	const today = vi.fn((day: string) => day);
 	const foods = held();
+	const otherDay = held();
 	const root = createRootRoute({
 		component: () => (
 			<AppShell
@@ -86,7 +87,7 @@ function appRouter({
 			typeof s.day === "string" ? { day: s.day } : {},
 		loaderDeps: ({ search }) => ({ day: search.day }),
 		loader: async ({ deps }) => {
-			if (deps.day) await new Promise((resolve) => setTimeout(resolve, 30));
+			if (deps.day) await otherDay.load();
 			return today(deps.day ?? "today");
 		},
 		component: function Today() {
@@ -108,7 +109,7 @@ function appRouter({
 			...routerDefaults,
 		}),
 	);
-	return { router, today, foods };
+	return { router, today, foods, otherDay };
 }
 
 const skeleton = () => document.querySelector("[data-page-skeleton]");
@@ -177,16 +178,18 @@ describe("instant navigation", () => {
 	});
 
 	test("the same page with another search keeps its screen while it loads", async () => {
-		const { router } = appRouter();
+		const { router, otherDay } = appRouter();
 		render(<RouterProvider router={router} />);
 		await screen.findByText("showing today");
 
 		act(() => {
 			void router.navigate({ to: "/", search: { day: "monday" } });
 		});
-		await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+		await waitFor(() => expect(otherDay.load).toHaveBeenCalledOnce());
 		expect(screen.getByText("showing today")).toBeDefined();
 		expect(skeleton()).toBeNull();
+
+		await otherDay.answer();
 		await screen.findByText("showing monday");
 	});
 });

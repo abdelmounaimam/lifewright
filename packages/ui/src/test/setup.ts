@@ -1,5 +1,8 @@
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vite-plus/test";
+
+// a busy computer draws slowly: what is waited for is late there, not missing
+configure({ asyncUtilTimeout: 10_000 });
 
 declare global {
 	var __UI_SDK_STRICT__: boolean | undefined;

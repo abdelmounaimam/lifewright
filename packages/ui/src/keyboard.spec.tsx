@@ -1,8 +1,8 @@
 // The keyboard reading of the shell (keyboard.ts): when the `kb:` variant hides the tab bar.
 
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 
-import { keyboardOpen, type Reading } from "./keyboard";
+import { keyboardOpen, type Reading, watchKeyboard } from "./keyboard";
 
 // an iPhone 13 in portrait, home-screen app, nothing focused
 const phone: Reading = {
@@ -117,4 +117,33 @@ test("a window narrower than the screen (desktop) only trusts the heights it saw
 			}),
 		),
 	).toBe(true);
+});
+
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+test("the screen keeps its shape between a press and its release", async () => {
+	vi.spyOn(window, "matchMedia").mockReturnValue({
+		matches: true,
+	} as MediaQueryList);
+	document.body.innerHTML = "<input /><button>Save</button>";
+	const field = document.querySelector("input");
+	const save = document.querySelector("button");
+	const html = document.documentElement;
+	const stop = watchKeyboard();
+
+	field?.focus();
+	expect(html.dataset.keyboard).toBe("");
+
+	// the press takes the focus from the field
+	save?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+	save?.focus();
+	await frame();
+	await frame();
+	expect(html.dataset.keyboard).toBe("");
+
+	save?.dispatchEvent(new Event("pointerup", { bubbles: true }));
+	await frame();
+	await frame();
+	expect(html.dataset.keyboard).toBeUndefined();
+	stop?.();
 });

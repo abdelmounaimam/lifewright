@@ -9,6 +9,9 @@
 // their tab bar and size themselves to the visible box while it is set (the `kb:` variant). Once the
 // box has shrunk, the focused field is scrolled back into it: in a long sheet the sheet's
 // body gets shorter under the field, which would otherwise end up behind the keyboard.
+//
+// Nothing moves while a finger is down: pressing a sheet's Save takes the focus from the field, and a
+// sheet that changed height between the press and the release would lose the tap.
 
 const NOT_TYPED = new Set([
 	"button",
@@ -96,6 +99,7 @@ export function watchKeyboard() {
 	const baselines = new Map<number, number>();
 	let focusedAt = 0;
 	let open = false;
+	let pressed = false;
 	let top = "";
 	let height = "";
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -137,6 +141,8 @@ export function watchKeyboard() {
 			if (open && resized) reveal();
 			return;
 		}
+		// the release reads the screen again
+		if (!next && pressed) return;
 		open = next;
 		if (open) {
 			html.dataset.keyboard = "";
@@ -157,12 +163,23 @@ export function watchKeyboard() {
 	};
 	// focus moving from one field to the next leaves no gap
 	const onFocusOut = () => requestAnimationFrame(update);
+	const onPress = () => {
+		pressed = true;
+	};
+	// after the click, which comes right behind the release
+	const onRelease = () => {
+		pressed = false;
+		requestAnimationFrame(update);
+	};
 
 	vv?.addEventListener("resize", update);
 	vv?.addEventListener("scroll", update);
 	window.addEventListener("resize", update);
 	document.addEventListener("focusin", onFocusIn);
 	document.addEventListener("focusout", onFocusOut);
+	document.addEventListener("pointerdown", onPress, true);
+	document.addEventListener("pointerup", onRelease, true);
+	document.addEventListener("pointercancel", onRelease, true);
 	update();
 
 	stop = () => {
@@ -171,6 +188,9 @@ export function watchKeyboard() {
 		window.removeEventListener("resize", update);
 		document.removeEventListener("focusin", onFocusIn);
 		document.removeEventListener("focusout", onFocusOut);
+		document.removeEventListener("pointerdown", onPress, true);
+		document.removeEventListener("pointerup", onRelease, true);
+		document.removeEventListener("pointercancel", onRelease, true);
 		clearTimeout(timer);
 		delete html.dataset.keyboard;
 		stop = undefined;
