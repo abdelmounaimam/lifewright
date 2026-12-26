@@ -38,6 +38,12 @@ const HELP = `pnpm lw <command>
                          Its plan is there first: WHY.md, from the first-principles skill
   know [command]         what the people they trust teach: collect it, check it, question it.
                          Alone: its own list of commands
+  client list            the clients of this person for sites (the site-client skill)
+  client <site> <read> [name=value...] [--json]
+                         reads the site for them, with their own access
+  client <site> doctor   whether every read still works: an empty answer proves nothing without it
+  client <site> check | session | forget
+                         the rules it must keep; keeps the cookies piped to it; removes them
   scan [--history]       nothing private in what would be published
 `;
 
@@ -383,6 +389,12 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 			throw new Refusal("The packages are not installed. Run: pnpm install");
 		const { know } = await import("../know/know.ts");
 		await know(args, say);
+	},
+
+	async client(args) {
+		if (!installed()) throw new Refusal("Run first: pnpm install");
+		const { client } = await import("./client.ts");
+		await client(args, say);
 	},
 
 	async scan(args) {

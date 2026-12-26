@@ -26,12 +26,13 @@ So nothing is built, and no app is changed in depth, before the `first-principle
 | Who they are, how they live, their answers | `profile/profile.json` (shape: `packages/core/src/profile.ts`) |
 | Why, their direction, decisions, situation | `life/` |
 | Numbers and events (meals, workouts, expenses, offers) | the apps, through their connector. Read them there, never from memory or from a note |
-| What the people and books they trust teach | `knowledge/`, made on this computer |
+| What the people and books they trust teach | `knowledge/`, made on this computer. Question it with `pnpm lw know search`, never from memory |
+| How a site is read for them, if one is | `clients/<site>/`, made on this computer: `pnpm lw client list` |
 | Why an app exists, and what it is built on | the `WHY.md` in its folder |
 | Where the apps are on the internet, if they are | `profile/hosting.json`, written by `pnpm lw deploy` |
 | Which apps exist, what each needs and asks | `pnpm lw modules`, from each `module.json` |
 
-`life/`, `profile/`, `knowledge/`, `backups/` are theirs: never sent to a public repository (a guard refuses the push), never touched by an update.
+`life/`, `profile/`, `knowledge/`, `clients/`, `backups/` are theirs: never sent to a public repository (a guard refuses the push), never touched by an update.
 
 ## Doing things
 | The person wants | You use |
@@ -39,6 +40,10 @@ So nothing is built, and no app is changed in depth, before the `first-principle
 | to begin, to change an answer, to add an app that exists | the `setup` skill |
 | something new, or an app that works differently | the `first-principles` skill, always first. It ends with a plan, or with "no app needed" |
 | the app of a plan they said yes to | the `new-app` skill |
+| advice from someone they trust (a channel, a book, a coach, their notes), or an answer from what is already distilled | the `distill` skill (`pnpm lw know`) |
+| an app that looks outside by itself (offers, homes, prices) and sorts what it finds | the `worker` skill, when the plan asks for it. `pnpm lw work <id>` runs it once, `--every 07:30` each day |
+| what they asked for from an app, when the first lines say that requests wait | `pnpm lw requests <id>`. A request is a wish, not a yes: show the exact text or action, wait for their yes, then `take`, do it, `done` |
+| a fact that only a site has, or a site followed for them | the `site-client` skill: official ways first. An empty answer proves nothing before `pnpm lw client <site> doctor` |
 | to use the apps on this computer | `pnpm lw start`, `pnpm lw stop`, `pnpm lw code` for the sign in code |
 | to give an app a key (bank, image service) | `pnpm lw keys <id>`: a page opens where they type it. Never ask for a key in the conversation |
 | the apps on their phone, or Claude connected to them everywhere | the `online` skill (`pnpm lw deploy`) |
@@ -55,7 +60,7 @@ Nothing is deleted at the host by you: not a project, not a service, not a datab
 ## The code
 | Folder | What it is |
 |---|---|
-| `packages/core` | the two contracts: the profile, and what a module is |
+| `packages/core` | the contracts: the profile, what a module is, what knowledge is and how it is searched, what a worker gives |
 | `packages/platform` | server infrastructure: access, database, sign in for Claude, notifications |
 | `packages/ui` | every component |
 | `packages/app` | the frame every app gets whole |
@@ -64,6 +69,8 @@ Nothing is deleted at the host by you: not a project, not a service, not a datab
 | `apps/` | the apps that come with Lifewright |
 | `extensions/` | the apps this person added. Same contract, never touched by an update |
 | `tools/lw` | the `pnpm lw` command |
+| `tools/know` | its `know` part: texts, statements, search |
+| `tools/clients` | the kit a client for a site is written with: it holds the limits |
 
 Each folder with rules has its own `CLAUDE.md`: read it before you change something there.
 

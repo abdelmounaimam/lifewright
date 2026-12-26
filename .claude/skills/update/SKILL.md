@@ -5,7 +5,7 @@ description: Brings a newer version of Lifewright into the person's copy. Use wh
 
 # Update
 
-`life/`, `profile/`, `knowledge/`, `backups/` and `extensions/` are not part of the project: an update cannot touch them.
+`life/`, `profile/`, `knowledge/`, `backups/`, `clients/` and `extensions/` are not part of the project: an update cannot touch them.
 
 1. `pnpm lw update` says what is new, one line per change. Nothing is changed yet.
 2. Say to the person, in plain words, what changes **for them**: two or three sentences, not the list. A fix they will never see does not need to be told. Ask whether you may do it.

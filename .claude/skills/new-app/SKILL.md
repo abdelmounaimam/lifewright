@@ -28,7 +28,7 @@ The same `<id>` as the plan. The app is in `extensions/my_<id>`, and `my_<id>` i
 4. The first screen, shaped by the decision of part 5. Empty state, skeleton, errors, one hand, dark mode.
 5. The tools for you: whatever they can tap, they can say. The truths of part 4 and the limits of part 7 go into the calculations first, then into the instructions of the connector: that is how the knowledge of part 3 is there on their phone too. A rule that only lives in your head is lost tomorrow.
 6. Setup questions in `module.json` for what depends on the person. No answer in the code.
-7. Settings, notifications, a published view: only if part 6 asked for them.
+7. Settings, notifications, a published view, work on their computer (the `worker` skill): only if part 6 asked for them.
 8. `mark.svg`, the accent colour, `CLAUDE.md` of the app: its rules and where things are. What it is for is in `WHY.md`: point to it.
 
 Data they have elsewhere (a spreadsheet, another app's export) is imported by a script you run once and check with them on three real lines.
