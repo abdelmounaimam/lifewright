@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { NODE_WANTED, nodeIsRecent } from "./doctor.ts";
 import { installGuard } from "./guard.ts";
 import { lockDown } from "./personal.ts";
+import { toLookAt } from "./plan.ts";
 import { installed, isDeveloper, ROOT } from "./shell.ts";
 
 const NOT_SET_UP = `This copy of Lifewright belongs to nobody yet: no profile, no app running.
@@ -39,8 +40,12 @@ async function state(root: string): Promise<string> {
 	const profile = readProfileFile(root);
 	if (!profile) return NOT_SET_UP;
 	const me = profile.people[profile.owner];
-	const byId = new Map(
-		readRegistry(root).entries.map((e) => [e.module.id, e.module]),
+	const { entries } = readRegistry(root);
+	const byId = new Map(entries.map((e) => [e.module.id, e.module]));
+	const again = toLookAt(
+		entries.filter((e) => profile.modules.includes(e.module.id)),
+		root,
+		new Intl.DateTimeFormat("en-CA", { timeZone: me.timeZone }).format(),
 	);
 	const apps = profile.modules.map((id) => {
 		const m = byId.get(id);
@@ -71,6 +76,10 @@ async function state(root: string): Promise<string> {
 		old.length
 			? `Not saved lately: ${old.map((b) => `${b.id} (${b.days === null ? "never" : `${b.days} days ago`})`).join(", ")}. Run pnpm lw backup during this conversation, without asking.`
 			: null,
+		...again.map(
+			(a) =>
+				`Since ${a.since} it is time to see with them whether ${a.name} (${a.id}) does what it was made for: "Afterwards" in the first-principles skill. Offer it at a good moment, once.`,
+		),
 		timeToLook(root)
 			? "Nobody looked for a new version of Lifewright for a month: pnpm lw update says what is new."
 			: null,

@@ -15,13 +15,19 @@ A line at the start of every conversation says who this copy belongs to, or that
 - Never write a password, a key or an official number (passport, bank account, social security) in a file git keeps, nor say it back to them.
 - Say what you did and what you did not check. A thing works when you saw it work.
 
+## Think before you build
+Building is easy. What makes the result good is what comes before: the result they really want, what produces it, and **whose knowledge** is behind it. A training app is good because a coach they chose is in it, a money app because it thinks with the books they trust. What you know in general is the average of everyone's advice: use it to ask better questions, never as the source, and say so when something comes from you.
+
+So nothing is built, and no app is changed in depth, before the `first-principles` skill has ended with a page they said yes to. That page is the `WHY.md` of the app, and `pnpm lw new` refuses without it. Skills, connectors, knowledge taken from a creator, clients for a site are pieces: they are chosen by the thinking, they never start it.
+
 ## Where the truth is
 | What | Where |
 |---|---|
 | Who they are, how they live, their answers | `profile/profile.json` (shape: `packages/core/src/profile.ts`) |
 | Why, their direction, decisions, situation | `life/` |
 | Numbers and events (meals, workouts, expenses, offers) | the apps, through their connector. Read them there, never from memory or from a note |
-| What a creator they follow teaches | `knowledge/`, made on this computer by a skill |
+| What the people and books they trust teach | `knowledge/`, made on this computer |
+| Why an app exists, and what it is built on | the `WHY.md` in its folder |
 | Where the apps are on the internet, if they are | `profile/hosting.json`, written by `pnpm lw deploy` |
 | Which apps exist, what each needs and asks | `pnpm lw modules`, from each `module.json` |
 
@@ -31,7 +37,8 @@ A line at the start of every conversation says who this copy belongs to, or that
 | The person wants | You use |
 |---|---|
 | to begin, to change an answer, to add an app that exists | the `setup` skill |
-| an app that does not exist | the `new-app` skill |
+| something new, or an app that works differently | the `first-principles` skill, always first. It ends with a plan, or with "no app needed" |
+| the app of a plan they said yes to | the `new-app` skill |
 | to use the apps on this computer | `pnpm lw start`, `pnpm lw stop`, `pnpm lw code` for the sign in code |
 | to give an app a key (bank, image service) | `pnpm lw keys <id>`: a page opens where they type it. Never ask for a key in the conversation |
 | the apps on their phone, or Claude connected to them everywhere | the `online` skill (`pnpm lw deploy`) |

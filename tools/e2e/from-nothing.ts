@@ -24,6 +24,7 @@ import { writeProfileFile } from "@lifewright/core/profile/server";
 
 import { writeLocal } from "../lw/local.ts";
 import type { Secrets } from "../lw/secrets.ts";
+import { putPlan } from "../lw/test-plan.ts";
 
 const source = resolve(import.meta.dirname, "..", "..");
 const root = mkdtempSync(join(tmpdir(), "lifewright-e2e-"));
@@ -90,7 +91,13 @@ try {
 
 	run("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"]);
 	step("installed");
-	lw("new", "garden", "--name", "Garden", "--tagline", "What grows.");
+	const garden = ["garden", "--name", "Garden", "--tagline", "What grows."];
+	await assertRefused(
+		() => lw("new", ...garden),
+		"nothing is built before it is thought through",
+	);
+	putPlan(join(root, "extensions", "my_garden"));
+	lw("new", ...garden);
 	run("pnpm", ["install", "--no-frozen-lockfile", "--prefer-offline"]);
 	const profile: ProfileInput = {
 		version: 1,

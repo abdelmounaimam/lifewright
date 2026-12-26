@@ -6,7 +6,7 @@ One assistant that knows you, and small apps that hold the facts of your life: w
 
 It is yours: it runs on your computer, your data stays with you, and it starts empty. It learns who you are by asking.
 
-> Early days. Here today: the foundation, the setup, the way to build your own apps, to put them on your phone, to save what they hold and to update. Not yet: the apps that will come with it.
+> Early days. Here today: the foundation, the setup, the way to think through and build your own apps, to put them on your phone, to save what they hold and to update. Not yet: the apps that will come with it.
 
 ## Start
 
@@ -18,13 +18,19 @@ You need [Claude Code](https://claude.com/claude-code), and nothing else that yo
 
 It installs what is missing, makes a private copy for you, starts the apps you chose and connects itself to them.
 
+## Thinking comes first
+
+An assistant can build an app in an hour. That does not make it a good one. Before it builds anything, yours works out with you what result you want, what really produces it, **whose knowledge should be behind it** (a coach you follow, books you trust, an official table), how this kind of app usually fails, and how you will both know that it works. It ends with one page that you say yes to, or with "you do not need an app for this". Without that page, the command that creates an app refuses.
+
+Three of these pages to read: [training](apps/training/WHY.md), [money](apps/money/WHY.md), [food](apps/food/WHY.md).
+
 ## What makes it work
 
 - **A profile** holds who you are and what must always be respected. No app is written for one person.
 - **A life folder** holds the why: your direction, your situation, your decisions. Plain text that you can read and correct.
 - **Apps** hold the numbers. Each one is a set of screens for you and a set of tools for your assistant, on the same data.
-- **Skills** do the work that no app can do for everyone: turning the videos of a creator you trust into knowledge you can question, looking for jobs or homes on your own computer.
-- **A template** makes the next app. Say what you would like to follow: your assistant builds it on the same base.
+- **Pieces** that the thinking may ask for: knowledge taken from the people you trust, a connection to a bank, work done on your own computer, a site read for you. Some are here, some are coming.
+- **A template** makes the next app, on the same base, from the page you agreed on.
 
 ## Your privacy
 

@@ -5,6 +5,7 @@
 // `guard` answer on a bare computer.
 
 import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { installed, Refusal, ROOT } from "./shell.ts";
@@ -28,7 +29,8 @@ const HELP = `pnpm lw <command>
   check <id>             uses a running app from outside, as a browser and the assistant do
   keys <id>              opens a page where the person types the keys an app needs
   new <id> --name "..." --tagline "..." [--core]
-                         a new app that works, in extensions/my_<id> (--core: in apps/<id>)
+                         a new app that works, in extensions/my_<id> (--core: in apps/<id>).
+                         Its plan is there first: WHY.md, from the first-principles skill
   scan [--history]       nothing private in what would be published
 `;
 
@@ -289,6 +291,12 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 			},
 		);
 		process.exitCode = run.status ?? 1;
+		const { PLAN_FILE, planProblems } = await import("./plan.ts");
+		const [{ path, origin }] = apps;
+		const missing = planProblems(join(ROOT, path), origin);
+		if (!missing.length) return;
+		for (const p of missing) say(`TO DO ${path}/${PLAN_FILE}: ${p}`);
+		process.exitCode = 1;
 	},
 
 	async keys([id]) {

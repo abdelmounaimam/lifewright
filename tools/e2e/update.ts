@@ -21,6 +21,7 @@ import { writeProfileFile } from "@lifewright/core/profile/server";
 
 import { writeLocal } from "../lw/local.ts";
 import type { Secrets } from "../lw/secrets.ts";
+import { putPlan } from "../lw/test-plan.ts";
 
 const source = resolve(import.meta.dirname, "..", "..");
 const base = mkdtempSync(join(tmpdir(), "lifewright-update-"));
@@ -90,6 +91,7 @@ try {
 	clone(project, mine);
 	git(mine, "remote", "rename", "origin", "upstream");
 	run(mine, "pnpm", ["install", "--frozen-lockfile", "--prefer-offline"]);
+	putPlan(join(mine, "extensions", "my_garden"));
 	lw(mine, "new", "garden", "--name", "Garden", "--tagline", "What grows.");
 	install(mine);
 	writeLocal(mine, "ports.json", { my_garden: PORT });
@@ -144,6 +146,7 @@ try {
 		'\t{ name: "0099_new.sql", sql: "CREATE INDEX new_idx ON app_meta (updated_at);" },\n];\n\n/** The frame\'s migrations',
 	);
 	run(project, "pnpm", ["install", "--frozen-lockfile", "--prefer-offline"]);
+	putPlan(join(project, "apps", "water"));
 	lw(
 		project,
 		"new",

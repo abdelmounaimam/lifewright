@@ -2,7 +2,7 @@
 
 Work on a copy that is not your life: a fork is public. `mkdir -p .local && touch .local/developer` marks it, and `node tools/lw/lw.ts doctor` puts in place the guard that refuses to push personal folders.
 
-- **An app** starts with `pnpm lw new <id> --name "..." --tagline "..." --core`. It must be useful to someone who shares neither your country, your faith, your body nor your bank. What depends on the person is a question in `module.json`.
+- **An app** starts with its `WHY.md`, written with the `first-principles` skill in `apps/<id>/`: whose knowledge, which truths, how it fails. A proposal is that page, before any code. Then `pnpm lw new <id> --name "..." --tagline "..." --core`. It must be useful to someone who shares neither your country, your faith, your body nor your bank. What depends on the person is a question in `module.json`.
 - **Nothing personal**, yours or anyone's: `pnpm scan` looks for it, and reads your own words from `.local/private-terms.txt`.
 - **Nobody else's content**: no transcript, no text taken from a creator, no copy of a site's data. A skill may help someone collect for themselves what they have the right to read.
 - **No collector for a site that refuses them.** A skill that reads a site uses the person's own access, at a human pace, only reads, and stops when the site says stop.

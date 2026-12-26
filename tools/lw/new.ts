@@ -1,12 +1,13 @@
 // `lw new <id>`: a new app that already works, copied from templates/app. The word "starter" is the
 // template's id and nothing else (its package, its database schema): it becomes the new id everywhere.
-// What the person sees (name, line under it, colour, port) lives in module.json alone.
+// The plan is there before the app is (plan.ts). What the person sees (name, line under it, colour, port) lives in module.json alone.
 
 import {
 	copyFileSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	readlinkSync,
 	symlinkSync,
@@ -22,6 +23,7 @@ import {
 } from "@lifewright/core/module";
 import { freePort, type Origin, readRegistry } from "@lifewright/core/registry";
 
+import { PLAN_FILE, planProblems } from "./plan.ts";
 import { git, list, Refusal, ROOT } from "./shell.ts";
 
 const TEMPLATE = "templates/app";
@@ -65,8 +67,19 @@ export function newApp(
 	const { entries } = readRegistry(root);
 	const path = `${origin}/${id}`;
 	const same = entries.find((e) => e.module.id === id)?.path;
-	if (same ?? existsSync(join(root, path)))
+	const there = existsSync(join(root, path))
+		? readdirSync(join(root, path)).filter((name) => name !== PLAN_FILE)
+		: [];
+	if (same ?? there.length)
 		throw new Refusal(`${same ?? path} already exists. Choose another id.`);
+	const missing = planProblems(join(root, path), origin);
+	if (missing.length)
+		throw new Refusal(
+			[
+				"Nothing is built before it is thought through. The first-principles skill writes this page with the person.",
+				...missing.map((p) => `${path}/${PLAN_FILE}: ${p}`),
+			].join("\n"),
+		);
 
 	const template = JSON.parse(
 		readFileSync(join(root, TEMPLATE, "module.json"), "utf8"),

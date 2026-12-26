@@ -28,6 +28,7 @@ import { writeProfileFile } from "@lifewright/core/profile/server";
 
 import { writeLocal } from "../lw/local.ts";
 import type { Secrets } from "../lw/secrets.ts";
+import { putPlan } from "../lw/test-plan.ts";
 
 const { values: options } = parseArgs({
 	options: { keep: { type: "boolean" }, workspace: { type: "string" } },
@@ -90,6 +91,7 @@ try {
 	clone(first, source);
 	run(first, "git", ["remote", "remove", "origin"]);
 	run(first, "pnpm", ["install", "--frozen-lockfile", "--prefer-offline"]);
+	putPlan(join(first, "extensions", "my_garden"));
 	lw(first, "new", "garden", "--name", "Garden", "--tagline", "What grows.");
 	install(first);
 	writeLocal(first, "ports.json", { my_garden: 3987 });

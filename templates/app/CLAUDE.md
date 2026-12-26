@@ -17,6 +17,7 @@ The checks of the whole repository (`npx vp check` at the root) must stay clean 
 
 | File | What it is |
 |---|---|
+| `WHY.md` | why the app exists: the result, whose knowledge, the truths it is built on. Written before the code. Read it first, and before any change that is more than a repair |
 | `module.json` | who the app is: id, name, tagline, port, accent colour, the questions asked at setup. The name is written nowhere else |
 | `mark.svg` | the drawing of the logo, on a 32 by 32 grid. Every icon is made from it |
 | `src/log/contract.ts` | the things the app holds and their limits (zod). Start here |
@@ -31,6 +32,7 @@ The checks of the whole repository (`npx vp check` at the root) must stay clean 
 | `src/routes/` | one file per address. Only `_app.tsx` and the files in `_app/` are yours to change; the others name a part of the frame and stay as they are |
 
 ## Rules
+- What the app says and shows comes from `WHY.md`: a new screen, number or message names the truth it serves. A change that contradicts one is said to the person first, and the page is corrected before the code.
 - Every row has an `owner`. Every query names it. The owner comes from the session or the token, never from an argument.
 - A day is text, `YYYY-MM-DD`, and it is the person's day: use `me.today`, never `new Date()`.
 - Screens and tools go through `log.server.ts`, so they always agree.

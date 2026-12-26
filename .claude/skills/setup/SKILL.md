@@ -50,10 +50,11 @@ Then the open question, and take the time for it: *what would you like to be dif
 `pnpm lw modules --json` lists what exists. Offer only those with `status: "ready"`.
 
 - From what they said they want, suggest the two or three that serve it, and say why. All of them at once is allowed and rarely a good idea: an app nobody opens is noise.
+- Read the `WHY.md` of each one before you suggest it: it says what makes the app work, and whose knowledge it needs. Tell them that in a sentence, and **ask whom they trust** where the page says that the person brings the source (a coach, books, a professional). It is the answer that changes the app the most. "Nobody yet" is fine: say what the app does without it.
 - For each chosen one: say in one sentence what it does, what it costs, and what only they can get (`needs`). Then ask its `questions`, all of them, with the `why` ready. A question whose answer you already know is confirmed, not asked.
 - It needs a key: `pnpm lw keys <id>` opens a page where they type it. You never see it, and never ask for it here.
 - A module with a `worker` does its work on this computer, on their own Claude subscription: read them what `worker.does` says and get a yes.
-- What they want does not exist yet: note it, finish the setup, then offer the `new-app` skill.
+- What they want does not exist yet: note it, finish the setup, then offer to think it through with them (the `first-principles` skill). Nothing is built during setup.
 
 ## 5. Say it back
 

@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, lstatSync, readFileSync } from "node:fs";
+import {
+	cpSync,
+	existsSync,
+	lstatSync,
+	readdirSync,
+	readFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
@@ -8,6 +14,7 @@ import { readRegistry } from "@lifewright/core/registry";
 import { freeAccent, newApp } from "./new.ts";
 import { git, list, Refusal, ROOT } from "./shell.ts";
 import { testCopy } from "./test-copy.ts";
+import { putPlan } from "./test-plan.ts";
 
 const copy = testCopy();
 after(copy.remove);
@@ -15,6 +22,9 @@ for (const file of list(
 	git(["ls-files", "-z", "-co", "--exclude-standard", "--", "templates/app"]),
 ))
 	cpSync(join(ROOT, file), join(copy.root, file), { verbatimSymlinks: true });
+
+for (const id of ["garden", "plants", "blank"])
+	putPlan(join(copy.root, "extensions", `my_${id}`));
 
 const garden = {
 	id: "garden",
@@ -60,5 +70,9 @@ test("refused before anything is written", () => {
 	refused({ id: "pg_x" });
 	refused({ id: "garden", origin: "apps", name: "" });
 	refused({ id: "blank", name: " " });
-	assert.equal(existsSync(join(copy.root, "extensions/my_blank")), false);
+	assert.deepEqual(readdirSync(join(copy.root, "extensions/my_blank")), [
+		"WHY.md",
+	]);
+	refused({ id: "unthought" });
+	assert.equal(existsSync(join(copy.root, "extensions/my_unthought")), false);
 });
