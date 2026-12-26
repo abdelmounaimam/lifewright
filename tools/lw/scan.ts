@@ -100,7 +100,7 @@ const PATTERNS: Pattern[] = [
 		real: ([, value]) =>
 			/\d/.test(value) &&
 			/[a-z]/i.test(value) &&
-			!/^(?:your|example|test|dev|\$|<)/i.test(value),
+			!/^(?:your|example|test|dev|\$|<)|0123456789|(.)\1{5}/i.test(value),
 	},
 	{
 		kind: "address with a password",
@@ -244,7 +244,8 @@ export function scanHistory(root = ROOT): Finding[] {
 			);
 	}
 	const log = needed(
-		git(["log", "--all", "--format=%h %an <%ae> %cn <%ce> %B"], root),
+		// not the names of the authors: signing a commit is a choice, an address may be an accident
+		git(["log", "--all", "--format=%h <%ae> <%ce> %B"], root),
 	);
 	const tags = needed(
 		git(
