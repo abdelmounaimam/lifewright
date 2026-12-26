@@ -31,6 +31,12 @@ const HELP = `pnpm lw <command>
   new <id> --name "..." --tagline "..." [--core]
                          a new app that works, in extensions/my_<id> (--core: in apps/<id>).
                          Its plan is there first: WHY.md, from the first-principles skill
+  client list            the clients of this person for sites (the site-client skill)
+  client <site> <read> [name=value...] [--json]
+                         reads the site for them, with their own access
+  client <site> doctor   whether every read still works: an empty answer proves nothing without it
+  client <site> check | session | forget
+                         the rules it must keep; keeps the cookies piped to it; removes them
   scan [--history]       nothing private in what would be published
 `;
 
@@ -352,6 +358,12 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		say(
 			`${m.name} is in ${path}, on port ${m.app?.port}. Next: pnpm install, then read ${path}/CLAUDE.md.`,
 		);
+	},
+
+	async client(args) {
+		if (!installed()) throw new Refusal("Run first: pnpm install");
+		const { client } = await import("./client.ts");
+		await client(args, say);
 	},
 
 	async scan(args) {
