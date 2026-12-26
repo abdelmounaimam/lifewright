@@ -14,7 +14,7 @@
       "Bash(git diff:*)",
       "Bash(git log:*)"
     ],
-    "deny": ["Read(./.local/secrets.json)", "Read(./.env)", "Read(./.env.*)"]
+    "deny": ["Read(./.local/secrets.json)", "Read(./.env)", "Read(./.env.*)", "Read(./.local/clients/*/session.json)"]
   },
   "hooks": {
     "SessionStart": [
