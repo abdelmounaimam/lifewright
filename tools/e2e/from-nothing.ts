@@ -14,6 +14,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -21,6 +22,7 @@ import { promisify } from "node:util";
 import type { ProfileInput } from "@lifewright/core/profile";
 import { writeProfileFile } from "@lifewright/core/profile/server";
 
+import { writeLocal } from "../lw/local.ts";
 import type { Secrets } from "../lw/secrets.ts";
 
 const source = resolve(import.meta.dirname, "..", "..");
@@ -60,6 +62,16 @@ function expect(ok: boolean, what: string) {
 	step(`ok: ${what}`);
 }
 
+/** The port of the first app someone makes, or another one when this computer uses it already. */
+async function portToUse() {
+	const free = (port: number) =>
+		new Promise<boolean>((done) => {
+			const probe = createServer().once("error", () => done(false));
+			probe.listen(port, () => probe.close(() => done(true)));
+		});
+	for (let port = 3401; ; port += 100) if (await free(port)) return port;
+}
+
 const person = (name: string) => ({
 	name,
 	language: "en",
@@ -95,10 +107,14 @@ try {
 	run("pnpm", ["--filter", "my_garden", "test"]);
 	expect(true, "the new app passes its own tests");
 
+	const port = await portToUse();
+	const address = `http://127.0.0.1:${port}`;
+	if (port !== 3401) writeLocal(root, "ports.json", { my_garden: port });
+
 	// two conversations that start it at the same moment: one server, never two on one database
 	await Promise.all([lwAside("start"), lwAside("start")]);
 	expect(
-		lw("status").includes("Garden (my_garden, http://127.0.0.1:3401)"),
+		lw("status").includes(`Garden (my_garden, ${address})`),
 		"the app runs, and the assistant is told where",
 	);
 	expect(lw("start").includes("already running"), "a second start is harmless");
@@ -110,7 +126,7 @@ try {
 		process.execPath,
 		[
 			"packages/app/scripts/smoke.mjs",
-			"http://127.0.0.1:3401",
+			address,
 			"--write",
 			"add_entry",
 			'{"body":"planted basil"}',
@@ -181,7 +197,6 @@ try {
 	lw("start");
 
 	// a phone left on the app: its open screen must not hold the server back
-	const address = "http://127.0.0.1:3401";
 	const signedIn = await fetch(`${address}/api/access`, {
 		method: "POST",
 		headers: { "content-type": "application/json", origin: address },
