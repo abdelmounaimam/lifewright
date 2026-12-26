@@ -11,6 +11,8 @@ export type Secrets = {
 	codes: Record<string, string>;
 	/** app id -> the key that signs its sessions */
 	sessions: Record<string, string>;
+	/** app id -> what opens its backups to this computer */
+	backups: Record<string, string>;
 	/** the keys that sign notifications */
 	vapid: { publicKey: string; privateKey: string };
 };
@@ -40,6 +42,42 @@ function newVapid() {
 	};
 }
 
+/**
+ * Takes back the secrets of an app that is online: this computer is a new one, or lost its own. What this
+ * computer already has wins.
+ */
+export function adoptSecrets(
+	app: string,
+	variables: Record<string, string | undefined>,
+	root = ROOT,
+) {
+	const mine = readLocal<Partial<Secrets>>(root, FILE, {});
+	const {
+		ACCESS_CODES: codes = "",
+		SESSION_SECRET: session,
+		BACKUP_TOKEN: backup,
+		VAPID_PUBLIC_KEY: publicKey,
+		VAPID_PRIVATE_KEY: privateKey,
+	} = variables;
+	const theirs = codes.split(",").flatMap((pair) => {
+		const at = pair.indexOf(":");
+		return at > 0 ? [[pair.slice(0, at), pair.slice(at + 1)]] : [];
+	});
+	const all: Partial<Secrets> = {
+		codes: { ...Object.fromEntries(theirs), ...mine.codes },
+		sessions: { ...(session && { [app]: session }), ...mine.sessions },
+		backups: { ...(backup && { [app]: backup }), ...mine.backups },
+		vapid:
+			mine.vapid ??
+			(publicKey && privateKey ? { publicKey, privateKey } : undefined),
+	};
+	writeLocal(root, FILE, all);
+}
+
+/** Whether this computer can open the backups of an app. */
+export const hasSecretsOf = (app: string, root = ROOT) =>
+	Boolean(readLocal<Partial<Secrets>>(root, FILE, {}).backups?.[app]);
+
 /** The secrets of these people and apps. What exists never changes; what is missing is made. */
 export function secretsFor(
 	people: string[],
@@ -50,11 +88,14 @@ export function secretsFor(
 	const secrets: Secrets = {
 		codes: { ...before.codes },
 		sessions: { ...before.sessions },
+		backups: { ...before.backups },
 		vapid: before.vapid ?? newVapid(),
 	};
 	for (const person of people) secrets.codes[person] ??= newCode();
-	for (const app of apps)
+	for (const app of apps) {
 		secrets.sessions[app] ??= randomBytes(32).toString("base64url");
+		secrets.backups[app] ??= randomBytes(32).toString("base64url");
+	}
 	if (JSON.stringify(before) !== JSON.stringify(secrets))
 		writeLocal(root, FILE, secrets);
 	return secrets;

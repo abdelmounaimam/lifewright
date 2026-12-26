@@ -18,6 +18,11 @@ const HELP = `pnpm lw <command>
   start [id...]          start the chosen apps on this computer (all of them by default)
   stop [id...]           stop them
   code                   the code to sign in to the apps
+  deploy [id...]         put the chosen apps on the internet, or send their new version there.
+                         What they hold here goes with them [--project <name>] [--workspace <name>]
+  backup [id...]         save what the apps hold in backups/, keep it in git, send it to the private copy
+  restore <id> [--from <day in git or file>] --yes
+                         put a backup back in an app (the last one by default)
   check <id>             uses a running app from outside, as a browser and the assistant do
   keys <id>              opens a page where the person types the keys an app needs
   new <id> --name "..." --tagline "..." [--core]
@@ -53,6 +58,14 @@ async function chosenApps(ids: string[]) {
 		return entry;
 	});
 	return { profile, apps: apps.filter((e) => e.module.app) };
+}
+
+/** Before anything makes a secret: an app that is online has them already, a new computer takes them back. */
+async function sameSecrets() {
+	const { readHosting } = await import("./hosting.ts");
+	const { adoptFromServer } = await import("./railway.ts");
+	for (const id of Object.keys(readHosting()?.apps ?? {}))
+		await adoptFromServer(id);
 }
 
 const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
@@ -110,9 +123,18 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 
 	async start(ids) {
 		const { profile, apps } = await chosenApps(ids);
+		await sameSecrets();
+		const { onlineAddress } = await import("./hosting.ts");
 		const { addressOf, startApp } = await import("./run.ts");
 		// one at a time: two builds at once are too much for a small computer
 		for (const entry of apps) {
+			const online = onlineAddress(entry.module.id);
+			if (online) {
+				say(
+					`${entry.module.name}: ${online} (on the internet: nothing to start here. A change is sent with pnpm lw deploy ${entry.module.id})`,
+				);
+				continue;
+			}
 			const { port, already, missing } = await startApp(entry, profile);
 			say(
 				`${entry.module.name}: ${addressOf(port)}${already ? " (was already running)" : ""}`,
@@ -134,9 +156,77 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 			say(`${id}: ${(await stopApp(id)) ? "stopped" : "was not running"}`);
 	},
 
+	async deploy(args) {
+		const { values, positionals } = parseArgs({
+			args,
+			allowPositionals: true,
+			options: {
+				project: { type: "string" },
+				workspace: { type: "string" },
+			},
+		});
+		const { profile, apps } = await chosenApps(positionals);
+		await sameSecrets();
+		const { deploy } = await import("./deploy.ts");
+		for (const { entry, url, moved } of await deploy(apps, profile, {
+			...values,
+			say,
+		})) {
+			say(`${entry.module.name}: ${url}`);
+			if (moved !== null)
+				say(
+					`  what it held here is there now (${moved} rows, compared one by one), and this computer does not run it any more`,
+				);
+		}
+		say(
+			"Where the apps are is in profile/hosting.json: commit it. The sign in code is the same: pnpm lw code",
+		);
+	},
+
+	async backup(ids) {
+		const { profile, apps } = await chosenApps(ids);
+		await sameSecrets();
+		const { backup, keepBackups } = await import("./backup.ts");
+		for (const { id, rows } of await backup(apps, profile))
+			say(`${id}: ${rows} rows saved in backups/${id}.ndjson`);
+		say(
+			{
+				sent: "Kept in git and sent to their private copy.",
+				here: "Kept in git, on this computer only: there is no private copy to send it to, or it could not be reached. If this computer breaks, the backup goes with it.",
+				nothing: "Nothing new to keep.",
+			}[keepBackups()],
+		);
+	},
+
+	async restore(args) {
+		const { values, positionals } = parseArgs({
+			args,
+			allowPositionals: true,
+			options: { from: { type: "string" }, yes: { type: "boolean" } },
+		});
+		const [id] = positionals;
+		if (!id) throw new Refusal("Usage: pnpm lw restore <id> --yes");
+		const { profile, apps } = await chosenApps([id]);
+		if (!apps[0]) throw new Refusal(`"${id}" has no app to restore.`);
+		const { findBackup, restore, rowsOf, whenOf } = await import("./backup.ts");
+		const text = findBackup(id, values.from);
+		const at = whenOf(text);
+		if (!values.yes)
+			throw new Refusal(
+				`This replaces everything "${id}" holds, for everyone who uses it, with its backup of ${at} (${rowsOf(text)} rows). Ask the person, then add --yes.`,
+			);
+		await sameSecrets();
+		const { kept, before, rows } = await restore(apps[0], profile, text);
+		say(
+			`${id}: ${rows} rows are back, as on ${at}. What it held a moment ago (${before} rows) is in ${kept}: pnpm lw restore ${id} --from ${kept} --yes brings it back.`,
+		);
+	},
+
 	async check([id]) {
 		if (!id) throw new Refusal("Usage: pnpm lw check <id>");
 		const { profile, apps } = await chosenApps([id]);
+		await sameSecrets();
+		const { onlineAddress } = await import("./hosting.ts");
 		const { addressOf, portOf } = await import("./run.ts");
 		const { secretsFor } = await import("./secrets.ts");
 		const port = apps[0] && portOf(apps[0]);
@@ -145,7 +235,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		const { codes } = secretsFor(Object.keys(profile.people), []);
 		const run = spawnSync(
 			process.execPath,
-			["packages/app/scripts/smoke.mjs", addressOf(port)],
+			["packages/app/scripts/smoke.mjs", onlineAddress(id) ?? addressOf(port)],
 			{
 				cwd: ROOT,
 				stdio: "inherit",
@@ -175,6 +265,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 	async code() {
 		const { profile } = await profileAndModules();
 		if (!profile) throw new Refusal("No profile yet.");
+		await sameSecrets();
 		const { secretsFor } = await import("./secrets.ts");
 		const { codes } = secretsFor(Object.keys(profile.people), []);
 		for (const [label, person] of Object.entries(profile.people))

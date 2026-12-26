@@ -8,6 +8,7 @@
   "sideEffects": false,
   "exports": {
     "./profile": "./src/profile.ts",
+    "./hosting": "./src/hosting.ts",
     "./module": "./src/module.ts",
     "./profile/server": "./src/profile.server.ts",
     "./registry": "./src/registry.server.ts",

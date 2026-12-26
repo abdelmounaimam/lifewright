@@ -90,8 +90,6 @@ export const profileSchema = z
 		people: z.record(z.string().regex(PERSON_LABEL), personSchema),
 		/** the modules they chose, by id */
 		modules: z.array(z.string()).default([]),
-		/** local: on this computer only. railway: on the internet, for the phone and claude.ai. */
-		hosting: z.enum(["local", "railway"]).default("local"),
 	})
 	.check((ctx) => {
 		const p = ctx.value;

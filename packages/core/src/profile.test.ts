@@ -59,7 +59,6 @@ const problemsOf = (change: (p: ProfileInput) => void) => {
 test("a short profile is enough: the rest has a default or stays unsaid", () => {
 	const p = profileSchema.parse(profile());
 	assert.equal(p.assistant.name, "Jarvis");
-	assert.equal(p.hosting, "local");
 	assert.equal(p.people.sam.pronouns, null);
 	assert.deepEqual(p.people.sam.units, {
 		weight: "lb",

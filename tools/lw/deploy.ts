@@ -1,0 +1,380 @@
+// `lw deploy`: the chosen apps on the internet, for the phone and for Claude anywhere. One project on the
+// person's own Railway account, one database, one small service per app.
+//
+// The first time for an app, what it holds on this computer goes with it: a backup is taken here, restored
+// there, and compared. Until the two are the same, this computer keeps the truth. Its folder is then set
+// aside, never deleted.
+//
+// What is sent is the code of the app and the shared packages, nothing else: not the life folder, not the
+// other apps. The profile goes as a setting of the app, as it does on this computer.
+//
+// Each step is written in profile/hosting.json before the next one: a command that is cut is run again and
+// goes on from there.
+
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+
+import { type Hosting, regionNear } from "@lifewright/core/hosting";
+import type { Profile } from "@lifewright/core/profile";
+import type { Entry } from "@lifewright/core/registry";
+
+import { contentOf, putBackup, rowsOf, takeBackup } from "./backup.ts";
+import { readHosting, withApp, writeHosting } from "./hosting.ts";
+import {
+	configure,
+	createProject,
+	domainOf,
+	ensureService,
+	logsOf,
+	PORT,
+	services,
+	setVariable,
+	upload,
+	variablesOf,
+} from "./railway.ts";
+import { adoptFromServer } from "./railway.ts";
+import { inTurn, settingsOf, sourcesOf, stopApp } from "./run.ts";
+import { git, list, Refusal, ROOT } from "./shell.ts";
+
+const READY_WITHIN_MS = 15 * 60_000;
+const LOOK_EVERY_MS = 4000;
+
+type Say = (text: string) => void;
+type OnlineApp = Hosting["apps"][string];
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** What an image needs besides the app itself. */
+const SHARED = [
+	"package.json",
+	"pnpm-lock.yaml",
+	"pnpm-workspace.yaml",
+	"tsconfig.base.json",
+	"patches",
+	"packages",
+];
+
+/** The image: built with everything, then only the built server, which carries what it needs. */
+export function dockerfile(path: string, name: string, commit: string | null) {
+	return `FROM node:22-slim AS build
+WORKDIR /app
+RUN corepack enable
+COPY . .
+RUN pnpm install --frozen-lockfile --filter "${name}..."
+${commit ? `ENV BUILD_SHA=${commit}\n` : ""}RUN pnpm --filter "${name}" run build
+
+FROM node:22-slim
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=${PORT}
+WORKDIR /app
+COPY --from=build /app/${path}/.output ./
+USER node
+CMD ["node", "server/index.mjs"]
+`;
+}
+
+/** The files of an app and of the shared packages, as they are now, in a folder of their own. */
+export function stage(entry: Entry, root = ROOT): string {
+	const files = list(
+		git(
+			[
+				"ls-files",
+				"-z",
+				"--cached",
+				"--others",
+				"--exclude-standard",
+				"--",
+				entry.path,
+				...SHARED,
+			],
+			root,
+		),
+	);
+	if (!files.length) throw new Refusal("Git cannot list the files to send.");
+	const base = join(root, ".local", "deploy");
+	mkdirSync(base, { recursive: true, mode: 0o700 });
+	const folder = mkdtempSync(join(base, `${entry.module.id}-`));
+	for (const file of files) {
+		// deleted since the last commit
+		if (!existsSync(join(root, file))) continue;
+		mkdirSync(dirname(join(folder, file)), { recursive: true });
+		copyFileSync(join(root, file), join(folder, file));
+	}
+	const { name } = JSON.parse(
+		readFileSync(join(root, entry.path, "package.json"), "utf8"),
+	) as { name: string };
+	writeFileSync(
+		join(folder, "Dockerfile"),
+		dockerfile(entry.path, name, git(["rev-parse", "--short=7", "HEAD"], root)),
+	);
+	return folder;
+}
+
+/** Waits for the newest deployment of a service. `not`: the one that was there before. */
+async function deployed(
+	h: Hosting,
+	service: string,
+	what: string,
+	not: string | null,
+) {
+	const until = Date.now() + READY_WITHIN_MS;
+	while (Date.now() < until) {
+		const now = (await services(h)).find((s) => s.id === service);
+		const last = now?.latestDeployment;
+		if (last && last.id !== not && !now.volumeMigrating) {
+			if (last.status === "SUCCESS") return;
+			if (["FAILED", "CRASHED"].includes(last.status)) {
+				const said =
+					(await logsOf(h, service, last.id, "--deployment")) ||
+					(await logsOf(h, service, last.id, "--build"));
+				throw new Refusal(
+					`${what} did not start on Railway. What ran before still runs.\n${said}`,
+				);
+			}
+		}
+		await wait(LOOK_EVERY_MS);
+	}
+	throw new Refusal(`${what}: Railway is still working after 15 minutes.`);
+}
+
+async function healthy(url: string, name: string) {
+	const until = Date.now() + 90_000;
+	while (Date.now() < until) {
+		const ok = await fetch(`${url}/api/health`, {
+			signal: AbortSignal.timeout(10_000),
+		}).then(
+			(r) => r.ok,
+			() => false,
+		);
+		if (ok) return;
+		await wait(2000);
+	}
+	throw new Refusal(`${name} was started, but ${url} does not answer.`);
+}
+
+/** The project and its database. */
+async function prepare(
+	profile: Profile,
+	o: { project?: string; workspace?: string },
+	root: string,
+	say: Say,
+): Promise<Hosting> {
+	let h = readHosting(root);
+	if (!h) {
+		say("Making the project on Railway");
+		h = {
+			version: 1,
+			provider: "railway",
+			...(await createProject(o.project ?? "lifewright", o.workspace, root)),
+			database: null,
+			region: regionNear(profile.people[profile.owner].timeZone),
+			apps: {},
+		};
+		writeHosting(h, root);
+	}
+	if (!h.database) {
+		say("Making the database");
+		const database = await ensureService(
+			h,
+			(s) => s.source?.image?.includes("postgres") ?? false,
+			["--database", "postgres"],
+			root,
+		);
+		await place(h, database);
+		await deployed(h, database, "The database", null);
+		h.database = database;
+		writeHosting(h, root);
+	}
+	return h;
+}
+
+/** Near the person: every screen they open goes there and back. */
+async function place(h: Hosting, service: string, deploy = {}) {
+	await configure(
+		h,
+		{
+			[service]: {
+				deploy: {
+					...deploy,
+					...(h.region && {
+						multiRegionConfig: { [h.region]: { numReplicas: 1 } },
+					}),
+				},
+			},
+		},
+		"Near the person",
+	);
+}
+
+const newest = async (h: Hosting, service: string) =>
+	(await services(h)).find((s) => s.id === service)?.latestDeployment?.id ??
+	null;
+
+async function deployApp(
+	entry: Entry,
+	profile: Profile,
+	h: Hosting,
+	root: string,
+	say: Say,
+) {
+	const { id, name } = entry.module;
+	let app: OnlineApp | undefined = h.apps[id];
+	const keep = (change: Partial<OnlineApp> & { service: string }) => {
+		app = { url: null, live: false, code: null, ...app, ...change };
+		h.apps[id] = app;
+		writeHosting(h, root);
+		return app;
+	};
+	if (!app) {
+		say(`${name}: making its place`);
+		const label = id.replaceAll("_", "-");
+		const service = await ensureService(
+			h,
+			(s) => s.name === label,
+			["--service", label],
+			root,
+		);
+		app = keep({ service });
+	}
+	const { service } = app;
+	const url = app.url ?? (await domainOf(h, service));
+	if (!app.url) app = keep({ service, url });
+
+	await adoptFromServer(id, root);
+	const wanted: Record<string, string> = {
+		...settingsOf(entry, profile, root),
+		PORT: String(PORT),
+		PUBLIC_URL: url,
+		VAPID_SUBJECT: url,
+		// time to answer the requests in progress before the next version takes over
+		RAILWAY_DEPLOYMENT_DRAINING_SECONDS: "10",
+	};
+	const now = await variablesOf(h, service);
+	const changed = Object.entries(wanted).filter(([k, v]) => now[k] !== v);
+	const code = sourcesOf(entry, root);
+	const before = await newest(h, service);
+
+	if (app.code !== code || !before) {
+		if (before) {
+			for (const [k, v] of changed) await setVariable(h, service, k, v);
+		} else {
+			await place(h, service, {
+				healthcheckPath: "/api/health",
+				healthcheckTimeout: 120,
+			});
+			await configure(
+				h,
+				{
+					[service]: {
+						variables: {
+							// a reference: the password of the database stays at Railway
+							DATABASE_URL: { value: await databaseReference(h) },
+							...Object.fromEntries(
+								changed.map(([k, value]) => [k, { value }]),
+							),
+						},
+					},
+				},
+				"Settings",
+			);
+		}
+		say(`${name}: sending it, then a few minutes to build`);
+		const folder = stage(entry, root);
+		try {
+			await upload(h, service, folder);
+		} finally {
+			rmSync(folder, { recursive: true, force: true });
+		}
+		await deployed(h, service, name, before);
+		app = keep({ service, code });
+	} else if (changed.length) {
+		say(`${name}: new settings`);
+		await configure(
+			h,
+			{
+				[service]: {
+					variables: Object.fromEntries(
+						changed.map(([k, value]) => [k, { value }]),
+					),
+				},
+			},
+			"Settings",
+		);
+		await deployed(h, service, name, before);
+	}
+	await healthy(url, name);
+	if (app.live) return { url, moved: null };
+
+	const moved = await moveData(entry, profile, url, root, say);
+	keep({ service, live: true });
+	return { url, moved };
+}
+
+async function databaseReference(h: Hosting) {
+	const database = (await services(h)).find((s) => s.id === h.database);
+	if (!database) throw new Refusal("The database is not on Railway any more.");
+	return `\${{${database.name}.DATABASE_URL}}`;
+}
+
+/** What the app holds on this computer, taken there. Returns how many rows, null when there was nothing. */
+async function moveData(
+	entry: Entry,
+	profile: Profile,
+	url: string,
+	root: string,
+	say: Say,
+): Promise<number | null> {
+	const { id, name } = entry.module;
+	const folder = join(root, ".data", id);
+	if (!existsSync(folder)) return null;
+	say(`${name}: moving what it holds`);
+	const text = await withApp(entry, profile, root, async (here) => {
+		// someone may write in the app meanwhile: again, until both sides are the same
+		for (let i = 0; i < 5; i++) {
+			const mine = await takeBackup(id, here, root);
+			await putBackup(id, url, mine, root);
+			const there = await takeBackup(id, url, root);
+			const same = contentOf(there) === contentOf(mine);
+			if (
+				same &&
+				contentOf(await takeBackup(id, here, root)) === contentOf(mine)
+			)
+				return mine;
+		}
+		throw new Refusal(
+			`${name}: what arrived is not what left. Nothing is lost: this computer still has everything, and the app goes on here.`,
+		);
+	});
+	await stopApp(id, root);
+	renameSync(
+		folder,
+		`${folder}.before-online-${new Date().toISOString().replace(/[:.]/g, "-")}`,
+	);
+	return rowsOf(text);
+}
+
+export async function deploy(
+	entries: Entry[],
+	profile: Profile,
+	o: { project?: string; workspace?: string; say: Say },
+	root = ROOT,
+) {
+	return inTurn("_deploy", root, async () => {
+		const h = await prepare(profile, o, root, o.say);
+		const done: { entry: Entry; url: string; moved: number | null }[] = [];
+		for (const entry of entries)
+			done.push({
+				entry,
+				...(await deployApp(entry, profile, h, root, o.say)),
+			});
+		return done;
+	});
+}

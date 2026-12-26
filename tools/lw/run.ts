@@ -101,7 +101,11 @@ async function isTaken(port: number): Promise<boolean> {
 }
 
 /** One command at a time for each app: a second one waits for the first. */
-async function inTurn<T>(id: string, root: string, work: () => Promise<T>) {
+export async function inTurn<T>(
+	id: string,
+	root: string,
+	work: () => Promise<T>,
+) {
 	const until = Date.now() + TURN_WITHIN_MS;
 	for (;;) {
 		const lock = takeLock(join(root, ".local", "run", `${id}.lock`));
@@ -182,6 +186,28 @@ function builtApp(entry: Entry, root: string): string {
 	return folder;
 }
 
+/** What an app is told, wherever it runs. The host adds where it is and where its database is. */
+export function settingsOf(
+	entry: Entry,
+	profile: Profile,
+	root: string,
+): Record<string, string> {
+	const { id, name } = entry.module;
+	const people = usersOf(profile, id);
+	if (!people.length) throw new Refusal(`Nobody in the profile uses ${name}.`);
+	const secrets = secretsFor(people, [id], root);
+	return {
+		...keysOf(entry.module, root),
+		NODE_ENV: "production",
+		ACCESS_CODES: people.map((p) => `${p}:${secrets.codes[p]}`).join(","),
+		SESSION_SECRET: secrets.sessions[id],
+		BACKUP_TOKEN: secrets.backups[id],
+		LIFEWRIGHT_PROFILE: JSON.stringify(profile),
+		VAPID_PUBLIC_KEY: secrets.vapid.publicKey,
+		VAPID_PRIVATE_KEY: secrets.vapid.privateKey,
+	};
+}
+
 export type Started = {
 	port: number;
 	already: boolean;
@@ -196,28 +222,19 @@ export const startApp = (entry: Entry, profile: Profile, root = ROOT) =>
 		const { id, name } = entry.module;
 		const port = portOf(entry, root);
 		if (!port) throw new Refusal(`${name} has no app to start.`);
-		const people = usersOf(profile, id);
-		if (!people.length)
-			throw new Refusal(`Nobody in the profile uses ${name}.`);
-		const secrets = secretsFor(people, [id], root);
+		const settings = settingsOf(entry, profile, root);
 		const missing = missingKeys(entry.module, root);
 		const folder = builtApp(entry, root);
 
 		mkdirSync(join(root, ".data"), { recursive: true });
 		lockDown(root);
 		const env = {
-			...keysOf(entry.module, root),
-			NODE_ENV: "production",
+			...settings,
 			PORT: String(port),
 			// this computer only: nobody on the same Wi-Fi can reach it
 			HOST: "127.0.0.1",
 			PUBLIC_URL: addressOf(port),
 			DATA_DIR: join(root, ".data", id),
-			ACCESS_CODES: people.map((p) => `${p}:${secrets.codes[p]}`).join(","),
-			SESSION_SECRET: secrets.sessions[id],
-			LIFEWRIGHT_PROFILE: JSON.stringify(profile),
-			VAPID_PUBLIC_KEY: secrets.vapid.publicKey,
-			VAPID_PRIVATE_KEY: secrets.vapid.privateKey,
 			VAPID_SUBJECT: "mailto:nobody@example.com",
 		};
 		const like = hashOf(JSON.stringify([folder, env]));

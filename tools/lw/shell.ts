@@ -9,11 +9,16 @@ import { join, resolve } from "node:path";
 export const ROOT = resolve(import.meta.dirname, "..", "..");
 
 /** What a command printed, or null when it failed or does not exist. Never throws, never asks. */
-export function read(command: string, args: string[], cwd = ROOT) {
+export function read(
+	command: string,
+	args: string[],
+	cwd = ROOT,
+	timeout = 20_000,
+) {
 	const run = spawnSync(command, args, {
 		cwd,
 		encoding: "utf8",
-		timeout: 20_000,
+		timeout,
 		maxBuffer: 256 * 1024 * 1024,
 		stdio: ["ignore", "pipe", "ignore"],
 		windowsHide: true,

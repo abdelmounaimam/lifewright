@@ -35,7 +35,7 @@ jobs:
             run: node tools/e2e/from-nothing.ts
           - name: nothing private
             run: |
-              test -z "$(git ls-files life profile knowledge extensions)" || { echo "Personal folders do not belong here."; exit 1; }
+              test -z "$(git ls-files life profile knowledge backups extensions)" || { echo "Personal folders do not belong here."; exit 1; }
               pnpm scan --history
     name: ${{ matrix.name }}
     services:

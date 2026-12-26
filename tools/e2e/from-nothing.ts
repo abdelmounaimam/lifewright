@@ -152,6 +152,34 @@ try {
 	expect(pid() !== before, "by a new server");
 	expect(lw("check", "my_garden").includes("all good"), "lw check agrees");
 
+	// what the app holds is saved, lost, and brought back
+	run("git", ["config", "user.name", "Sam"]);
+	run("git", ["config", "user.email", "sam@lifewright.invalid"]);
+	run("git", ["remote", "remove", "origin"]);
+	expect(lw("status").includes("my_garden (never)"), "a backup is asked for");
+	expect(lw("backup").includes("on this computer only"), "a backup is kept");
+	expect(!lw("status").includes("Not saved"), "and not asked for again");
+	const saved = readFileSync(join(root, "backups", "my_garden.ndjson"), "utf8");
+	expect(saved.includes("planted basil"), "with what was written");
+	lw("stop");
+	rmSync(join(root, ".data"), { recursive: true });
+	await assertRefused(
+		() => lw("restore", "my_garden"),
+		"a restore waits for a yes",
+	);
+	// the app is stopped: it runs for the time of the command
+	lw("restore", "my_garden", "--from", "HEAD", "--yes");
+	expect(!lw("status").includes("http://"), "it is stopped again");
+	lw("backup");
+	expect(
+		readFileSync(join(root, "backups", "my_garden.ndjson"), "utf8")
+			.split("\n")
+			.slice(1)
+			.join() === saved.split("\n").slice(1).join(),
+		"everything is back",
+	);
+	lw("start");
+
 	// a phone left on the app: its open screen must not hold the server back
 	const address = "http://127.0.0.1:3401";
 	const signedIn = await fetch(`${address}/api/access`, {
