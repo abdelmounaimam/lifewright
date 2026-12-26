@@ -20,5 +20,5 @@ dist
 *.session.json
 *.har
 
-# life/, profile/, knowledge/ and backups/ are not listed here on purpose: they belong in the person's own private
+# life/, profile/, knowledge/, backups/ and clients/ are not listed here on purpose: they belong in the person's own private
 # copy, where they are backed up. tools/lw/guard.ts refuses to send them anywhere public.

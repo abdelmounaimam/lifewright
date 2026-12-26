@@ -4,8 +4,14 @@
 import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
-/** What someone wrote about their life, and what their apps hold. */
-export const PERSONAL = ["life", "profile", "knowledge", "backups"] as const;
+/** What someone wrote about their life, what their apps hold, and how sites are read for them. */
+export const PERSONAL = [
+	"life",
+	"profile",
+	"knowledge",
+	"backups",
+	"clients",
+] as const;
 
 /** And the apps they made: their own work, which may say a lot about them. */
 const NEVER_PUBLIC = [...PERSONAL, "extensions"];

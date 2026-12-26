@@ -12,6 +12,7 @@ import {
 	personalInPush,
 	visibilityOf,
 } from "./guard.ts";
+import { neverPublic, PERSONAL } from "./personal.ts";
 import { Refusal } from "./shell.ts";
 import { testCopy } from "./test-copy.ts";
 
@@ -40,6 +41,12 @@ test("personal files go to a private repository only", async () => {
 	await guard(push(personal), "private");
 	await assert.rejects(guard(push(personal), "public"), Refusal);
 	await assert.rejects(guard(push(personal), "unknown"), Refusal);
+});
+
+test("every personal folder counts, and the tools that serve them do not", () => {
+	const theirs = [...PERSONAL, "extensions"].map((f) => `${f}/x/client.ts`);
+	assert.deepEqual(neverPublic([...theirs, "tools/clients/kit.ts"]), theirs);
+	assert.ok(theirs.includes("clients/x/client.ts"));
 });
 
 test("a file removed since is still in the history that is pushed", async () => {
