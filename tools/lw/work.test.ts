@@ -266,6 +266,17 @@ test("--again judges what other rules judged, and says what the app must drop", 
 	assert.deepEqual(again.run.dropped, ["b"]);
 });
 
+test("--again after a dry run: it collected, so there is something to judge again", async () => {
+	const nothing = await run(page(), { again: true });
+	assert.match(nothing.run.problem ?? "", /Nothing was collected yet/);
+	const dry = await run(page("a", "far1"));
+	claude.calls();
+	const again = await run(page(), { again: true, guide: "Nearer." });
+	assert.deepEqual(asked().flat().sort(), ["a", "far1"]);
+	assert.deepEqual(ids(again), ["a"]);
+	assert.equal(again.run.lookedAt, dry.run.lookedAt);
+});
+
 test("without a judge, everything is sent and nothing is asked", async () => {
 	const found = sent(await run(page("a", "far1"), { entry: entry(null) }));
 	assert.deepEqual(found.items, [

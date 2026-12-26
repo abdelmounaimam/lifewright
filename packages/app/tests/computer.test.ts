@@ -207,7 +207,7 @@ test("Claude reads what the last run did and what waits", async () => {
 		await (await server.as("alex")).computer.ask({ kind: "apply", about: "a" });
 		assert.match(
 			await said(),
-			/3 seen, 1 kept\. No answer from The other\. 1 requests wait/,
+			/3 seen, 1 new and kept\. No answer from The other\. 1 requests wait/,
 		);
 	} finally {
 		await claude.close();

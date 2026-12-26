@@ -222,7 +222,7 @@ export const computerTool = {
 	name: "computer_work",
 	title: "What the computer did",
 	description:
-		"What the last look by the person's own computer gave (when, which sources answered or not, how many things were kept and why the others were left out), and what the person asked for that still waits. Use it when they ask if the list is up to date, or before you say that there is nothing new. Requests are done from a conversation on that computer (pnpm lw requests), not from here.",
+		"What the last look by the person's own computer gave (when, which sources answered or not, how many new things were kept and why the others were left out), and what the person asked for that still waits. Use it when they ask if the list is up to date, or before you say that there is nothing new. Requests are done from a conversation on that computer (pnpm lw requests), not from here.",
 	inputSchema: {},
 	annotations: READ,
 	run: async (_args: unknown, me: { computer: Computer }) => {
@@ -234,7 +234,7 @@ export const computerTool = {
 		const said = !run
 			? "Their computer has not looked yet."
 			: run.ok
-				? `Looked at ${run.lookedAt}: ${run.counts.seen} seen, ${run.counts.kept} kept.${silent.length ? ` No answer from ${silent.join(", ")}.` : ""}`
+				? `Looked at ${run.lookedAt}: ${run.counts.seen} seen, ${run.counts.kept} new and kept.${silent.length ? ` No answer from ${silent.join(", ")}.` : ""}`
 				: `The last look failed: ${run.problem ?? "no reason given"}`;
 		return data(`${said} ${waiting.length} requests wait.`, { run, waiting });
 	},

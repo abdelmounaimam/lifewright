@@ -245,7 +245,8 @@ async function workNow(
 	if (values.scheduled) {
 		const due = lastDue(values.scheduled.split(","));
 		const done = usersOf(profile, app).every((person) => {
-			const last = readNote(app, person, ROOT)?.run.endedAt;
+			// when it looked: to judge again is not to look
+			const last = readNote(app, person, ROOT)?.run.lookedAt;
 			return last && new Date(last) >= due;
 		});
 		if (done) return say("Nothing is due.");

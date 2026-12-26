@@ -321,7 +321,7 @@ try {
 	pages["/homes"]?.push({ id: "h4", title: "x".repeat(41) });
 	const wrong = await tryLw("work", "my_homes");
 	expect(
-		!wrong.ok && /1 of 5 items.*h4: title/.test(wrong.said),
+		!wrong.ok && /1 of 4 items.*h4: title/.test(wrong.said),
 		"a wrong thing refuses the whole run, by its name",
 		wrong.said,
 	);

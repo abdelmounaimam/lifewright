@@ -22,9 +22,11 @@ const run = (more: Partial<LastRun> = {}): LastRun => ({
 
 test("all is well, a silent source, an old run, a failed one, none", () => {
 	expect(computerSays(run(), NOW)).toEqual({
-		text: "Looked 3 hours ago. 214 seen, 6 kept.",
+		text: "Looked 3 hours ago. 214 seen, 6 new.",
 		wrong: false,
 	});
+	const quiet = run({ counts: { ...run().counts, kept: 0 } });
+	expect(computerSays(quiet, NOW).text).toContain("214 seen, nothing new.");
 	const silent = computerSays(
 		run({ sources: [{ name: "Flats", ok: false, found: 0, problem: "503" }] }),
 		NOW,

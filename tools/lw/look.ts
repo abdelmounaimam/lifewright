@@ -282,13 +282,14 @@ export async function look(
 		/** what this run is about */
 		let scope: Thing[];
 		if (o.again) {
-			if (!note?.lastGoodAt)
-				throw new Refusal("Nothing was collected yet: run it without --again.");
 			if (!rules) throw new Refusal(`${m.name} has no judge.`);
 			// what was on show the most recently comes first
 			scope = [...things.values()].sort((a, b) => (a.seen < b.seen ? 1 : -1));
-			run.lookedAt = note.lastGoodAt;
-			run.sources = note.run.sources;
+			if (!scope.length)
+				throw new Refusal("Nothing was collected yet: run it without --again.");
+			// judged now, but looked at then: a dry run counts, it did collect
+			run.lookedAt = scope[0].seen;
+			run.sources = note?.run.sources ?? [];
 			run.counts.seen = scope.length;
 		} else {
 			const before = new Set<string>();

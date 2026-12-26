@@ -45,7 +45,8 @@ export function computerSays(
 	return {
 		text: [
 			`Looked ${ago(run.lookedAt, now)}.`,
-			`${seen} seen, ${kept} kept.`,
+			// what it kept before is on the screen already
+			`${seen} seen, ${kept || "nothing"} new.`,
 			waiting ? `${waiting} more wait for the next look.` : "",
 			silent.length ? `${silent.join(", ")} did not answer.` : "",
 			old ? "Nothing since: is your computer on?" : "",
