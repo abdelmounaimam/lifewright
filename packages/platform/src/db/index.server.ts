@@ -2,6 +2,13 @@
 // app_meta, the owner purge). Its infrastructure tables are in @lifewright/platform/db/schema (infraTables).
 
 export {
+	BackupError,
+	type BackupHeader,
+	readBackupHeader,
+	restoreBackup,
+	writeBackup,
+} from "./backup.server";
+export {
 	connectDatabase,
 	createDatabase,
 	type Database,

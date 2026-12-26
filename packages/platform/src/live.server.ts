@@ -43,7 +43,8 @@ type Feed = {
 	listeners: Map<string, Set<Listener>>;
 	/** how to end each open stream */
 	streams: Set<() => void>;
-	started?: Promise<unknown>;
+	/** gives the way to stop listening to the database */
+	started?: Promise<() => Promise<void>>;
 };
 
 export type LiveOptions = {
@@ -190,14 +191,20 @@ export function createLive(o: LiveOptions) {
 	}
 
 	/**
-	 * When the server stops: ends every open stream. One stream left open holds the server until it is
-	 * killed, with its database open. The browser connects again by itself, to the next server.
+	 * Before the database closes or is replaced: ends every open stream. One stream left open holds a
+	 * server that stops until it is killed, with its database open. The browser connects again by itself,
+	 * to the next server or the next database, and reads everything again.
 	 */
-	function endAll() {
+	async function endAll() {
 		const f = feed();
 		for (const end of [...f.streams]) end();
-		// the database closes next: a stream opened after that listens to the new one
+		const { started } = f;
 		f.started = undefined;
+		// a database that is gone never answers: nobody waits for it
+		await Promise.race([
+			started?.then((stop) => stop()).catch(() => {}),
+			new Promise((done) => setTimeout(done, 1000).unref()),
+		]);
 	}
 
 	return { stream, subscribe, endAll };

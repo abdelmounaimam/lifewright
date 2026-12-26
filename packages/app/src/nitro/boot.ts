@@ -49,7 +49,7 @@ export const boot = <T extends Schema>(server: AppServer<T>) =>
 		});
 		const stop = async () => {
 			stopBackground();
-			server.live.endAll();
+			await server.live.endAll();
 			const until = Date.now() + ANSWERS_WITHIN_MS;
 			// at least one turn: a request may have just arrived
 			do await new Promise((done) => setTimeout(done, 50));

@@ -33,6 +33,7 @@ import { type InfraTables, infraTables } from "@lifewright/platform/db/schema";
 import type { AppEnv } from "@lifewright/platform/env";
 import { createGoogleSignIn } from "@lifewright/platform/google";
 import {
+	BACKUP_MAX,
 	createBodyLimits,
 	createErrorPolicy,
 	createServerFnGate,
@@ -57,6 +58,7 @@ import {
 } from "../notifications";
 import type { Viewer } from "../viewer";
 import { type Job, startBackground } from "./background";
+import { createBackup } from "./backup";
 import { setCurrentServer } from "./current";
 import type { AppTool } from "./mcp";
 import { allMigrations } from "./migrations";
@@ -258,6 +260,21 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 		return me;
 	}
 
+	const backup = createBackup({
+		app: id,
+		token: () => env("BACKUP_TOKEN"),
+		getDatabase,
+		migrations: () => allMigrations(o.migrations()),
+		/** Nothing the process remembers is true any more. */
+		replaced: async () => {
+			firstAccess.clear();
+			for (const owner of access.labelList()) o.onChange?.(owner);
+			await live.endAll();
+			// the types of the tables are new too: a Postgres connection would remember the old ones
+			if ((await getDatabase()).kind === "postgres") await database.closeDb();
+		},
+	});
+
 	const { buildServer: buildMcpServer, handleMcp } = createMcpServer<
 		Db<AllTables<T>>
 	>({
@@ -295,6 +312,7 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 		live,
 		push,
 		notifications,
+		backup,
 		/** Tells a person something (src/server/notify.ts says when it stays quiet). */
 		notify: notifications.notify,
 		buildMcpServer,
@@ -302,7 +320,7 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 		gate: createServerFnGate({ readAccess: access.readAccess }),
 		bodyLimits: createBodyLimits({
 			formPaths: ["/oauth/", "/api/access", "/api/push"],
-			exact: { "/api/mcp": MCP_MAX },
+			exact: { "/api/mcp": MCP_MAX, "/api/backup": BACKUP_MAX },
 		}),
 		errors: createErrorPolicy(o.personErrors ?? []),
 		securityHeaders: (nonce?: string) =>

@@ -19,6 +19,7 @@ import { Route as DotwellKnownOpenidConfigurationRouteImport } from './routes/[.
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as ApiAccessRouteImport } from './routes/api/access'
+import { Route as ApiBackupRouteImport } from './routes/api/backup'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiLiveRouteImport } from './routes/api/live'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
@@ -83,6 +84,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 const ApiAccessRoute = ApiAccessRouteImport.update({
   id: '/api/access',
   path: '/api/access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBackupRoute = ApiBackupRouteImport.update({
+  id: '/api/backup',
+  path: '/api/backup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
@@ -163,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/settings': typeof AppSettingsRoute
   '/api/access': typeof ApiAccessRoute
+  '/api/backup': typeof ApiBackupRoute
   '/api/health': typeof ApiHealthRoute
   '/api/live': typeof ApiLiveRoute
   '/api/mcp': typeof ApiMcpRoute
@@ -186,6 +193,7 @@ export interface FileRoutesByTo {
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/settings': typeof AppSettingsRoute
   '/api/access': typeof ApiAccessRoute
+  '/api/backup': typeof ApiBackupRoute
   '/api/health': typeof ApiHealthRoute
   '/api/live': typeof ApiLiveRoute
   '/api/mcp': typeof ApiMcpRoute
@@ -212,6 +220,7 @@ export interface FileRoutesById {
   '/.well-known/openid-configuration': typeof DotwellKnownOpenidConfigurationRoute
   '/_app/settings': typeof AppSettingsRoute
   '/api/access': typeof ApiAccessRoute
+  '/api/backup': typeof ApiBackupRoute
   '/api/health': typeof ApiHealthRoute
   '/api/live': typeof ApiLiveRoute
   '/api/mcp': typeof ApiMcpRoute
@@ -239,6 +248,7 @@ export interface FileRouteTypes {
     | '/.well-known/openid-configuration'
     | '/settings'
     | '/api/access'
+    | '/api/backup'
     | '/api/health'
     | '/api/live'
     | '/api/mcp'
@@ -262,6 +272,7 @@ export interface FileRouteTypes {
     | '/.well-known/openid-configuration'
     | '/settings'
     | '/api/access'
+    | '/api/backup'
     | '/api/health'
     | '/api/live'
     | '/api/mcp'
@@ -287,6 +298,7 @@ export interface FileRouteTypes {
     | '/.well-known/openid-configuration'
     | '/_app/settings'
     | '/api/access'
+    | '/api/backup'
     | '/api/health'
     | '/api/live'
     | '/api/mcp'
@@ -312,6 +324,7 @@ export interface RootRouteChildren {
   DotwellKnownOauthProtectedResourceRoute: typeof DotwellKnownOauthProtectedResourceRouteWithChildren
   DotwellKnownOpenidConfigurationRoute: typeof DotwellKnownOpenidConfigurationRoute
   ApiAccessRoute: typeof ApiAccessRoute
+  ApiBackupRoute: typeof ApiBackupRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiLiveRoute: typeof ApiLiveRoute
   ApiMcpRoute: typeof ApiMcpRoute
@@ -393,6 +406,13 @@ declare module '@tanstack/react-router' {
       path: '/api/access'
       fullPath: '/api/access'
       preLoaderRoute: typeof ApiAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/backup': {
+      id: '/api/backup'
+      path: '/api/backup'
+      fullPath: '/api/backup'
+      preLoaderRoute: typeof ApiBackupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/health': {
@@ -565,6 +585,7 @@ const rootRouteChildren: RootRouteChildren = {
     DotwellKnownOauthProtectedResourceRouteWithChildren,
   DotwellKnownOpenidConfigurationRoute: DotwellKnownOpenidConfigurationRoute,
   ApiAccessRoute: ApiAccessRoute,
+  ApiBackupRoute: ApiBackupRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiLiveRoute: ApiLiveRoute,
   ApiMcpRoute: ApiMcpRoute,

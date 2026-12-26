@@ -249,6 +249,10 @@ export function adoptionLine(a: Adoption): string {
 		.join(", ")}; left in public: ${a.leftInPublic.join(", ") || "nothing"}`;
 }
 
+/** One change of structure at a time in a database, until the end of the transaction. */
+export const lockMigrations = (tx: SqlTx) =>
+	tx.query("SELECT pg_advisory_xact_lock($1)", [LOCK_ID]);
+
 /** Applies what is pending in the app's schema; returns the names applied now (empty when up to date). */
 export async function runMigrations(
 	runner: SqlRunner,
@@ -256,53 +260,62 @@ export async function runMigrations(
 	options: MigrateOptions,
 ): Promise<string[]> {
 	const all = sortMigrations(list);
-	const schema = ident(checkSchemaName(options.schema.name));
 	const log = options.log ?? ((line: string) => console.log(line));
 	return runner.transaction(async (tx) => {
-		await tx.query("SELECT pg_advisory_xact_lock($1)", [LOCK_ID]);
+		await lockMigrations(tx);
 		const adoption = await adoptPublicLayout(tx, options.schema, all);
 		if (adoption)
 			log("note" in adoption ? adoption.note : adoptionLine(adoption));
-		await tx.exec(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
-		// the files name their tables unqualified: they resolve in the app's schema, and only there
-		// (SET LOCAL ends with this transaction; the connection keeps its own search_path)
-		await tx.exec(`SET LOCAL search_path TO ${schema}`);
-		await tx.exec(`CREATE TABLE IF NOT EXISTS ${schema}._migrations (
+		return applyMigrations(tx, options.schema.name, all);
+	});
+}
+
+/** The same, inside a transaction that holds the lock. */
+export async function applyMigrations(
+	tx: SqlTx,
+	schemaName: string,
+	list: Migration[],
+): Promise<string[]> {
+	const schema = ident(checkSchemaName(schemaName));
+	await tx.exec(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
+	// the files name their tables unqualified: they resolve in the app's schema, and only there
+	// (SET LOCAL ends with this transaction; the connection keeps its own search_path)
+	await tx.exec(`SET LOCAL search_path TO ${schema}`);
+	await tx.exec(`CREATE TABLE IF NOT EXISTS ${schema}._migrations (
   name       text PRIMARY KEY,
   checksum   text NOT NULL,
   applied_at timestamptz NOT NULL DEFAULT now()
 )`);
-		const done = new Map(
-			(
-				await tx.query<{ name: string; checksum: string }>(
-					`SELECT name, checksum FROM ${schema}._migrations`,
-				)
-			).map((r) => [r.name, r.checksum]),
-		);
-		const applied: string[] = [];
-		for (const m of all) {
-			const sum = migrationChecksum(m.sql);
-			const was = done.get(m.name);
-			if (was) {
-				if (was !== sum)
-					console.warn(
-						`[db] ${m.name} changed after it was applied: never edit a deployed migration, add the next one`,
-					);
-				continue;
-			}
-			try {
-				await tx.exec(m.sql);
-			} catch (err) {
-				throw new Error(
-					`[db] migration ${m.name} failed: ${err instanceof Error ? err.message : String(err)}`,
+	const done = new Map(
+		(
+			await tx.query<{ name: string; checksum: string }>(
+				`SELECT name, checksum FROM ${schema}._migrations`,
+			)
+		).map((r) => [r.name, r.checksum]),
+	);
+	const applied: string[] = [];
+	for (const m of sortMigrations(list)) {
+		const sum = migrationChecksum(m.sql);
+		const was = done.get(m.name);
+		if (was) {
+			if (was !== sum)
+				console.warn(
+					`[db] ${m.name} changed after it was applied: never edit a deployed migration, add the next one`,
 				);
-			}
-			await tx.query(
-				`INSERT INTO ${schema}._migrations (name, checksum) VALUES ($1, $2)`,
-				[m.name, sum],
-			);
-			applied.push(m.name);
+			continue;
 		}
-		return applied;
-	});
+		try {
+			await tx.exec(m.sql);
+		} catch (err) {
+			throw new Error(
+				`[db] migration ${m.name} failed: ${err instanceof Error ? err.message : String(err)}`,
+			);
+		}
+		await tx.query(
+			`INSERT INTO ${schema}._migrations (name, checksum) VALUES ($1, $2)`,
+			[m.name, sum],
+		);
+		applied.push(m.name);
+	}
+	return applied;
 }

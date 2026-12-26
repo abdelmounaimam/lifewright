@@ -68,6 +68,8 @@ export const platformEnvShape = {
 	VAPID_PUBLIC_KEY: text(),
 	VAPID_PRIVATE_KEY: text(),
 	VAPID_SUBJECT: text(),
+	/** opens /api/backup to the lw command of the person: the whole content of the app; unset: closed */
+	BACKUP_TOKEN: text(),
 	/** the wait before a new build is announced by push */
 	PUSH_ANNOUNCE_DELAY_MS: numberOr(60_000),
 	/** "1": delete once the rows of owners no longer a valid label (ACCESS_CODES, GOOGLE_ACCOUNTS) */
@@ -111,6 +113,12 @@ const platformRules = (google: GoogleMode): EnvRule[] => [
 		return secret && secret.length >= 16
 			? null
 			: "SESSION_SECRET: required in production (16 characters or more)";
+	},
+	(read) => {
+		const token = read("BACKUP_TOKEN");
+		return !token || token.length >= 32
+			? null
+			: "BACKUP_TOKEN: 32 characters or more";
 	},
 	// Google sign-in: all three variables or none; then a guest list that parses
 	(read) => googleProblems(read, google)[0] ?? null,

@@ -72,7 +72,7 @@ for (const where of POSTGRES ? ["pglite", "postgres"] : ["pglite"])
 			assert.deepEqual(sam.seen, []);
 			await alex.stop();
 			// the server stops: a stream left open would hold it
-			server.live.endAll();
+			await server.live.endAll();
 			await sam.ended;
 		} finally {
 			await server.closeDb();

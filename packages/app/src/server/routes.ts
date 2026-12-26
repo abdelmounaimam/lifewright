@@ -35,6 +35,15 @@ export const version = {
 	GET: (() => Response.json(BUILD, NO_STORE)) satisfies Handler,
 };
 
+/** /api/backup: everything the app holds, for the lw command of the person, which has the token. GET
+ * gives it, POST puts one back in its place. */
+export const backup = {
+	GET: (({ request }) =>
+		currentServer().backup.give(request)) satisfies Handler,
+	POST: (({ request }) =>
+		currentServer().backup.take(request)) satisfies Handler,
+};
+
 /** /api/access: who is signed in (GET, with how to write dates and amounts for them), sign in with an
  * access code (POST), sign out (DELETE). */
 export const access = {

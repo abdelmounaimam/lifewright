@@ -13,6 +13,8 @@ export { FORM_MAX };
 export const SERVER_FN_MAX = 64 * 1024;
 /** The MCP endpoint: one JSON-RPC call with a tool's arguments. */
 export const MCP_MAX = 256 * 1024;
+/** A whole backup coming back: read only once its token is checked. */
+export const BACKUP_MAX = 200 * 1024 * 1024;
 /** Anything else. */
 export const DEFAULT_MAX = 1024 * 1024;
 

@@ -2,6 +2,7 @@
 // its routes import from here, or from what its platform.server.ts built with these factories.
 
 export {
+	BACKUP_MAX,
 	type BodyLimitOptions,
 	type BodyLimits,
 	carriesBody,
