@@ -94,7 +94,20 @@ try {
 	);
 	expect(/all good/i.test(smoke), "sign in, connector, live screen, privacy");
 
+	// a phone left on the app: its open screen must not hold the server back
+	const address = "http://localhost:3301";
+	const signedIn = await fetch(`${address}/api/access`, {
+		method: "POST",
+		headers: { "content-type": "application/json", origin: address },
+		body: JSON.stringify({ code: codes.sam }),
+	});
+	const cookie = (signedIn.headers.get("set-cookie") ?? "").split(";")[0];
+	const screen = await fetch(`${address}/api/live`, { headers: { cookie } });
+	expect(screen.status === 200, "a screen stays open");
+	const asked = Date.now();
 	expect(lw("stop").includes("stopped"), "it stops");
+	expect(Date.now() - asked < 3000, "it stops by itself, it is not killed");
+	await screen.body?.cancel().catch(() => {});
 	console.log("From nothing to a running app: all good.");
 } catch (e) {
 	try {

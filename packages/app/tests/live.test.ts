@@ -15,7 +15,7 @@ function follow(res: Response) {
 	const reader = res.body?.getReader();
 	assert.ok(reader);
 	const text = new TextDecoder();
-	void (async () => {
+	const ended = (async () => {
 		for (;;) {
 			const { done, value } = await reader.read();
 			if (done) return;
@@ -23,7 +23,7 @@ function follow(res: Response) {
 				seen.push(m[1] ?? "");
 		}
 	})();
-	return { seen, stop: () => reader.cancel() };
+	return { seen, ended, stop: () => reader.cancel() };
 }
 const settle = () => new Promise((r) => setTimeout(r, 200));
 
@@ -71,7 +71,9 @@ for (const where of POSTGRES ? ["pglite", "postgres"] : ["pglite"])
 			assert.deepEqual(alex.seen, []);
 			assert.deepEqual(sam.seen, []);
 			await alex.stop();
-			await sam.stop();
+			// the server stops: a stream left open would hold it
+			server.live.endAll();
+			await sam.ended;
 		} finally {
 			await server.closeDb();
 			delete process.env.DATABASE_URL;

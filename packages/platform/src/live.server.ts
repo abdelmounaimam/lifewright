@@ -41,6 +41,8 @@ type Listener = (table: string | null) => void;
 
 type Feed = {
 	listeners: Map<string, Set<Listener>>;
+	/** how to end each open stream */
+	streams: Set<() => void>;
 	started?: Promise<unknown>;
 };
 
@@ -61,7 +63,8 @@ export function createLive(o: LiveOptions) {
 	// one per process, like the database: in dev the routes may load separate copies of this module
 	const key = `__${o.app}Live`;
 	const G = globalThis as typeof globalThis & Record<string, Feed | undefined>;
-	const feed = (): Feed => (G[key] ??= { listeners: new Map() });
+	const feed = (): Feed =>
+		(G[key] ??= { listeners: new Map(), streams: new Set() });
 
 	function onMessage(payload: string) {
 		let json: unknown;
@@ -157,6 +160,7 @@ export function createLive(o: LiveOptions) {
 			stop = () => {};
 			clearInterval(ping);
 			clearTimeout(end);
+			feed().streams.delete(endStream);
 			unsubscribe();
 			try {
 				controller?.close();
@@ -164,7 +168,9 @@ export function createLive(o: LiveOptions) {
 				// already closed by the browser
 			}
 		};
-		request.signal.addEventListener("abort", () => stop(), { once: true });
+		const endStream = () => stop();
+		feed().streams.add(endStream);
+		request.signal.addEventListener("abort", endStream, { once: true });
 		const body = new ReadableStream<Uint8Array>({
 			start(c) {
 				controller = c;
@@ -183,5 +189,13 @@ export function createLive(o: LiveOptions) {
 		});
 	}
 
-	return { stream, subscribe };
+	/**
+	 * When the server stops: ends every open stream. One stream left open holds the server until it is
+	 * killed, with its database open. The browser connects again by itself, to the next server.
+	 */
+	function endAll() {
+		for (const end of [...feed().streams]) end();
+	}
+
+	return { stream, subscribe, endAll };
 }
