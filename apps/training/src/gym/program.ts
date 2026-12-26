@@ -58,6 +58,8 @@ export type PlanExercise = {
 	effort: string;
 	/** the reps left in reserve a set aims at (unset: 2) */
 	rir?: number;
+	/** the same for the last set, when it goes further than the others (0: to failure) */
+	rirLast?: number;
 	/** rest in seconds: [min, max] */
 	rest: [number, number];
 	progression: Progression;

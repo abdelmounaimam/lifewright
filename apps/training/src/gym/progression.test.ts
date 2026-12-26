@@ -9,6 +9,7 @@ import {
 	addDays,
 	deloadInfo,
 	firstDeloadOf,
+	hintsFor,
 	isStalled,
 	lastSession,
 	moveDeload,
@@ -266,4 +267,26 @@ test("one tap saves a set that went as planned", () => {
 			}
 		}
 	}
+});
+
+test("a last set that goes further than the others is prefilled so, and only the last one", () => {
+	const three = session(emptyLogbook(), [
+		[50, 8],
+		[50, 8],
+		[50, 8],
+	]);
+	const entry = Object.values(three.workouts)[0].entries[0];
+	const efforts = () => {
+		const ex = planFor("it", "It");
+		assert.ok(ex);
+		return entry.sets.map(
+			(_, i) => hintsFor(entry, i, ex, next(three), null).rir,
+		);
+	};
+	only({ rir: 1, rirLast: 0 });
+	assert.deepEqual(efforts(), [1, 1, 0]);
+	only({ rir: 1 });
+	assert.deepEqual(efforts(), [1, 1, 1]);
+	only({});
+	assert.deepEqual(efforts(), [2, 2, 2]);
 });

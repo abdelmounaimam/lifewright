@@ -115,3 +115,24 @@ test("the tagline is true of an app that holds no coach yet", () => {
 	assert.doesNotMatch(module.tagline, /^In the words|your coach/i);
 	assert.match(module.tagline, /a coach you trust, once you add one/);
 });
+
+test("a last set to failure is a number of the plan, and new words for the effort drop it", async () => {
+	// the test before leaves another plan in use
+	await write(
+		"alice",
+		actions.applyPlan(await read("alice"), testPlan("effort"), Date.now()).book,
+	);
+	const press = async () =>
+		(await inUse()).days
+			.flatMap((d) => d.exercises)
+			.find((e) => e.name === "Floor Press");
+	const set = (what: object) => ({ ...more(3), set: what });
+	await revise(
+		set({ effort: "1 RIR, last set to failure", rir: 1, rir_last: 0 }),
+	);
+	assert.deepEqual([(await press())?.rir, (await press())?.rirLast], [1, 0]);
+	await revise(set({ sets: 4 }));
+	assert.equal((await press())?.rirLast, 0);
+	await revise(set({ effort: "2 RIR" }));
+	assert.equal((await press())?.rirLast, undefined);
+});

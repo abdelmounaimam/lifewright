@@ -678,7 +678,7 @@ export function expectedSoFar(b: Logbook, start: string, todayIso: string) {
 /**
  * What ticking a set saves when a field was left empty: the weight of the set above (or today's
  * target, or last time's), last time's reps for this set (or the bottom of the range), and the
- * planned effort (the plan's reps in reserve).
+ * planned effort (the plan's reps in reserve, and those of the last set when it goes further).
  */
 // Same load as last time: the first set's hint is last time's reps plus one, the rep the progression
 // asks for, within the range.
@@ -728,7 +728,11 @@ export function hintsFor(
 			? ex.repMin
 			: (beatBy(i, ex, sug, prev, lastSets) ??
 				Math.min(prev?.reps ?? ex.repMin, ex.repMax)),
-		rir: secs ? null : (ex.rir ?? PLAN_RIR),
+		rir: secs
+			? null
+			: ((i === e.sets.length - 1 ? ex.rirLast : undefined) ??
+				ex.rir ??
+				PLAN_RIR),
 	};
 }
 

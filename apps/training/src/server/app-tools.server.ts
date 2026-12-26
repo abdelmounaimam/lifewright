@@ -310,6 +310,15 @@ const EX_SPEC = z.object({
 		.max(6)
 		.optional()
 		.describe("the reps in reserve a set aims at, as one number"),
+	rir_last: z
+		.number()
+		.int()
+		.min(0)
+		.max(6)
+		.optional()
+		.describe(
+			"the same for the last set only, when it goes further than the others: 0 for a last set to failure",
+		),
 	cue: z.string().min(2).max(160),
 	alternative: z.string().min(2).max(60),
 	source: SOURCE.optional().describe(
@@ -483,6 +492,7 @@ function buildExercise(e: ExSpec, b: Build): PlanExercise {
 		rest: [e.rest_min, e.rest_max],
 		progression: e.progression as Progression,
 		rir: e.rir,
+		...(e.rir_last === undefined ? {} : { rirLast: e.rir_last }),
 		step: toKg(e.step),
 		...(e.harder ? { harder: e.harder } : {}),
 		cue: e.cue,
@@ -608,6 +618,8 @@ function fillExercise(
 		step,
 		harder: e.harder ?? (step ? undefined : twin?.harder),
 		rir: e.rir ?? (e.effort === undefined ? like?.rir : undefined),
+		rir_last:
+			e.rir_last ?? (e.effort === undefined ? like?.rirLast : undefined),
 		cue,
 		alternative,
 		source: e.source,
@@ -1820,6 +1832,7 @@ export function appTools({
 										step: z.number().min(0).max(25),
 										harder: z.string().min(2).max(60),
 										rir: z.number().int().min(0).max(6),
+										rir_last: z.number().int().min(0).max(6),
 										muscles: z.array(z.enum(MUSCLES)).min(1).max(3),
 									})
 									.partial()
@@ -2081,6 +2094,9 @@ export function appTools({
 									harder: f.harder ?? e.harder,
 									// other words for the effort: the number that went with the old ones no longer holds
 									rir: f.rir ?? (f.effort === undefined ? e.rir : undefined),
+									rirLast:
+										f.rir_last ??
+										(f.effort === undefined ? e.rirLast : undefined),
 									muscles: f.muscles ?? e.muscles,
 									alt: f.alternative ? { name: f.alternative } : e.alt,
 								};

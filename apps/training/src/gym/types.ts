@@ -312,6 +312,8 @@ export function isPlanShape(p: unknown): boolean {
 						str(e.alt.name) &&
 						(e.harder === undefined || str(e.harder)) &&
 						(e.rir === undefined || (int(e.rir) && between(e.rir, 0, 6))) &&
+						(e.rirLast === undefined ||
+							(int(e.rirLast) && between(e.rirLast, 0, 6))) &&
 						(e.why === undefined ||
 							(obj(e.why) && str(e.why.id) && str(e.why.label))),
 				),
