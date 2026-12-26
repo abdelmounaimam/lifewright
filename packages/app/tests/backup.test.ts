@@ -39,7 +39,12 @@ test("closed without a token, or with another one", async () => {
 		}
 		assert.equal((await backup.GET(call())).status, 200);
 		for (let i = 0; i < 20; i++) await backup.GET(call(undefined, "guess"));
-		assert.equal((await backup.GET(call())).status, 429);
+		assert.equal((await backup.GET(call(undefined, "guess"))).status, 429);
+		assert.equal(
+			(await backup.GET(call())).status,
+			200,
+			"nobody locks the owner out",
+		);
 	} finally {
 		await server.closeDb();
 	}

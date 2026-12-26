@@ -3,7 +3,7 @@
 // to what it was, and the apps that ran run again.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { readLocal, writeLocal } from "./local.ts";
@@ -77,21 +77,28 @@ function run(root: string, command: string, args: string[]) {
 	});
 	if (r.status === 0) return r.stdout;
 	const said = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n");
-	throw new Refusal(
-		`${[command === "pnpm" ? "pnpm" : "lw", ...args.slice(command === "pnpm" ? 0 : 1)].join(" ")}:\n${said.slice(-25).join("\n")}`,
-	);
+	const what =
+		command === "pnpm" ? ["pnpm", ...args] : ["lw", ...args.slice(1)];
+	throw new Refusal(`${what.join(" ")}:\n${said.slice(-25).join("\n")}`);
 }
 const lw = (root: string, ...args: string[]) =>
 	run(root, process.execPath, ["tools/lw/lw.ts", ...args]);
 const install = (root: string) =>
 	run(root, "pnpm", ["install", "--no-frozen-lockfile", "--prefer-offline"]);
 
+/** Git, when what follows depends on it. */
+function must(root: string, ...args: string[]) {
+	const said = read("git", args, root, 120_000);
+	if (said === null) throw new Refusal(`git ${args.join(" ")} failed.`);
+	return said;
+}
+
 /** Brings the version in, in one commit. The list of packages is made again when both sides changed it. */
 function merge(root: string, target: string) {
 	const merged = git(["merge", "--no-commit", "--no-ff", target], root);
 	if (merged === null) {
 		const both = list(
-			git(["diff", "--name-only", "-z", "--diff-filter=U"], root),
+			must(root, "diff", "--name-only", "-z", "--diff-filter=U"),
 		);
 		const theirs = both.filter((f) => f !== LOCK);
 		if (theirs.length || !both.length)
@@ -100,12 +107,12 @@ function merge(root: string, target: string) {
 					? `This copy and the new version both changed: ${theirs.join(", ")}.`
 					: "Git could not bring the new version in.",
 			);
-		git(["checkout", "--theirs", "--", LOCK], root);
+		must(root, "checkout", "--theirs", "--", LOCK);
 	}
 	install(root);
-	git(["add", "--", LOCK], root);
-	if (git(["commit", "-q", "--no-edit"], root) === null)
-		throw new Refusal("Git could not keep the new version.");
+	must(root, "add", "--", LOCK);
+	must(root, "commit", "-q", "--no-edit");
+	return must(root, "rev-parse", "HEAD");
 }
 
 /** The apps the person made are the ones nobody tested with the new version. */
@@ -121,6 +128,61 @@ function checkTheirs(root: string) {
 			run(root, "pnpm", ["--dir", `extensions/${id}`, "run", what]);
 }
 
+/** Goes back to the code of before. What someone wrote meanwhile in their own files stays. */
+function goBack(root: string, before: string, merged: string | null) {
+	if (
+		existsSync(
+			join(must(root, "rev-parse", "--absolute-git-dir"), "MERGE_HEAD"),
+		)
+	)
+		must(root, "merge", "--abort");
+	else if (merged) {
+		if (must(root, "rev-parse", "HEAD") !== merged)
+			throw new Refusal(
+				`Something was committed during the update: the code of before (${before}) was not put back. Look at git log with care.`,
+			);
+		// the installation may have written it again
+		must(root, "checkout", "--", LOCK);
+		must(root, "reset", "-q", "--keep", before);
+	}
+	install(root);
+}
+
+/** The folders of the apps that ran, as they were before the new version opened them. */
+function foldersOf(ids: string[], root: string) {
+	const data = (id: string) => join(root, ".data", id);
+	const copy = (id: string) => `${data(id)}.before-update`;
+	const there = ids.filter((id) => existsSync(data(id)));
+	return {
+		/** the apps must be stopped */
+		keep() {
+			for (const id of there) {
+				rmSync(copy(id), { recursive: true, force: true });
+				cpSync(data(id), copy(id), { recursive: true });
+			}
+		},
+		bringBack() {
+			for (const id of there) {
+				if (!existsSync(copy(id))) continue;
+				renameSync(data(id), `${data(id)}.failed-update-${Date.now()}`);
+				renameSync(copy(id), data(id));
+			}
+		},
+		forget() {
+			for (const id of there)
+				rmSync(copy(id), { recursive: true, force: true });
+		},
+	};
+}
+
+/** Before anything is saved or changed. */
+export function refuseUnfinished(root = ROOT) {
+	if (must(root, "status", "--porcelain"))
+		throw new Refusal(
+			"Something in this copy is not committed yet: commit what belongs to the person first (git status).",
+		);
+}
+
 export function update(
 	{ target }: News,
 	/** the apps that answer now: here, and on the internet */
@@ -128,36 +190,45 @@ export function update(
 	say: Say,
 	root = ROOT,
 ) {
-	if (git(["status", "--porcelain"], root))
-		throw new Refusal(
-			"Something in this copy is not committed yet: commit what belongs to the person first (git status).",
-		);
-	const before = git(["rev-parse", "HEAD"], root);
-	if (!before) throw new Refusal("This copy has no version to come back to.");
-	const start = () => {
-		if (apps.here.length) lw(root, "start", ...apps.here);
-	};
+	refuseUnfinished(root);
+	const before = must(root, "rev-parse", "HEAD");
+	const { here, online } = apps;
+	const folders = foldersOf(here, root);
+	let merged: string | null = null;
 	try {
 		say("Bringing the new version in");
-		merge(root, target);
+		merged = merge(root, target);
 		say("Checking it with their profile and their own apps");
 		lw(root, "profile", "check");
 		checkTheirs(root);
-		if (apps.here.length) say("Starting the apps again");
-		start();
+		if (here.length) {
+			say("Starting the apps again");
+			lw(root, "stop", ...here);
+			folders.keep();
+			lw(root, "start", ...here);
+		}
 	} catch (e) {
-		// everything was committed: going back loses nothing
-		git(["merge", "--abort"], root);
-		git(["reset", "-q", "--hard", before], root);
-		install(root);
-		start();
+		const why = e instanceof Error ? e.message : String(e);
+		goBack(root, before, merged);
+		if (here.length) {
+			// a new version may have changed the tables: the old one gets its own back
+			if (existsSync(join(root, ".data", `${here[0]}.before-update`)))
+				lw(root, "stop", ...here);
+			folders.bringBack();
+			lw(root, "start", ...here);
+		}
 		throw new Refusal(
-			`The update was not kept: this copy is what it was, and so are its apps.\n${e instanceof Error ? e.message : String(e)}`,
+			`The update was not kept: this copy is what it was, and so are its apps.\n${why}`,
 		);
 	}
-	if (apps.online.length) {
-		say("Sending the apps that are on the internet");
-		// one that fails there leaves the version that runs: nothing to undo here
-		say(lw(root, "deploy", ...apps.online).trim());
+	folders.forget();
+	if (!online.length) return;
+	say("Sending the apps that are on the internet");
+	try {
+		say(lw(root, "deploy", ...online).trim());
+	} catch (e) {
+		throw new Refusal(
+			`This computer has the new version. The apps on the internet do not all have it: those still run the one before.\n${e instanceof Error ? e.message : String(e)}`,
+		);
 	}
 }

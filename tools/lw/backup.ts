@@ -7,6 +7,7 @@ import {
 	mkdirSync,
 	readFileSync,
 	renameSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -14,9 +15,16 @@ import { join } from "node:path";
 import type { Profile } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
 
-import { withApp } from "./hosting.ts";
+import { onlineAddress, refuseIfMovingElsewhere } from "./hosting.ts";
 import { lockDown } from "./personal.ts";
 import { adoptFromServer } from "./railway.ts";
+import {
+	addressOf,
+	runningApp,
+	startApp,
+	type Started,
+	stopApp,
+} from "./run.ts";
 import { secretsFor } from "./secrets.ts";
 import { git, read, Refusal, ROOT } from "./shell.ts";
 
@@ -100,14 +108,87 @@ function save(root: string, folder: string, name: string, text: string) {
 	return `${folder}/${name}`;
 }
 
+/**
+ * Starts an app on this computer. One that has no data here but has a backup gets it back first: this is a
+ * new computer, or the app came back from the internet. An empty app in its place would be saved over it.
+ */
+export async function startHere(
+	entry: Entry,
+	profile: Profile,
+	root = ROOT,
+): Promise<Started & { back: string | null }> {
+	const { id, name } = entry.module;
+	refuseIfMovingElsewhere(id, root);
+	const folder = join(root, ".data", id);
+	const saved = join(root, backupFile(id));
+	// there until the backup is in: a command that is cut does it again
+	const waiting = `${folder}.empty`;
+	if (!existsSync(folder) && existsSync(saved)) {
+		mkdirSync(join(root, ".data"), { recursive: true });
+		writeFileSync(waiting, "");
+	}
+	const started = await startApp(entry, profile, root);
+	if (!existsSync(waiting)) return { ...started, back: null };
+	const text = readFileSync(saved, "utf8");
+	try {
+		await putBackup(id, addressOf(started.port), text, root);
+	} catch (e) {
+		await stopApp(id, root);
+		throw new Refusal(
+			`${name} has no data on this computer, and its backup could not be brought back. It is not started: an empty app would hide it.\n${e instanceof Error ? e.message : String(e)}`,
+		);
+	}
+	rmSync(waiting);
+	return { ...started, back: whenOf(text) };
+}
+
+/** Does something with an app that answers. One that is stopped on this computer runs for that time. */
+export async function withApp<T>(
+	entry: Entry,
+	profile: Profile,
+	root: string,
+	work: (address: string) => Promise<T>,
+): Promise<T> {
+	const { id } = entry.module;
+	const online = onlineAddress(id, root);
+	if (online) return work(online);
+	const now = runningApp(id, root);
+	if (now) return work(addressOf(now.port));
+	const { port } = await startHere(entry, profile, root);
+	try {
+		return await work(addressOf(port));
+	} finally {
+		await stopApp(id, root);
+	}
+}
+
+/** Far fewer rows than the last time: more likely an accident than a decision. */
+const shrunk = (rows: number, before: number) =>
+	(rows === 0 && before > 0) || (before >= 20 && rows < before / 2);
+
 /** Saves these apps in backups/. Returns how many rows each has. */
-export async function backup(entries: Entry[], profile: Profile, root = ROOT) {
+export async function backup(
+	entries: Entry[],
+	profile: Profile,
+	{ anyway = false } = {},
+	root = ROOT,
+) {
 	const saved: { id: string; rows: number }[] = [];
 	for (const entry of entries) {
 		const { id } = entry.module;
 		const text = await withApp(entry, profile, root, (address) =>
 			takeBackup(id, address, root),
 		);
+		const file = join(root, backupFile(id));
+		if (existsSync(file)) {
+			const last = readFileSync(file, "utf8");
+			if (!anyway && shrunk(rowsOf(text), rowsOf(last)))
+				throw new Refusal(
+					`${id} holds ${rowsOf(text)} rows, and its backup of ${whenOf(last)} has ${rowsOf(last)}. That backup is kept as it is. Ask the person: if something was lost, pnpm lw restore ${id}. If they removed it on purpose, pnpm lw backup ${id} --anyway.`,
+				);
+			// the one before, for a copy whose backups are not in git
+			save(root, ".local/last-backups", `${id}.ndjson`, last);
+		}
 		save(root, FOLDER, `${id}.ndjson`, text);
 		saved.push({ id, rows: rowsOf(text) });
 	}
@@ -157,6 +238,13 @@ export function findBackup(id: string, from: string | undefined, root = ROOT) {
 	throw new Refusal(`"${id}" was never saved: there is no ${file}.`);
 }
 
+/** Keeps what an app held just before it is replaced. Returns the file. */
+export const keepAside = (id: string, text: string, root = ROOT) =>
+	save(root, ".local/before-restore", `${id}-${stamp()}.ndjson`, text);
+
+/** A moment, as part of a file name. */
+export const stamp = () => new Date().toISOString().replace(/[:.]/g, "-");
+
 /** Puts a backup back in an app, after keeping what the app holds now. Returns where that is kept. */
 export function restore(
 	entry: Entry,
@@ -167,13 +255,7 @@ export function restore(
 	const { id } = entry.module;
 	return withApp(entry, profile, root, async (address) => {
 		const now = await takeBackup(id, address, root);
-		const time = new Date().toISOString().replace(/[:.]/g, "-");
-		const kept = save(
-			root,
-			".local/before-restore",
-			`${id}-${time}.ndjson`,
-			now,
-		);
+		const kept = keepAside(id, now, root);
 		await putBackup(id, address, text, root);
 		return { kept, before: rowsOf(now), rows: rowsOf(text) };
 	});

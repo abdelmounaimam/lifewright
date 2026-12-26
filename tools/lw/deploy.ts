@@ -1,9 +1,9 @@
 // `lw deploy`: the chosen apps on the internet, for the phone and for Claude anywhere. One project on the
 // person's own Railway account, one database, one small service per app.
 //
-// The first time for an app, what it holds on this computer goes with it: a backup is taken here, restored
-// there, and compared. Until the two are the same, this computer keeps the truth. Its folder is then set
-// aside, never deleted.
+// The first time for an app, what it holds on this computer goes with it: the app is closed to everyone
+// here, a backup is taken, restored there, and compared. Until the two are the same, this computer keeps
+// the truth. Its folder is then set aside, never deleted.
 //
 // What is sent is the code of the app and the shared packages, nothing else: not the life folder, not the
 // other apps. The profile goes as a setting of the app, as it does on this computer.
@@ -27,8 +27,22 @@ import { type Hosting, regionNear } from "@lifewright/core/hosting";
 import type { Profile } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
 
-import { contentOf, putBackup, rowsOf, takeBackup } from "./backup.ts";
-import { readHosting, withApp, writeHosting } from "./hosting.ts";
+import {
+	backupFile,
+	contentOf,
+	keepAside,
+	putBackup,
+	rowsOf,
+	stamp,
+	startHere,
+	takeBackup,
+} from "./backup.ts";
+import {
+	readHosting,
+	refuseIfMovingElsewhere,
+	thisComputer,
+	writeHosting,
+} from "./hosting.ts";
 import {
 	adoptFromServer,
 	configure,
@@ -43,7 +57,18 @@ import {
 	variablesOf,
 	whyFailed,
 } from "./railway.ts";
-import { inTurn, settingsOf, sourcesOf, stopApp } from "./run.ts";
+import {
+	addressOf,
+	anyPort,
+	hashOf,
+	inTurn,
+	runningApp,
+	settingsOf,
+	sourcesOf,
+	startApp,
+	stopApp,
+} from "./run.ts";
+import { secretsGiven } from "./secrets.ts";
 import { git, list, Refusal, ROOT } from "./shell.ts";
 
 const READY_WITHIN_MS = 15 * 60_000;
@@ -205,24 +230,20 @@ async function place(h: Hosting, service: string, root: string, deploy = {}) {
 	const others = region
 		? (await regionsOf(h, service, root)).filter((r) => r !== region)
 		: [];
-	await configure(
-		h,
-		{
-			[service]: {
-				deploy: {
-					...deploy,
-					// in one place only: the one Railway chose by itself is taken out
-					...(region && {
-						multiRegionConfig: {
-							[region]: { numReplicas: 1 },
-							...Object.fromEntries(others.map((r) => [r, null])),
-						},
-					}),
-				},
+	await configure(h, {
+		[service]: {
+			deploy: {
+				...deploy,
+				// in one place only: the one Railway chose by itself is taken out
+				...(region && {
+					multiRegionConfig: {
+						[region]: { numReplicas: 1 },
+						...Object.fromEntries(others.map((r) => [r, null])),
+					},
+				}),
 			},
 		},
-		"Near the person",
-	);
+	});
 }
 
 async function deployApp(
@@ -230,12 +251,22 @@ async function deployApp(
 	profile: Profile,
 	h: Hosting,
 	root: string,
-	say: Say,
+	o: DeployOptions,
 ) {
+	const { say } = o;
 	const { id, name } = entry.module;
+	refuseIfMovingElsewhere(id, root);
 	let app: OnlineApp | undefined = h.apps[id];
 	const keep = (change: Partial<OnlineApp> & { service: string }) => {
-		app = { url: null, live: false, code: null, ...app, ...change };
+		app = {
+			url: null,
+			live: false,
+			from: null,
+			code: null,
+			settings: null,
+			...app,
+			...change,
+		};
 		h.apps[id] = app;
 		writeHosting(h, root);
 		return app;
@@ -249,7 +280,10 @@ async function deployApp(
 			["--service", label],
 			root,
 		);
-		app = keep({ service });
+		app = keep({
+			service,
+			from: hasDataHere(id, root) ? thisComputer(root) : null,
+		});
 	}
 	const { service } = app;
 	const url = app.url ?? (await domainOf(h, service));
@@ -267,7 +301,15 @@ async function deployApp(
 	const now = await variablesOf(h, service);
 	const changed = Object.entries(wanted).filter(([k, v]) => now[k] !== v);
 	const code = sourcesOf(entry, root);
-	if (app.code !== code) {
+	const settings = hashOf(JSON.stringify(wanted));
+	const done = () => {
+		// only now: a deployment that failed or was cut is done again the next time
+		app = keep({ service, code, settings });
+		secretsGiven(id, settings, root);
+	};
+	// settings that are there but that no deployment took: it is sent again
+	const pending = app.settings !== settings && !changed.length;
+	if (app.code !== code || pending) {
 		if (app.code !== null) {
 			for (const [k, v] of changed) await setVariable(h, service, k, v);
 		} else {
@@ -275,21 +317,15 @@ async function deployApp(
 				healthcheckPath: "/api/health",
 				healthcheckTimeout: 120,
 			});
-			await configure(
-				h,
-				{
-					[service]: {
-						variables: {
-							// a reference: the password of the database stays at Railway
-							DATABASE_URL: { value: await databaseReference(h) },
-							...Object.fromEntries(
-								changed.map(([k, value]) => [k, { value }]),
-							),
-						},
+			await configure(h, {
+				[service]: {
+					variables: {
+						// a reference: the password of the database stays at Railway
+						DATABASE_URL: { value: await databaseReference(h) },
+						...Object.fromEntries(changed.map(([k, value]) => [k, { value }])),
 					},
 				},
-				"Settings",
-			);
+			});
 		}
 		say(`${name}: sending it, then a few minutes to build`);
 		const folder = stage(entry, root);
@@ -300,30 +336,58 @@ async function deployApp(
 			rmSync(folder, { recursive: true, force: true });
 		}
 		await deployed(h, service, name, (d) => d === sent);
-		app = keep({ service, code });
+		await healthy(url, name);
+		done();
 	} else if (changed.length) {
 		say(`${name}: new settings`);
 		const before = (await services(h)).find((s) => s.id === service)
 			?.latestDeployment?.id;
-		await configure(
-			h,
-			{
-				[service]: {
-					variables: Object.fromEntries(
-						changed.map(([k, value]) => [k, { value }]),
-					),
-				},
+		await configure(h, {
+			[service]: {
+				variables: Object.fromEntries(
+					changed.map(([k, value]) => [k, { value }]),
+				),
 			},
-			"Settings",
-		);
+		});
 		await deployed(h, service, name, (d) => d !== before);
-	}
-	await healthy(url, name);
-	if (app.live) return { url, moved: null };
+		await healthy(url, name);
+		done();
+	} else await healthy(url, name);
 
-	const moved = await moveData(entry, profile, url, root, say);
-	keep({ service, live: true });
+	let moved: number | null = null;
+	if (!app.live) {
+		if (hasDataHere(id, root)) {
+			say(`${name}: moving what it holds. It is closed on this computer`);
+			moved = await moveData(entry, profile, url, root, o.replace);
+		}
+		keep({ service, live: true, from: null });
+	}
+	setAside(id, root);
 	return { url, moved };
+}
+
+/** The data of an app that is online now: what this computer still has is the past, kept. */
+function setAside(id: string, root: string) {
+	const folder = join(root, ".data", id);
+	if (existsSync(folder))
+		renameSync(folder, `${folder}.before-online-${stamp()}`);
+}
+
+/** In its folder, or in a backup that this computer has not brought back yet. */
+const hasDataHere = (id: string, root: string) =>
+	existsSync(join(root, ".data", id)) || existsSync(join(root, backupFile(id)));
+
+/** What `one` has and `other` does not: rows, without the notes the server keeps for itself. */
+function rowsOnlyIn(one: string, other: string) {
+	const there = new Set(other.split("\n"));
+	return contentOf(one)
+		.split("\n")
+		.filter(
+			(l) =>
+				l.startsWith('{"t":') &&
+				!l.startsWith('{"t":"app_meta"') &&
+				!there.has(l),
+		).length;
 }
 
 async function databaseReference(h: Hosting) {
@@ -332,47 +396,58 @@ async function databaseReference(h: Hosting) {
 	return `\${{${database.name}.DATABASE_URL}}`;
 }
 
-/** What the app holds on this computer, taken there. Returns how many rows, null when there was nothing. */
-async function moveData(
+/** What the app holds on this computer, taken there. Returns how many rows. It is stopped here when it
+ * worked, and as it was before when it did not. */
+export async function moveData(
 	entry: Entry,
 	profile: Profile,
 	url: string,
 	root: string,
-	say: Say,
-): Promise<number | null> {
+	replace = false,
+): Promise<number> {
 	const { id, name } = entry.module;
-	const folder = join(root, ".data", id);
-	if (!existsSync(folder)) return null;
-	say(`${name}: moving what it holds`);
-	const text = await withApp(entry, profile, root, async (here) => {
-		// someone may write in the app meanwhile: again, until both sides are the same
-		for (let i = 0; i < 5; i++) {
-			const mine = await takeBackup(id, here, root);
-			await putBackup(id, url, mine, root);
-			const there = await takeBackup(id, url, root);
-			const same = contentOf(there) === contentOf(mine);
-			if (
-				same &&
-				contentOf(await takeBackup(id, here, root)) === contentOf(mine)
-			)
-				return mine;
+	const wasOpen = runningApp(id, root) !== null;
+	// brought back from its backup first, if this computer does not have it yet
+	await startHere(entry, profile, root);
+	try {
+		// on a port that nobody knows: a phone or an assistant left open writes nothing meanwhile
+		const { port } = await startApp(entry, profile, root, await anyPort());
+		const mine = await takeBackup(id, addressOf(port), root);
+		const there = await takeBackup(id, url, root);
+		const more = rowsOnlyIn(there, mine);
+		if (rowsOf(there) > 0) {
+			const kept = keepAside(id, there, root);
+			if (more && !replace)
+				throw new Refusal(
+					`The ${name} that is on the internet already holds ${more} rows that this computer does not have (saved in ${kept}). Nothing was replaced. Find out with the person which one is right. If it is this computer: pnpm lw deploy ${id} --replace`,
+				);
 		}
-		throw new Refusal(
-			`${name}: what arrived is not what left. Nothing is lost: this computer still has everything, and the app goes on here.`,
-		);
-	});
-	await stopApp(id, root);
-	renameSync(
-		folder,
-		`${folder}.before-online-${new Date().toISOString().replace(/[:.]/g, "-")}`,
-	);
-	return rowsOf(text);
+		await putBackup(id, url, mine, root);
+		if (contentOf(await takeBackup(id, url, root)) !== contentOf(mine))
+			throw new Refusal(
+				`${name}: what arrived is not what left. Nothing is lost: this computer still has everything, and the app goes on here.`,
+			);
+		await stopApp(id, root);
+		return rowsOf(mine);
+	} catch (e) {
+		await stopApp(id, root);
+		if (wasOpen) await startApp(entry, profile, root);
+		throw e;
+	}
 }
+
+type DeployOptions = {
+	project?: string;
+	workspace?: string;
+	/** the person said that this computer is right, whatever is online */
+	replace?: boolean;
+	say: Say;
+};
 
 export async function deploy(
 	entries: Entry[],
 	profile: Profile,
-	o: { project?: string; workspace?: string; say: Say },
+	o: DeployOptions,
 	root = ROOT,
 ) {
 	return inTurn("_deploy", root, async () => {
@@ -381,7 +456,7 @@ export async function deploy(
 		for (const entry of entries)
 			done.push({
 				entry,
-				...(await deployApp(entry, profile, h, root, o.say)),
+				...(await deployApp(entry, profile, h, root, o)),
 			});
 		return done;
 	});

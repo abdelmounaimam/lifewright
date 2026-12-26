@@ -51,12 +51,13 @@ export function createBackup(o: {
 	function refusal(request: Request): Response | null {
 		const token = o.token();
 		if (!token) return jsonResponse(404, { error: "Backups are off here." });
+		const [, given = ""] =
+			/^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "") ?? [];
+		// before the count of failures: nobody can lock the owner out
+		if (timingSafeEqual(digest(given), digest(token))) return null;
 		const from = clientIp(request);
 		if (failures.blocked(from))
 			return jsonResponse(429, { error: "Too many tries." });
-		const [, given = ""] =
-			/^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "") ?? [];
-		if (timingSafeEqual(digest(given), digest(token))) return null;
 		failures.hit(from);
 		return jsonResponse(401, { error: "Wrong token." });
 	}
@@ -82,17 +83,13 @@ export function createBackup(o: {
 		const text = await readTextBody(request, BACKUP_MAX);
 		if (text === null)
 			return jsonResponse(413, { error: "This backup is too big." });
+		let rows: Record<string, number>;
 		try {
-			const rows = await restoreBackup(await o.getDatabase(), text, {
+			rows = await restoreBackup(await o.getDatabase(), text, {
 				app: o.app,
 				migrations: o.migrations(),
 				keep: OF_THE_SERVER,
 			});
-			await o.replaced();
-			console.log(
-				`[backup] restored ${Object.values(rows).reduce((a, b) => a + b, 0)} rows`,
-			);
-			return jsonResponse(200, { rows });
 		} catch (err) {
 			if (err instanceof BackupError)
 				return jsonResponse(422, { error: err.message });
@@ -101,6 +98,14 @@ export function createBackup(o: {
 				error: "This backup could not be restored. Nothing has changed.",
 			});
 		}
+		console.log(
+			`[backup] restored ${Object.values(rows).reduce((a, b) => a + b, 0)} rows`,
+		);
+		// it is done, whatever happens next: a screen may have to be opened again
+		await o
+			.replaced()
+			.catch((err: unknown) => console.error("[backup]", loggable(err)));
+		return jsonResponse(200, { rows });
 	}
 
 	return { give, take };

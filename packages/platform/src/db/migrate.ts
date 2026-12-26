@@ -266,8 +266,32 @@ export async function runMigrations(
 		const adoption = await adoptPublicLayout(tx, options.schema, all);
 		if (adoption)
 			log("note" in adoption ? adoption.note : adoptionLine(adoption));
+		await refuseLaterVersion(tx, options.schema.name, all);
 		return applyMigrations(tx, options.schema.name, all);
 	});
+}
+
+/** Code older than its database would write rows that the later version does not expect: it does not start. */
+async function refuseLaterVersion(
+	tx: SqlTx,
+	schema: string,
+	list: Migration[],
+) {
+	const [{ there }] = await tx.query<{ there: boolean }>(
+		"SELECT to_regclass($1) IS NOT NULL AS there",
+		[`${ident(checkSchemaName(schema))}._migrations`],
+	);
+	if (!there) return;
+	const names = new Set(list.map((m) => m.name));
+	const later = (
+		await tx.query<{ name: string }>(
+			`SELECT name FROM ${ident(schema)}._migrations ORDER BY name`,
+		)
+	).filter((r) => !names.has(r.name));
+	if (later.length)
+		throw new Error(
+			`[db] this database was used by a later version of the app (${later.map((r) => r.name).join(", ")}): bring the code up to date`,
+		);
 }
 
 /** The same, inside a transaction that holds the lock. */

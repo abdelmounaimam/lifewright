@@ -13,6 +13,8 @@ export type Secrets = {
 	sessions: Record<string, string>;
 	/** app id -> what opens its backups to this computer */
 	backups: Record<string, string>;
+	/** app id -> the settings it had online when this computer last took or gave its secrets */
+	online: Record<string, string>;
 	/** the keys that sign notifications */
 	vapid: { publicKey: string; privateKey: string };
 };
@@ -43,12 +45,13 @@ function newVapid() {
 }
 
 /**
- * Takes back the secrets of an app that is online: this computer is a new one, or lost its own. What this
- * computer already has wins.
+ * Takes the secrets an app has online: this computer is a new one, or the app was changed from another. They
+ * win over what this computer has: they are the ones people type.
  */
 export function adoptSecrets(
 	app: string,
 	variables: Record<string, string | undefined>,
+	settings: string,
 	root = ROOT,
 ) {
 	const mine = readLocal<Partial<Secrets>>(root, FILE, {});
@@ -64,19 +67,27 @@ export function adoptSecrets(
 		return at > 0 ? [[pair.slice(0, at), pair.slice(at + 1)]] : [];
 	});
 	const all: Partial<Secrets> = {
-		codes: { ...Object.fromEntries(theirs), ...mine.codes },
-		sessions: { ...(session && { [app]: session }), ...mine.sessions },
-		backups: { ...(backup && { [app]: backup }), ...mine.backups },
-		vapid:
-			mine.vapid ??
-			(publicKey && privateKey ? { publicKey, privateKey } : undefined),
+		codes: { ...mine.codes, ...Object.fromEntries(theirs) },
+		sessions: { ...mine.sessions, ...(session && { [app]: session }) },
+		backups: { ...mine.backups, ...(backup && { [app]: backup }) },
+		online: { ...mine.online, [app]: settings },
+		vapid: publicKey && privateKey ? { publicKey, privateKey } : mine.vapid,
 	};
 	writeLocal(root, FILE, all);
 }
 
-/** Whether this computer can open the backups of an app. */
-export const hasSecretsOf = (app: string, root = ROOT) =>
-	Boolean(readLocal<Partial<Secrets>>(root, FILE, {}).backups?.[app]);
+/** Whether this computer has the secrets an app runs with online. */
+export const hasSecretsOf = (app: string, settings: string, root = ROOT) =>
+	readLocal<Partial<Secrets>>(root, FILE, {}).online?.[app] === settings;
+
+/** The app now runs online with the secrets of this computer. */
+export function secretsGiven(app: string, settings: string, root = ROOT) {
+	const mine = readLocal<Partial<Secrets>>(root, FILE, {});
+	writeLocal(root, FILE, {
+		...mine,
+		online: { ...mine.online, [app]: settings },
+	});
+}
 
 /** The secrets of these people and apps. What exists never changes; what is missing is made. */
 export function secretsFor(
@@ -89,6 +100,7 @@ export function secretsFor(
 		codes: { ...before.codes },
 		sessions: { ...before.sessions },
 		backups: { ...before.backups },
+		online: { ...before.online },
 		vapid: before.vapid ?? newVapid(),
 	};
 	for (const person of people) secrets.codes[person] ??= newCode();

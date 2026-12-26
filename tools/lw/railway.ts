@@ -21,7 +21,12 @@ type Place = Pick<Hosting, "project" | "environment">;
 /** One command. It fails with what Railway said, which holds no value we sent. */
 export function railway(
 	args: string[],
-	o: { input?: string; cwd?: string } = {},
+	o: {
+		input?: string;
+		cwd?: string;
+		/** what it answers holds values: never shown, even when it fails */
+		quiet?: boolean;
+	} = {},
 ): Promise<string> {
 	return new Promise((done, fail) => {
 		const child = spawn("railway", args, {
@@ -29,6 +34,7 @@ export function railway(
 			stdio: ["pipe", "pipe", "pipe"],
 			timeout: CALL_WITHIN_MS,
 			windowsHide: true,
+			// a script on Windows, which only a shell starts: no argument here ever has a space
 			shell: process.platform === "win32",
 		});
 		let out = "";
@@ -40,7 +46,7 @@ export function railway(
 			if (code === 0) return done(out);
 			fail(
 				new Refusal(
-					`Railway refused "${args.slice(0, 2).join(" ")}":\n${(err || out).trim().split("\n").slice(-8).join("\n")}`,
+					`Railway refused "${args.slice(0, 2).join(" ")}":\n${(err || (o.quiet ? "" : out)).trim().split("\n").slice(-8).join("\n")}`,
 				),
 			);
 		});
@@ -53,7 +59,10 @@ const NOT_THERE =
 	"The Railway command is not on this computer. With the person's agreement: npm install -g @railway/cli, then: railway login";
 
 /** The answer of a command, which may write a line or two before it. */
-async function json<T>(args: string[], o = {}): Promise<T> {
+async function json<T>(
+	args: string[],
+	o: Parameters<typeof railway>[1] = {},
+): Promise<T> {
 	const out = await railway([...args, "--json"], o);
 	const start = out.search(/^[[{]/m);
 	try {
@@ -122,9 +131,21 @@ export async function createProject(
 	wanted: string | undefined,
 	root = ROOT,
 ): Promise<Place> {
+	if (!/^[a-z0-9-]{3,40}$/.test(name))
+		throw new Refusal(
+			"The name of the project: small letters, digits, dashes.",
+		);
 	const cwd = linkFolder(root);
+	const place = await workspace(wanted);
+	const all = await json<{ name: string; deletedAt?: string | null }[]>([
+		"list",
+	]);
+	if (all.some((p) => p.name === name && !p.deletedAt))
+		throw new Refusal(
+			`There is already a project "${name}" at Railway, and this copy does not know it. Another copy of the person may use it: look there first, and do not touch it. Otherwise choose another name: pnpm lw deploy --project <name>`,
+		);
 	const { id } = await json<{ id: string }>(
-		["init", "--name", name, "--workspace", await workspace(wanted)],
+		["init", "--name", name, "--workspace", place],
 		{ cwd },
 	);
 	const status = await json<{
@@ -181,14 +202,11 @@ export type ServiceConfig = {
 };
 
 /** Several changes in one step, given by the input: no value in the list of processes. */
-export const configure = (
-	p: Place,
-	changes: Record<string, ServiceConfig>,
-	message: string,
-) =>
-	railway(["environment", "edit", ...at(p), "--message", message, "--json"], {
-		input: JSON.stringify({ services: changes }),
-	});
+export const configure = (p: Place, changes: Record<string, ServiceConfig>) =>
+	railway(
+		["environment", "edit", ...at(p), "--message", "lifewright", "--json"],
+		{ input: JSON.stringify({ services: changes }) },
+	);
 
 /** Where a service is set to run, whether it runs yet or not. */
 export async function regionsOf(p: Place, service: string, root = ROOT) {
@@ -206,13 +224,10 @@ export async function regionsOf(p: Place, service: string, root = ROOT) {
 
 /** Raw values: for comparing, never for showing. */
 export const variablesOf = (p: Place, service: string) =>
-	json<Record<string, string>>([
-		"variable",
-		"list",
-		...at(p),
-		"--service",
-		service,
-	]);
+	json<Record<string, string>>(
+		["variable", "list", ...at(p), "--service", service],
+		{ quiet: true },
+	);
 
 /** One variable, without starting the app again: the code that follows starts with it. */
 export const setVariable = (
@@ -237,16 +252,19 @@ export const setVariable = (
 
 /** Sends a folder to be built and run. Returns the deployment. */
 export async function upload(p: Place, service: string, folder: string) {
-	const { deploymentId } = await json<{ deploymentId: string }>([
-		"up",
-		folder,
-		"--path-as-root",
-		"--no-gitignore",
-		"--detach",
-		...at(p),
-		"--service",
-		service,
-	]);
+	const { deploymentId } = await json<{ deploymentId: string }>(
+		[
+			"up",
+			".",
+			"--path-as-root",
+			"--no-gitignore",
+			"--detach",
+			...at(p),
+			"--service",
+			service,
+		],
+		{ cwd: folder },
+	);
 	return deploymentId;
 }
 
@@ -289,10 +307,12 @@ async function logsOf(
 	return out.trim();
 }
 
-/** The secrets of an app that is online, when this computer does not have them: a new computer. */
+/** The secrets of an app that is online, when this computer does not have those of today. */
 export async function adoptFromServer(id: string, root = ROOT) {
 	const hosting = readHosting(root);
 	const app = hosting?.apps[id];
-	if (!hosting || !app || hasSecretsOf(id, root)) return;
-	adoptSecrets(id, await variablesOf(hosting, app.service), root);
+	// settings: null until it ran there once, and until then the secrets are those of this computer
+	if (!hosting || !app?.settings || hasSecretsOf(id, app.settings, root))
+		return;
+	adoptSecrets(id, await variablesOf(hosting, app.service), app.settings, root);
 }

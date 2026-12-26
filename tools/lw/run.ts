@@ -17,7 +17,7 @@ import {
 	renameSync,
 	rmSync,
 } from "node:fs";
-import { connect } from "node:net";
+import { type AddressInfo, connect, createServer } from "node:net";
 import { join } from "node:path";
 
 import {
@@ -46,7 +46,7 @@ type Running = ProcessId & {
 };
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const hashOf = (text: string) =>
+export const hashOf = (text: string) =>
 	createHash("sha256").update(text).digest("hex").slice(0, 16);
 
 /** By number: "localhost" may be another address of this computer, where another program answers. */
@@ -99,6 +99,16 @@ async function isTaken(port: number): Promise<boolean> {
 		});
 	return (await Promise.all(["127.0.0.1", "::1"].map(listens))).includes(true);
 }
+
+/** A port nobody uses now. */
+export const anyPort = () =>
+	new Promise<number>((done, fail) => {
+		const probe = createServer().once("error", fail);
+		probe.listen(0, "127.0.0.1", () => {
+			const { port } = probe.address() as AddressInfo;
+			probe.close(() => done(port));
+		});
+	});
 
 /** One command at a time for each app: a second one waits for the first. */
 export async function inTurn<T>(
@@ -217,10 +227,16 @@ export type Started = {
 
 /** Starts one app and comes back when it answers. One that runs with the same code and settings is left
  * alone; one that runs with others is replaced. */
-export const startApp = (entry: Entry, profile: Profile, root = ROOT) =>
+export const startApp = (
+	entry: Entry,
+	profile: Profile,
+	root = ROOT,
+	/** another port than its own: nobody who has it open reaches it */
+	aside?: number,
+) =>
 	inTurn(entry.module.id, root, async (): Promise<Started> => {
 		const { id, name } = entry.module;
-		const port = portOf(entry, root);
+		const port = aside ?? portOf(entry, root);
 		if (!port) throw new Refusal(`${name} has no app to start.`);
 		const settings = settingsOf(entry, profile, root);
 		const missing = missingKeys(entry.module, root);

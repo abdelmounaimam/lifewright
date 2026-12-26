@@ -186,15 +186,33 @@ try {
 	// the app is stopped: it runs for the time of the command
 	lw("restore", "my_garden", "--from", "HEAD", "--yes");
 	expect(!lw("status").includes("http://"), "it is stopped again");
+	const content = (text: string) => text.split("\n").slice(1).join("\n");
+	const now = () =>
+		readFileSync(join(root, "backups", "my_garden.ndjson"), "utf8");
 	lw("backup");
-	expect(
-		readFileSync(join(root, "backups", "my_garden.ndjson"), "utf8")
-			.split("\n")
-			.slice(1)
-			.join() === saved.split("\n").slice(1).join(),
-		"everything is back",
+	expect(content(now()) === content(saved), "everything is back");
+
+	// a new computer: the app never starts empty over its backup
+	rmSync(join(root, ".data"), { recursive: true });
+	expect(lw("start").includes("is back"), "a new computer gets its backup");
+	lw("backup");
+	expect(content(now()) === content(saved), "whole");
+	const [head] = saved.split("\n");
+	const { tables } = JSON.parse(head) as { tables: Record<string, string[]> };
+	const none = Object.fromEntries(Object.keys(tables).map((t) => [t, 0]));
+	writeFileSync(
+		join(root, "emptied.ndjson"),
+		`${head}\n${JSON.stringify({ end: none })}\n`,
 	);
-	lw("start");
+	lw("restore", "my_garden", "--from", "emptied.ndjson", "--yes");
+	await assertRefused(
+		() => lw("backup"),
+		"an app that lost everything is not saved over its backup",
+	);
+	expect(content(now()) === content(saved), "the backup is still there");
+	lw("restore", "my_garden", "--yes");
+	lw("backup");
+	expect(content(now()) === content(saved), "and brings everything back");
 
 	// a phone left on the app: its open screen must not hold the server back
 	const signedIn = await fetch(`${address}/api/access`, {

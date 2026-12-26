@@ -7,8 +7,14 @@ import { regionNear } from "@lifewright/core/hosting";
 import type { Entry } from "@lifewright/core/registry";
 
 import { stage } from "./deploy.ts";
-import { onlineAddress, readHosting, writeHosting } from "./hosting.ts";
-import { adoptSecrets, secretsFor } from "./secrets.ts";
+import {
+	onlineAddress,
+	readHosting,
+	refuseIfMovingElsewhere,
+	thisComputer,
+	writeHosting,
+} from "./hosting.ts";
+import { adoptSecrets, hasSecretsOf, secretsFor } from "./secrets.ts";
 import { testCopy } from "./test-copy.ts";
 
 test("only the app and the shared packages leave this computer", () => {
@@ -67,7 +73,7 @@ test("only the app and the shared packages leave this computer", () => {
 	}
 });
 
-test("a new computer takes back the secrets of what is online, and keeps its own", () => {
+test("what is online says which secrets are right", () => {
 	const copy = testCopy();
 	try {
 		adoptSecrets(
@@ -79,6 +85,7 @@ test("a new computer takes back the secrets of what is online, and keeps its own
 				VAPID_PUBLIC_KEY: "public",
 				VAPID_PRIVATE_KEY: "private",
 			},
+			"settings 1",
 			copy.root,
 		);
 		const mine = secretsFor(["sam", "kim", "lee"], ["food"], copy.root);
@@ -90,11 +97,15 @@ test("a new computer takes back the secrets of what is online, and keeps its own
 			publicKey: "public",
 			privateKey: "private",
 		});
-		adoptSecrets("money", { ACCESS_CODES: "sam:other" }, copy.root);
-		assert.deepEqual(
-			secretsFor(["sam", "kim", "lee"], ["food"], copy.root),
-			mine,
+		assert.ok(hasSecretsOf("food", "settings 1", copy.root));
+		assert.ok(
+			!hasSecretsOf("food", "settings 2", copy.root),
+			"it was changed from another computer since",
 		);
+		adoptSecrets("food", { ACCESS_CODES: "sam:new" }, "settings 2", copy.root);
+		const now = secretsFor(["sam", "kim", "lee"], ["food"], copy.root);
+		assert.deepEqual(now.codes, { ...mine.codes, sam: "new" });
+		assert.equal(now.sessions.food, "session");
 	} finally {
 		copy.remove();
 	}
@@ -105,7 +116,13 @@ test("an app is online once its data is there", () => {
 	try {
 		assert.equal(readHosting(copy.root), null);
 		copy.write("profile/profile.json", "{}");
-		const app = { service: "s", url: "https://food.example", code: null };
+		const app = {
+			service: "s",
+			url: "https://food.example",
+			from: null as string | null,
+			code: null,
+			settings: null,
+		};
 		const hosting = {
 			version: 1 as const,
 			provider: "railway" as const,
@@ -117,6 +134,22 @@ test("an app is online once its data is there", () => {
 		};
 		writeHosting(hosting, copy.root);
 		assert.equal(onlineAddress("food", copy.root), null);
+		refuseIfMovingElsewhere("food", copy.root);
+		app.from = thisComputer(copy.root);
+		writeHosting(
+			{ ...hosting, apps: { food: { ...app, live: false } } },
+			copy.root,
+		);
+		refuseIfMovingElsewhere("food", copy.root);
+		app.from = "another";
+		writeHosting(
+			{ ...hosting, apps: { food: { ...app, live: false } } },
+			copy.root,
+		);
+		assert.throws(
+			() => refuseIfMovingElsewhere("food", copy.root),
+			/another computer/,
+		);
 		writeHosting(
 			{ ...hosting, apps: { food: { ...app, live: true } } },
 			copy.root,

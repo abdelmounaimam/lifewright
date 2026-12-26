@@ -105,6 +105,19 @@ try {
 		},
 		modules: ["my_garden"],
 	});
+	// the person writes in their notes while an update runs: here, each time their app is checked
+	run(mine, "cp", ["-r", "templates/life", "life"]);
+	const pkg = join(mine, "extensions", "my_garden", "package.json");
+	writeFileSync(
+		pkg,
+		readFileSync(pkg, "utf8").replace(
+			'"typecheck": "',
+			'"typecheck": "echo met Ana >> ../../life/journal.md && ',
+		),
+	);
+	const notes = () =>
+		readFileSync(join(mine, "life", "journal.md"), "utf8").split("met Ana")
+			.length - 1;
 	git(mine, "add", "-A");
 	git(mine, "commit", "-q", "-m", "Mine");
 	lw(mine, "start");
@@ -163,7 +176,11 @@ try {
 		saved().includes("planted basil") && saved().includes("0099_new.sql"),
 		"their data is there, in the new version",
 	);
-	expect(git(mine, "status", "--porcelain") === "", "everything is committed");
+	expect(
+		git(mine, "status", "--porcelain") === "M life/journal.md",
+		"everything is committed, but what they wrote meanwhile",
+	);
+	git(mine, "commit", "-qam", "Notes");
 	expect(lw(mine, "update").includes("Nothing new"), "it is up to date");
 
 	// a version that breaks the app they made
@@ -175,16 +192,41 @@ try {
 		refused("update", "--yes").includes("was not kept"),
 		"a version that breaks their app is refused",
 	);
-	expect(
-		git(mine, "log", "-1", "--format=%s", "--", "packages") !==
-			"Another name" &&
-			git(mine, "diff", "--stat", before, "--", ".", ":!backups") === "",
-		"the copy is what it was",
+	const others = () =>
+		git(mine, "diff", "--stat", before, "--", ".", ":!backups", ":!life");
+	expect(others() === "", "the copy is what it was");
+	expect(notes() === 2, "with what they wrote meanwhile");
+	expect((await answers()) !== null, "their app runs");
+	git(mine, "commit", "-qam", "Notes");
+
+	// one that passes every check, changes the tables, then does not run
+	change("packages/app/src/server/owner.ts", "whoAsks", "currentOwner");
+	change(
+		"packages/app/src/server/migrations.ts",
+		'\t{ name: "0099_new.sql"',
+		'\t{ name: "0098_more.sql", sql: "CREATE INDEX more_idx ON app_meta (value);" },\n\t{ name: "0099_new.sql"',
 	);
-	expect((await answers()) === second, "their app never stopped");
+	change(
+		"packages/app/src/nitro/boot.ts",
+		"start(nitroApp);",
+		"start(nitroApp);\n\t\tvoid server.getDatabase().then(() => process.exit(1));",
+	);
+	release("v0.3.0", "More");
+	expect(
+		refused("update", "--yes").includes("did not start"),
+		"a version that does not run is refused",
+	);
+	expect(others() === "", "the copy is what it was");
+	expect(lw(mine, "check", "my_garden").includes("all good"), "their app runs");
+	lw(mine, "backup");
+	expect(
+		saved().includes("planted basil") && !saved().includes("0098_more"),
+		"on its tables of before, with their data",
+	);
+	git(mine, "add", "-A");
+	git(mine, "commit", "-qm", "Notes");
 
 	// a version that changed the same lines as they did
-	change("packages/app/src/server/owner.ts", "whoAsks", "currentOwner");
 	change("README.md", "# Lifewright", "# Lifewright, again");
 	release("v0.10.0", "Another title");
 	writeFileSync(
@@ -200,7 +242,7 @@ try {
 		"a change on both sides is said, not guessed",
 	);
 	expect(git(mine, "status", "--porcelain") === "", "nothing is left halfway");
-	expect((await answers()) === second, "their app still runs");
+	expect((await answers()) !== null, "their app still runs");
 	console.log("Updates: all good.");
 } finally {
 	try {

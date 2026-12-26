@@ -20,6 +20,7 @@ const HELP = `pnpm lw <command>
   code                   the code to sign in to the apps
   deploy [id...]         put the chosen apps on the internet, or send their new version there.
                          What they hold here goes with them [--project <name>] [--workspace <name>]
+                         [--replace: this computer is right, whatever the internet has]
   backup [id...]         save what the apps hold in backups/, keep it in git, send it to the private copy
   restore <id> [--from <day in git or file>] --yes
                          put a backup back in an app (the last one by default)
@@ -126,7 +127,8 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		const { profile, apps } = await chosenApps(ids);
 		await sameSecrets();
 		const { onlineAddress } = await import("./hosting.ts");
-		const { addressOf, startApp } = await import("./run.ts");
+		const { addressOf } = await import("./run.ts");
+		const { startHere } = await import("./backup.ts");
 		// one at a time: two builds at once are too much for a small computer
 		for (const entry of apps) {
 			const online = onlineAddress(entry.module.id);
@@ -136,10 +138,12 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 				);
 				continue;
 			}
-			const { port, already, missing } = await startApp(entry, profile);
+			const { port, already, missing, back } = await startHere(entry, profile);
 			say(
 				`${entry.module.name}: ${addressOf(port)}${already ? " (was already running)" : ""}`,
 			);
+			if (back)
+				say(`  it had no data on this computer: its backup of ${back} is back`);
 			if (missing.length)
 				say(
 					`  it still needs ${missing.join(", ")}: pnpm lw keys ${entry.module.id}`,
@@ -164,6 +168,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 			options: {
 				project: { type: "string" },
 				workspace: { type: "string" },
+				replace: { type: "boolean" },
 			},
 		});
 		const { profile, apps } = await chosenApps(positionals);
@@ -184,11 +189,16 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		);
 	},
 
-	async backup(ids) {
-		const { profile, apps } = await chosenApps(ids);
+	async backup(args) {
+		const { values, positionals } = parseArgs({
+			args,
+			allowPositionals: true,
+			options: { anyway: { type: "boolean" } },
+		});
+		const { profile, apps } = await chosenApps(positionals);
 		await sameSecrets();
 		const { backup, keepBackups } = await import("./backup.ts");
-		for (const { id, rows } of await backup(apps, profile))
+		for (const { id, rows } of await backup(apps, profile, values))
 			say(`${id}: ${rows} rows saved in backups/${id}.ndjson`);
 		say(
 			{
@@ -230,7 +240,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 			args,
 			options: { yes: { type: "boolean" } },
 		});
-		const { look, update } = await import("./update.ts");
+		const { look, refuseUnfinished, update } = await import("./update.ts");
 		const news = look();
 		if (!news) return say("Nothing new.");
 		if (!values.yes) {
@@ -238,6 +248,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 			for (const change of news.changes) say(`- ${change}`);
 			return say("Say it to the person in plain words, then: update --yes");
 		}
+		refuseUnfinished();
 		const { profile } = await profileAndModules();
 		if (!profile)
 			throw new Refusal("No profile yet: there is nothing to update.");
@@ -249,13 +260,10 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		const ids = apps.map((e) => e.module.id);
 		const online = ids.filter((id) => onlineAddress(id));
 		const here = ids.filter((id) => runningApp(id));
-		// one that is stopped may be out of order: its data does not change before it starts
-		const answering = apps.filter((e) =>
-			[...online, ...here].includes(e.module.id),
-		);
-		await backup(answering, profile);
+		// the stopped ones too: the new version changes their tables the next time they start
+		for (const { id, rows } of await backup(apps, profile))
+			say(`${id}: ${rows} rows saved`);
 		keepBackups();
-		say("What the apps hold is saved");
 		update(news, { here, online }, say);
 		say(`This copy is now at ${news.target}.`);
 	},

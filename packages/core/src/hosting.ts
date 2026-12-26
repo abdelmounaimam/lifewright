@@ -22,8 +22,11 @@ export const hostingSchema = z.strictObject({
 				url: z.url().nullable().default(null),
 				/** the data is there, and nowhere else. false: on its way, this computer still has the truth */
 				live: z.boolean().default(false),
-				/** the code that runs, as `lw` names it */
+				/** the computer that holds the data until then; null: there was none */
+				from: z.string().nullable().default(null),
+				/** the code that runs, and the settings it was started with, as `lw` names them */
 				code: z.string().nullable().default(null),
+				settings: z.string().nullable().default(null),
 			}),
 		)
 		.default({}),

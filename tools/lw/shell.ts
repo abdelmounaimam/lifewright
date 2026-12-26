@@ -23,7 +23,9 @@ export function read(
 		stdio: ["ignore", "pipe", "ignore"],
 		windowsHide: true,
 		// on Windows these are scripts, which only a shell starts
-		shell: process.platform === "win32" && ["pnpm", "claude"].includes(command),
+		shell:
+			process.platform === "win32" &&
+			["pnpm", "claude", "railway"].includes(command),
 	});
 	return run.status === 0 ? run.stdout.trim() : null;
 }

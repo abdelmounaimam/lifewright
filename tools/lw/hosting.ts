@@ -1,14 +1,12 @@
-// Where each app answers: on this computer, or on the internet (profile/hosting.json). What works on a
-// running app (check, backup, restore) goes through here and does not care.
+// Which apps are on the internet, and where: profile/hosting.json.
 
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { type Hosting, hostingSchema } from "@lifewright/core/hosting";
-import type { Profile } from "@lifewright/core/profile";
-import type { Entry } from "@lifewright/core/registry";
 
-import { addressOf, runningApp, startApp, stopApp } from "./run.ts";
+import { readLocal, writeLocal } from "./local.ts";
 import { Refusal, ROOT } from "./shell.ts";
 
 const fileIn = (root: string) => join(root, "profile", "hosting.json");
@@ -41,22 +39,20 @@ export function onlineAddress(id: string, root = ROOT): string | null {
 	return app?.live ? app.url : null;
 }
 
-/** Does something with an app that answers. One that is stopped on this computer runs for that time. */
-export async function withApp<T>(
-	entry: Entry,
-	profile: Profile,
-	root: string,
-	work: (address: string) => Promise<T>,
-): Promise<T> {
-	const { id } = entry.module;
-	const online = onlineAddress(id, root);
-	if (online) return work(online);
-	const now = runningApp(id, root);
-	if (now) return work(addressOf(now.port));
-	const { port } = await startApp(entry, profile, root);
-	try {
-		return await work(addressOf(port));
-	} finally {
-		await stopApp(id, root);
-	}
+/** A name for this computer, made once: it says which one holds the data of an app on its way online. */
+export function thisComputer(root = ROOT): string {
+	const known = readLocal<{ id?: string }>(root, "computer.json", {}).id;
+	if (known) return known;
+	const id = randomBytes(6).toString("hex");
+	writeLocal(root, "computer.json", { id });
+	return id;
+}
+
+/** Stops when the data of an app is on its way online from another computer: only that one has it. */
+export function refuseIfMovingElsewhere(id: string, root = ROOT) {
+	const app = readHosting(root)?.apps[id];
+	if (app && !app.live && app.from && app.from !== thisComputer(root))
+		throw new Refusal(
+			`"${id}" was being put online from another computer, which still has everything it holds. Finish it there: pnpm lw deploy ${id}`,
+		);
 }
