@@ -195,6 +195,8 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 				sent: "Kept in git and sent to their private copy.",
 				here: "Kept in git, on this computer only: there is no private copy to send it to, or it could not be reached. If this computer breaks, the backup goes with it.",
 				nothing: "Nothing new to keep.",
+				apart:
+					"On this computer only: the person asked to leave backups out of git.",
 			}[keepBackups()],
 		);
 	},

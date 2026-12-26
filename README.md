@@ -6,7 +6,7 @@ One assistant that knows you, and small apps that hold the facts of your life: w
 
 It is yours: it runs on your computer, your data stays with you, and it starts empty. It learns who you are by asking.
 
-> Early days. Here today: the foundation, the setup, and the way to build your own apps, on your computer. Not yet: the apps that will come with it, their use on a phone away from home, backups of their data, and updates.
+> Early days. Here today: the foundation, the setup, the way to build your own apps, to put them on your phone, to save what they hold and to update. Not yet: the apps that will come with it.
 
 ## Start
 
@@ -28,7 +28,7 @@ It installs what is missing, makes a private copy for you, starts the apps you c
 
 ## Your privacy
 
-Your notes, your profile and your knowledge are never part of this project. They go to a private repository of yours or nowhere: a guard refuses any push that would make them public. The apps listen on your computer only. There is no account to create here, and nothing is measured.
+Your notes, your profile and your knowledge are never part of this project. They go to a private repository of yours or nowhere: a guard refuses any push that would make them public. The apps listen on your computer only, until you ask for them on your phone: they then run on a [Railway](https://railway.com) account of your own, which you pay for, behind your code. There is no account to create here, and nothing is measured.
 
 What you say to your assistant goes to Anthropic, as in any conversation with Claude.
 

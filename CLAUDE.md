@@ -22,9 +22,10 @@ A line at the start of every conversation says who this copy belongs to, or that
 | Why, their direction, decisions, situation | `life/` |
 | Numbers and events (meals, workouts, expenses, offers) | the apps, through their connector. Read them there, never from memory or from a note |
 | What a creator they follow teaches | `knowledge/`, made on this computer by a skill |
+| Where the apps are on the internet, if they are | `profile/hosting.json`, written by `pnpm lw deploy` |
 | Which apps exist, what each needs and asks | `pnpm lw modules`, from each `module.json` |
 
-`life/`, `profile/`, `knowledge/` are theirs: never sent to a public repository (a guard refuses the push), never touched by an update.
+`life/`, `profile/`, `knowledge/`, `backups/` are theirs: never sent to a public repository (a guard refuses the push), never touched by an update.
 
 ## Doing things
 | The person wants | You use |
@@ -33,9 +34,14 @@ A line at the start of every conversation says who this copy belongs to, or that
 | an app that does not exist | the `new-app` skill |
 | to use the apps on this computer | `pnpm lw start`, `pnpm lw stop`, `pnpm lw code` for the sign in code |
 | to give an app a key (bank, image service) | `pnpm lw keys <id>`: a page opens where they type it. Never ask for a key in the conversation |
+| the apps on their phone, or Claude connected to them everywhere | the `online` skill (`pnpm lw deploy`) |
+| something back that was lost or broken in an app | `pnpm lw backup` first, then `pnpm lw restore <id>`: it says which day it would bring back. Ask before `--yes`: it replaces everything the app holds |
+| a newer Lifewright | the `update` skill (`pnpm lw update`) |
 | something that does not work to work again | `pnpm lw doctor` first: it says what is wrong and how to fix it |
 
-Not there yet: apps on a phone away from this computer, a backup of what the apps hold (`.data/`), updates. Say so if they ask, never pretend.
+What the apps hold is saved by `pnpm lw backup` in `backups/`, which goes to their private repository. The first line of the conversation says when it is time: do it without asking. Do it too before anything that could lose data.
+
+Nothing is deleted at the host by you: not a project, not a service, not a database.
 
 ## The code
 | Folder | What it is |

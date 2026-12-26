@@ -33,6 +33,8 @@ jobs:
             run: pnpm build
           - name: from nothing
             run: node tools/e2e/from-nothing.ts
+          - name: updates
+            run: node tools/e2e/update.ts
           - name: nothing private
             run: |
               test -z "$(git ls-files life profile knowledge backups extensions)" || { echo "Personal folders do not belong here."; exit 1; }

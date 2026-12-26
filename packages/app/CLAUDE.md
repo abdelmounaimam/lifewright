@@ -27,6 +27,7 @@ An app describes itself once, in `src/server/app.server.ts`, and gets everything
 - **What the browser is told.** `Viewer` (`src/viewer.ts`): formats and name. Principles and answers stay on the server; the assistant gets the principles with the app's instructions.
 - **One device, several people.** What a device keeps for offline is filed under its owner and wiped when someone else signs in (`src/client/device.ts`, `reads.ts`).
 - **Notifications.** One switch per device, one per kind for the account. At most one a day for each person unless `urgent` (`src/server/notify.ts`).
+- **Backups.** `/api/backup` gives everything the app holds and takes it back, with `BACKUP_TOKEN` (`src/server/backup.ts`). Only the `lw` command of the person has the token. Who is connected and which phones get notifications are not in it.
 - **Updates.** The page compares its build with `/api/version` and offers a reload. Never a reload the person did not ask for.
 
 ## Changing it

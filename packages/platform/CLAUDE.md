@@ -12,7 +12,7 @@ The package is consumed as source: no build. The head comment of each file expla
 | `src/access.server.ts` | `createAccess`: `ACCESS_CODES`, the signed `<app>_access` cookie, the `/api/access` handlers, the limit on wrong codes; or an account directory | `/access` |
 | `src/http/` | security headers and CSP, body limits, compression, rate limiters, same origin check, the gate and errors of server functions | `/http` |
 | `src/same-site-path.ts` | `sameSitePath`: a redirect stays on this site | `/same-site-path` |
-| `src/db/` | `createDatabase` (Postgres or PGlite), the migration runner (`migrate.ts`), `createMeta` (app_meta), published views (`defineView`, `readPublishedView`), the purge of unknown owners | `/db` |
+| `src/db/` | `createDatabase` (Postgres or PGlite), the migration runner (`migrate.ts`), `createMeta` (app_meta), published views (`defineView`, `readPublishedView`), backup and restore (`backup.server.ts`), the purge of unknown owners | `/db` |
 | `src/db/schema.ts` | `infraTables(schema)`: the infrastructure tables (OAuth, push subscriptions, app_meta) in the app's schema | `/db/schema` |
 | `src/live.server.ts` | `createLive`: the stream that says "something of yours changed" (`/api/live`) | `/live` |
 | `src/oauth.server.ts` | `createOAuth`: OAuth 2.1 for the MCP server (client registration, consent page, PKCE, tokens) | `/oauth` |
@@ -75,6 +75,12 @@ An older layout kept an app's tables in `public`. When `public._migrations` exis
 - the schema already holds tables but no `_migrations`.
 
 After a refusal, back up the database, find out whose tables they are, then move them by hand or remove them. Never edit `_migrations` to get past it. A database created with the schema layout never meets any of this.
+
+### Backup and restore
+`writeBackup` gives the content of the app's schema as text, `restoreBackup` puts one back in its place: the same file for Postgres and PGlite, whole or not at all. The head of `src/db/backup.server.ts` describes the format.
+- The schema is made again from the app's migrations, never from the file: a migration that shipped is never edited nor removed, or the older backups cannot come back.
+- A backup of an older version is brought up to date by the later migrations, which then run on real rows.
+- The role of the database must be allowed to set `session_replication_role` (it is on Railway and in PGlite).
 
 ## Google sign-in
 A second way to get the same session for the same label, never a second identity.

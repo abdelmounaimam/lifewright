@@ -115,10 +115,13 @@ export async function backup(entries: Entry[], profile: Profile, root = ROOT) {
 	return saved;
 }
 
-export type Kept = "sent" | "here" | "nothing";
+export type Kept = "sent" | "here" | "nothing" | "apart";
 
 /** Keeps the backups in git, alone in their commit, and sends them to the person's private copy. */
 export function keepBackups(root = ROOT): Kept {
+	// the person did not want them there (.git/info/exclude)
+	if (git(["check-ignore", "-q", `${FOLDER}/x.ndjson`], root) !== null)
+		return "apart";
 	if (git(["add", "--", FOLDER], root) === null)
 		throw new Refusal("Git could not take the backups: pnpm lw doctor");
 	if (git(["diff", "--cached", "--quiet", "--", FOLDER], root) !== null)

@@ -62,6 +62,9 @@ test("backups are kept alone, sent to the copy, and any day comes back", () => {
 		assert.throws(() => findBackup("food", "nope", copy.root), /no backup/);
 		assert.throws(() => findBackup("money", undefined, copy.root), /never/);
 
+		copy.write(".git/info/exclude", "backups/\n");
+		assert.equal(keepBackups(copy.root), "apart");
+
 		const day = Date.parse("2026-04-20T10:00:00Z");
 		assert.deepEqual(oldBackups(["food", "money"], copy.root, day), [
 			{ id: "food", days: 10 },

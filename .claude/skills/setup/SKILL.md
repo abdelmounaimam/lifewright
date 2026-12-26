@@ -30,7 +30,7 @@ This copy came from the public project. Their life must never go back there.
 - `git remote rename origin upstream` (updates come from there), then `git remote set-url --push upstream no_push`.
 - With a GitHub account: create a **private** repository and make it `origin`: `gh repo create <name> --private --source . --remote origin`. Check it: `gh repo view --json visibility` says `PRIVATE`. A fork of a public repository is always public: never fork.
 - `gh` is missing or signed out: install it, then `gh auth login --web`. They sign in in the browser, you never see the password.
-- That copy holds what they wrote and what you wrote for them. It does not hold what the apps record (`.data/`): no backup of it exists yet. Say so before they put anything precious in an app.
+- That copy holds what they wrote, what you wrote for them, and the backups of what the apps record (`pnpm lw backup`). Say it before the first backup: their meals or their money are then in that private repository too. If they do not want that, leave `backups/` out of git (`.git/info/exclude`) and say that it stays on this computer.
 - No account, or not now: go on without it. Say once what it means (if this computer breaks, their notes are lost) and write it as an open question in `life/journal.md`.
 - If git does not know who they are, set both for this repository only: `user.name`, and `<label>@lifewright.invalid` as `user.email`. Never make up an address at a real domain: it may be someone's.
 
@@ -61,7 +61,7 @@ One compact summary: them, their principles, your name, the apps and the answers
 
 ## 6. Write
 
-- `profile/profile.json`, in the shape of `packages/core/src/profile.ts` (`version: 1`; the owner's label is their first name in lower case letters; `hosting: "local"`). Then `pnpm lw profile check`, and fix until it says the profile is right.
+- `profile/profile.json`, in the shape of `packages/core/src/profile.ts` (`version: 1`; the owner's label is their first name in lower case letters). Then `pnpm lw profile check`, and fix until it says the profile is right.
 - `life/`: copy `templates/life` and fill it with what they told you, in their language and their words. What they did not say stays an open question, not a guess. Remove the guidance written in italics.
 - Commit, and push if they have a private repository.
 
@@ -76,5 +76,6 @@ One compact summary: them, their principles, your name, the apps and the answers
 - Do one real thing with them in the first app (their first meal, their first expense): they learn by seeing it appear on the screen.
 - Tell them the three sentences they are the most likely to say to you tomorrow, taken from their own goals.
 - Tell them how to come back tomorrow: open Claude Code **in this folder** (give its full path, and show them how on their computer). Anywhere else, you do not know them. After the computer restarts, the apps start again when they ask you.
-- Say plainly what does not work yet or was put aside: the apps open on this computer only, not on their phone.
+- `pnpm lw backup`, the first one.
+- Say plainly what was put aside, and that the apps open on this computer only. To have them on a phone, there is the `online` skill: it needs an account and costs a little. Offer it, do not push it.
 - End with `pnpm lw doctor`. If a line is not `ok`, it is not finished: say which.
