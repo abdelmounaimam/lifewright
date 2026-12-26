@@ -4,7 +4,7 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "description": "The two contracts everything else reads: who the person is (the profile) and what a module is (module.json).",
+  "description": "The contracts everything else reads: who the person is (the profile), what a module is (module.json), what knowledge is (statements and their search).",
   "sideEffects": false,
   "exports": {
     "./profile": "./src/profile.ts",

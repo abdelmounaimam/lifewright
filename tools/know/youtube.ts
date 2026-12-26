@@ -136,17 +136,19 @@ export function chooseTrack(info: VideoInfo) {
 	const heard = Object.entries(info.automatic_captions ?? {})
 		.filter(([, tracks]) => !tracks.some((t) => /[?&]tlang=/.test(t.url ?? "")))
 		.map(([name]) => name);
-	const original = heard.find((name) => name.endsWith("-orig"));
+	// a video dubbed by a machine has one of these for each voice
+	const voices = heard.filter((name) => name.endsWith("-orig"));
+	const only = (names: string[]) => (names.length === 1 ? names[0] : undefined);
 	const spoken =
 		info.language ??
-		original?.replace(/-orig$/, "") ??
 		// nothing says it, but a single track can only be that one
-		(written.length === 1 ? written[0] : undefined);
+		only(voices)?.replace(/-orig$/, "") ??
+		only(written);
 	if (!spoken) return null;
 	const same = (name: string) => base(name) === base(spoken);
 	const byPerson = written.find((n) => n === spoken) ?? written.find(same);
 	if (byPerson) return { name: byPerson, automatic: false, spoken };
-	const byMachine = original && same(original) ? original : heard.find(same);
+	const byMachine = voices.find(same) ?? heard.find(same);
 	return byMachine ? { name: byMachine, automatic: true, spoken } : null;
 }
 

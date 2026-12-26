@@ -126,7 +126,7 @@ function paragraphsOf(html: string): Paragraph[] {
 			else text += "\v";
 		}
 		if (EMPTY.has(name)) continue;
-		if (["td", "th"].includes(name)) text += " | ";
+		if (["td", "th"].includes(name)) text += slash ? " " : " | ";
 		else if (BLOCKS.has(name)) end();
 		if (slash) {
 			const at = open.map((e) => e.name).lastIndexOf(name);

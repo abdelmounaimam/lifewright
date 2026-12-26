@@ -59,6 +59,8 @@ export const KNOW_HELP = `pnpm lw know <command>        what the people they tru
 
 type Say = (text: string) => void;
 
+const LANGUAGES = new Intl.DisplayNames("en", { type: "language" });
+
 const short = (title: string) =>
 	title.length > 70 ? `${title.slice(0, 68)}…` : title;
 
@@ -249,7 +251,7 @@ const COMMANDS: Record<
 		const { found, unknown } = makeSearch(pack)(rest.join(" "));
 		for (const { statement } of found.slice(0, n)) say(lineOf(statement, pack));
 		say(
-			`\n${found.length} statements share a word, ${Math.min(n, found.length)} shown.${unknown.length ? ` No statement has: ${unknown.join(", ")}.` : ""} If none answers, try other words in ${pack.subject.language}, then pnpm lw know grep. Not covered by these sources: ${pack.subject.notCovered.join("; ") || "not written yet"}. What they did not say is said to be missing, never filled in.`,
+			`\n${found.length} statements share a word, ${Math.min(n, found.length)} shown.${unknown.length ? ` No statement has: ${unknown.join(", ")}.` : ""} If none answers, try other words in ${LANGUAGES.of(pack.subject.language) ?? pack.subject.language}, then pnpm lw know grep. Not covered by these sources: ${pack.subject.notCovered.join("; ") || "not written yet"}. What they did not say is said to be missing, never filled in.`,
 		);
 	},
 
@@ -296,7 +298,7 @@ const COMMANDS: Record<
 			);
 		const link = linkAt(head.link, blocks[at].place);
 		say(
-			`${head.title}. ${statement?.voice ?? head.author}, ${head.date === "unknown" ? "no date" : head.date}, ${blocks[at].place}\n${link || `No link: ${head.obtained}`}\n(${head.obtained})`,
+			`${head.title}. ${statement?.voice ?? head.author}, ${head.date === "unknown" ? "no date" : head.date}, ${blocks[at].place}\n${link ? `${link}\n` : ""}(${head.obtained})`,
 		);
 		if (statement)
 			say(`Statement: ${statement.says}\nIts proof: "${statement.quote}"`);

@@ -202,12 +202,12 @@ export async function add(
 			`+ ${text.head.id}  ${text.head.date}  ${countWords(text.blocks)} words  ${text.head.title}`,
 		);
 	};
-	const fail = (what: string, title: string, error: unknown) => {
+	const fail = (what: string, title: string, error: unknown, wanted = true) => {
 		if (!(error instanceof Refusal)) throw error;
 		failed.push(what);
 		say(`NOT OBTAINED ${title || what}: ${error.message}`);
-		// a file that is wrong is a mistake of the command; a link is a source they wanted
-		if (!isLink(what)) return;
+		// a wrong file or list is a mistake of the command, a page or a video is a source they wanted
+		if (!wanted) return;
 		missing[what] = { title, why: error.message };
 		writeJson(join(folder, "missing.json"), missing);
 	};
@@ -313,12 +313,12 @@ export async function add(
 				slow = error;
 				break;
 			}
-			fail(source, "", error);
+			fail(source, "", error, isLink(source) && !(video && "list" in video));
 		}
 	}
 
 	say(
-		`${added} added, ${there} already there, ${failed.length} not obtained${failed.length ? " (they are in missing.json, and the same command tries them again)" : ""}.`,
+		`${added} added, ${there} already there, ${failed.length} not obtained${failed.length ? ". The same command tries again what failed, and only that" : ""}.`,
 	);
 	const { data } = readSubject(folder);
 	const strangers = [...authors].filter(

@@ -33,6 +33,7 @@ export const plain = (text: string) =>
 		.toLowerCase()
 		.replace(/\p{Cf}/gu, "")
 		.replace(/[^\p{L}\p{M}\p{N}\p{Sc}%]+/gu, " ")
+		.replaceAll(" %", "%")
 		.trim()
 		.replace(spaceBetweenSpaceless, "");
 
@@ -96,17 +97,19 @@ const enoughLetters = (word: string) =>
 			? 3
 			: 4;
 
-/** How much a word found counts for the word asked: itself, or one that only ends differently. */
+/**
+ * How much a word found counts for the word asked: itself, or one that only ends differently, as
+ * "change", "changes" and "changing" do. Numbers never do: 20 is not 200.
+ */
 function likeness(asked: string, found: string) {
 	if (asked === found) return 1;
-	const [short, long] =
-		asked.length < found.length ? [asked, found] : [found, asked];
-	return long.startsWith(short) &&
-		long.length - short.length <= 3 &&
-		short.length >= enoughLetters(short) &&
-		!/^\p{N}+$/u.test(short)
-		? 0.7
-		: 0;
+	if (asked[0] !== found[0] || /\p{N}/u.test(asked + found)) return 0;
+	let same = 1;
+	while (same < asked.length && asked[same] === found[same]) same++;
+	const least = enoughLetters(asked);
+	const ends = [asked.length - same, found.length - same];
+	if (same < least || Math.max(...ends) > 3) return 0;
+	return Math.min(...ends) === 0 ? 0.7 : same > least ? 0.5 : 0;
 }
 
 const compare = (name: string) => plain(name);

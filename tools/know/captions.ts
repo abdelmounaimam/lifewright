@@ -34,7 +34,11 @@ export function blocksOfCaptions(captions: string): Block[] {
 		}
 		// an empty line ends what is said; what is around (numbers, notes, styles) is not
 		if (line === "") at = null;
-		const said = decodeEntities(line.replace(/<[^>]*>/g, "")).trim();
+		const said = decodeEntities(line.replace(/<[^>]*>/g, ""))
+			// the machine writes what it hears in the middle of a sentence: [music], [applause]
+			.replace(rolling ? /\[[^\]]{1,20}\]/g : /$^/, "")
+			.replace(/\s+/g, " ")
+			.trim();
 		if (at === null || !said || (rolling && said === last)) continue;
 		last = said;
 		const block = blocks.at(-1);
