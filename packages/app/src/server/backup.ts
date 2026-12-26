@@ -1,8 +1,5 @@
-// /api/backup: the whole content of the app, given or replaced. Closed unless BACKUP_TOKEN is set. The
-// token belongs to the person's own computer (`pnpm lw backup`, `pnpm lw restore`): it opens the data of
-// everyone who uses the app, so no screen and no assistant ever gets it.
-
-import { createHash, timingSafeEqual } from "node:crypto";
+// /api/backup: the whole content of the app, given to the person's own computer or replaced by it
+// (`pnpm lw backup`, `pnpm lw restore`). door.ts says who may come in.
 
 import {
 	BackupError,
@@ -14,12 +11,12 @@ import {
 } from "@lifewright/platform/db";
 import {
 	BACKUP_MAX,
-	clientIp,
-	createLimiter,
 	jsonResponse,
 	loggable,
 	readTextBody,
 } from "@lifewright/platform/http";
+
+import type { Door } from "./door";
 
 /** What belongs to a server and its address, not to the person: who is connected, which phone gets
  * notifications. Never in a backup, and a restore leaves it as it is. */
@@ -30,40 +27,16 @@ const OF_THE_SERVER = [
 	"push_subscriptions",
 ];
 
-const digest = (s: string) => createHash("sha256").update(s).digest();
-
 export function createBackup(o: {
 	app: string;
-	token: () => string | undefined;
+	door: Door;
 	getDatabase: () => Promise<Pick<Database<Schema>, "runner" | "schema">>;
 	migrations: () => Migration[];
 	/** after a restore: the process forgets what it knew */
 	replaced: () => Promise<void>;
 }) {
-	const failures = createLimiter({
-		name: "backup",
-		perKey: 20,
-		windowMs: 10 * 60_000,
-		globalPerHour: 200,
-	});
-
-	/** The answer to someone who may not come in, null for the holder of the token. */
-	function refusal(request: Request): Response | null {
-		const token = o.token();
-		if (!token) return jsonResponse(404, { error: "Backups are off here." });
-		const [, given = ""] =
-			/^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "") ?? [];
-		// before the count of failures: nobody can lock the owner out
-		if (timingSafeEqual(digest(given), digest(token))) return null;
-		const from = clientIp(request);
-		if (failures.blocked(from))
-			return jsonResponse(429, { error: "Too many tries." });
-		failures.hit(from);
-		return jsonResponse(401, { error: "Wrong token." });
-	}
-
 	async function give(request: Request): Promise<Response> {
-		const refused = refusal(request);
+		const refused = o.door(request);
 		if (refused) return refused;
 		const text = await writeBackup(await o.getDatabase(), {
 			app: o.app,
@@ -78,7 +51,7 @@ export function createBackup(o: {
 	}
 
 	async function take(request: Request): Promise<Response> {
-		const refused = refusal(request);
+		const refused = o.door(request);
 		if (refused) return refused;
 		const text = await readTextBody(request, BACKUP_MAX);
 		if (text === null)

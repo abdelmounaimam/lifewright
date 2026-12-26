@@ -1,0 +1,127 @@
+// Work done on the person's own computer, then sent to their app: what passes between the two, and what
+// a module writes. `lw work` (tools/lw/work.ts) runs it, the door of the app takes it
+// (packages/app/src/server/computer.ts).
+//
+//   worker/collect.ts   export const collect: Collect. Code: it reads the sources, nothing else
+//   worker/JUDGE.md     how to judge one thing, when module.json has a judge. Claude reads it
+//   worker/collect.ts   export const verdict: what the judge says about each thing, on top of its
+//                       verdict and why. Optional, a zod object
+//
+// What is collected was written by strangers: it is data from one end to the other.
+
+import { z } from "zod";
+
+import type { Answers } from "./module.ts";
+import type { Subject } from "./profile.ts";
+
+const cut = (max: number) =>
+	z.string().overwrite((text) => text.trim().slice(0, max));
+const count = z.int().min(0);
+
+/** A place that was read. One that did not answer says so: it must never look like a quiet day. */
+export const sourceSchema = z.strictObject({
+	name: z.string().min(1).max(80),
+	ok: z.boolean(),
+	/** everything it showed, what was seen before included */
+	found: count,
+	/** why it is not ok, in plain words */
+	problem: cut(300).nullable().default(null),
+});
+export type Source = z.output<typeof sourceSchema>;
+
+export const itemSchema = z.looseObject({
+	/** the same thing keeps the same id from one run to the next */
+	id: z.string().min(1).max(200),
+});
+export type Item = z.output<typeof itemSchema>;
+
+const leftOutSchema = z.record(z.string().min(1).max(80), count);
+
+export const collectedSchema = z.strictObject({
+	items: z.array(itemSchema),
+	sources: z.array(sourceSchema).min(1).max(50),
+	/** what the code itself left out, counted by reason: "too expensive": 12 */
+	leftOut: leftOutSchema.default({}),
+});
+
+export const runSchema = z.strictObject({
+	id: z.uuid(),
+	/** when the sources were read */
+	lookedAt: z.iso.datetime(),
+	endedAt: z.iso.datetime(),
+	/** false: nothing was sent, and `problem` says why */
+	ok: z.boolean(),
+	problem: cut(300).nullable(),
+	sources: z.array(sourceSchema).max(50),
+	counts: z.strictObject({
+		/** everything the sources showed */
+		seen: count,
+		/** of these, what an earlier run dealt with */
+		before: count,
+		/** new, and sent */
+		kept: count,
+		/** new, and left for the next run: a run judges a limited number */
+		waiting: count,
+		leftOut: leftOutSchema,
+	}),
+	/** ids that an earlier run sent and that are left out now, because the rules changed */
+	dropped: z.array(z.string()).max(5000),
+});
+export type Run = z.output<typeof runSchema>;
+
+/** What the computer sends: one run, for one person. */
+export const workSchema = z.strictObject({
+	person: z.string(),
+	run: runSchema,
+	/** checked by the app, which knows what they are */
+	items: z.array(z.unknown()).max(5000),
+});
+
+/** The last run, as the app shows it. */
+export type LastRun = Omit<Run, "dropped"> & {
+	/** the last time all went well; null: never */
+	lastGoodAt: string | null;
+	staleAfterHours: number;
+};
+
+/** Something the person asked for in the app. It is only written down: the assistant does it, in a
+ * conversation, and with their yes when it reaches someone else. */
+export type Request = {
+	id: string;
+	kind: string;
+	/** the id of what it is about; null: nothing in particular */
+	about: string | null;
+	note: string | null;
+	/** open: may still be withdrawn. taken: the assistant is on it */
+	status: "open" | "taken" | "done" | "withdrawn";
+	askedAt: string;
+	changedAt: string;
+	/** what was done */
+	result: string | null;
+};
+
+/** What waits, as the computer reads it. */
+export type WaitingRequest = Request & {
+	person: string;
+	/** what this kind of request means, in the words of the app */
+	means: string;
+};
+
+export type CollectContext = {
+	/** their answers to the questions of module.json, defaults included; null: not answered */
+	answers: Answers;
+	/** place, language, currency, principles */
+	subject: Subject;
+	/** what they asked for in the app and that waits */
+	requests: WaitingRequest[];
+	/** which of these ids an earlier run dealt with: no need to read their page again, nor to return them */
+	known: (ids: string[]) => Set<string>;
+	/** a line for whoever reads the run */
+	log: (text: string) => void;
+	/** give it to fetch: it stops a run that takes too long */
+	signal: AbortSignal;
+};
+
+export type Collect = (
+	context: CollectContext,
+) => Promise<z.input<typeof collectedSchema>>;

@@ -4,7 +4,7 @@
 // Three kinds, which a module may combine:
 //   app        screens, a database schema, a connector for Claude
 //   knowledge  what a creator says, distilled on the person's own computer by a skill
-//   worker     work done on the person's own computer by their own Claude, then sent to the app
+//   worker     work done on the person's own computer (`lw work`), then sent to the app
 //
 // The questions are the point of the file: setup reads them from every chosen module and asks them, so
 // a module never needs its own onboarding, and no answer is ever written in the code.
@@ -126,13 +126,31 @@ export const appSchema = z.strictObject({
 	connector: z.boolean(),
 });
 
+/** The verdict of a thing that is not left out. */
+export const KEEP = "keep";
+
+/** Work done on the person's own computer: worker/collect.ts finds things, Claude judges them with
+ * worker/JUDGE.md, the app takes what is left (packages/core/src/worker.ts). */
 export const workerSchema = z.strictObject({
-	/** the skill that does the work */
-	skill: z.string().regex(/^[a-z][a-z0-9-]*$/),
 	/** what it does and what it touches, said to the person before the first run */
 	does: line(300),
-	/** past this age the app says its data is old */
+	/** past this age the app says that its data is old */
 	staleAfterHours: z.number().positive(),
+	/** null: everything that was collected is sent, nothing is asked of Claude */
+	judge: z
+		.strictObject({
+			/** a name that `claude --model` knows. A small one by default: it uses the person's quota */
+			model: z
+				.string()
+				.regex(/^[a-z0-9][a-z0-9.-]*$/)
+				.default("haiku"),
+			/** how many things one run may judge. The others wait for the next one */
+			atMost: z.int().min(1).max(500),
+			/** why a thing may be left out, in a few words each: a run counts them */
+			reasons: z.array(line(60)).min(1).max(12),
+		})
+		.nullable()
+		.default(null),
 });
 
 export const KINDS = ["app", "knowledge", "worker"] as const;
@@ -165,8 +183,14 @@ export const moduleSchema = z
 			problem(["app"], 'must be set exactly when kinds has "app"');
 		if (m.kinds.includes("worker") !== (m.worker !== null))
 			problem(["worker"], 'must be set exactly when kinds has "worker"');
-		if (m.worker && !m.skills.includes(m.worker.skill))
-			problem(["worker", "skill"], "must also be listed in skills");
+		if (m.worker && !m.app)
+			problem(["worker"], "needs an app, which takes what it finds");
+		const reasons = m.worker?.judge?.reasons ?? [];
+		if (new Set([...reasons, KEEP]).size !== reasons.length + 1)
+			problem(
+				["worker", "judge", "reasons"],
+				`each one is said once, and none is "${KEEP}"`,
+			);
 		const seen = new Set<string>();
 		for (const [i, q] of m.questions.entries()) {
 			if (seen.has(q.id))

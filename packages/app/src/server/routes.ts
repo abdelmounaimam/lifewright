@@ -44,6 +44,17 @@ export const backup = {
 		currentServer().backup.take(request)) satisfies Handler,
 };
 
+/** /api/computer: the work of the person's own computer, for its lw command, which has the token. GET
+ * gives the requests that wait, POST takes what a run found, PATCH says that a request is taken or done. */
+export const computer = {
+	GET: (({ request }) =>
+		currentServer().computer.waiting(request)) satisfies Handler,
+	POST: (({ request }) =>
+		currentServer().computer.take(request)) satisfies Handler,
+	PATCH: (({ request }) =>
+		currentServer().computer.change(request)) satisfies Handler,
+};
+
 /** /api/access: who is signed in (GET, with how to write dates and amounts for them), sign in with an
  * access code (POST), sign out (DELETE). */
 export const access = {

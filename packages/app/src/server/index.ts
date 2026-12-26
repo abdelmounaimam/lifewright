@@ -34,6 +34,7 @@ import type { AppEnv } from "@lifewright/platform/env";
 import { createGoogleSignIn } from "@lifewright/platform/google";
 import {
 	BACKUP_MAX,
+	COMPUTER_MAX,
 	createBodyLimits,
 	createErrorPolicy,
 	createServerFnGate,
@@ -59,7 +60,17 @@ import {
 import type { Viewer } from "../viewer";
 import { type Job, startBackground } from "./background";
 import { createBackup } from "./backup";
+import {
+	type Computer,
+	computerOf,
+	type ComputerOptions,
+	type ComputerTables,
+	computerTables,
+	computerTool,
+	createComputerDoor,
+} from "./computer";
 import { setCurrentServer } from "./current";
+import { createDoor } from "./door";
 import type { AppTool } from "./mcp";
 import { allMigrations } from "./migrations";
 import { createNotifications, type Notify } from "./notify";
@@ -71,9 +82,10 @@ export {
 } from "@lifewright/platform/db";
 export { UserError } from "@lifewright/platform/http";
 export type { Job } from "./background";
+export type { ComputerOptions } from "./computer";
 
 /** The tables of an app and those of the frame, as its database holds them. */
-type AllTables<T extends Schema> = T & InfraTables;
+type AllTables<T extends Schema> = T & InfraTables & ComputerTables;
 
 /** One person using the app: whose rows, and everything their data is read and written with. */
 export type Caller<T extends Schema = Schema> = {
@@ -87,6 +99,8 @@ export type Caller<T extends Schema = Schema> = {
 	today: string;
 	/** their answers to the questions of module.json, defaults included; null: not answered */
 	answers: Answers;
+	/** what their own computer did for the app, and what they ask of it (computer.ts) */
+	computer: Computer;
 };
 
 /** What a background job works with. */
@@ -97,7 +111,7 @@ export type JobContext<T extends Schema> = {
 	notify: Notify;
 };
 
-export type AppServerOptions<T extends Schema> = {
+export type AppServerOptions<T extends Schema, Item = unknown> = {
 	/** module.json, imported as it is */
 	module: unknown;
 	/** defineEnv of src/env.server.ts */
@@ -116,6 +130,8 @@ export type AppServerOptions<T extends Schema> = {
 		consent: string;
 		tools: readonly AppTool<T>[];
 	};
+	/** the work it takes from the person's own computer: with a worker in module.json, and only then */
+	computer?: ComputerOptions<Caller<T>, Item>;
 	/** what the app may tell a person, each with its switch in Settings */
 	notifications?: readonly NotificationKind[];
 	/** work the server does on its own */
@@ -154,12 +170,18 @@ function instructionsFor(rules: string, s: Subject, timeZone: string): string {
 	return [rules.trim(), lines.filter(Boolean).join("\n")].join("\n\n");
 }
 
-export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
+export function createAppServer<T extends Schema, Item = unknown>(
+	o: AppServerOptions<T, Item>,
+) {
 	const module = moduleSchema.parse(o.module);
 	const { id, name } = module;
 	if (o.pgSchema.schemaName !== id)
 		throw new Error(
 			`[db] the Postgres schema is "${o.pgSchema.schemaName}", module.json says "${id}": they must be the same`,
+		);
+	if (Boolean(module.worker) !== Boolean(o.computer))
+		throw new Error(
+			`[computer] "worker" in module.json and "computer" in createAppServer go together: ${id} has only one of them`,
 		);
 	const env = o.env.platform;
 	const profile = o.profile === undefined ? startProfile(o.env) : o.profile;
@@ -188,7 +210,8 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 	const config = createConfig(env);
 	const access = createAccess({ app: id, config });
 	const infra = infraTables(o.pgSchema);
-	const tables: AllTables<T> = { ...o.tables, ...infra };
+	const forComputer = computerTables(o.pgSchema);
+	const tables: AllTables<T> = { ...o.tables, ...infra, ...forComputer };
 	const database = createDatabase({
 		app: id,
 		config,
@@ -235,13 +258,21 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 
 	const firstAccess = new Map<string, Promise<unknown>>();
 
+	const computerFor = (db: Db<AllTables<T>>, owner: string) =>
+		computerOf(db as unknown as Db<Schema>, forComputer, owner, {
+			kinds: o.computer?.requests ?? {},
+			staleAfterHours: module.worker?.staleAfterHours ?? 0,
+		});
+
 	/** Everything the app's code needs to work for `owner`. */
 	async function as(owner: string): Promise<Caller<T>> {
 		const s = subject(owner);
 		const zone = timeZone(owner);
+		const db = await getDb();
 		const me: Caller<T> = {
 			owner,
-			db: await getDb(),
+			db,
+			computer: computerFor(db, owner),
 			subject: s,
 			timeZone: zone,
 			today: dayIn(zone),
@@ -260,9 +291,10 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 		return me;
 	}
 
+	const door = createDoor(() => env("BACKUP_TOKEN"));
 	const backup = createBackup({
 		app: id,
-		token: () => env("BACKUP_TOKEN"),
+		door,
 		getDatabase,
 		migrations: () => allMigrations(o.migrations()),
 		/** Nothing the process remembers is true any more. */
@@ -273,6 +305,20 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 			// the types of the tables are new too: a Postgres connection would remember the old ones
 			if ((await getDatabase()).kind === "postgres") await database.closeDb();
 		},
+	});
+
+	const computer = createComputerDoor<AllTables<T>, Caller<T>, Item>({
+		door,
+		work: o.computer,
+		tables: forComputer,
+		getDb,
+		isPerson: (label) => access.labelList().includes(label),
+		as,
+		within: (me, tx) => ({
+			...me,
+			db: tx,
+			computer: computerFor(tx, me.owner),
+		}),
 	});
 
 	const { buildServer: buildMcpServer, handleMcp } = createMcpServer<
@@ -286,7 +332,10 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 				subject(owner),
 				timeZone(owner),
 			),
-		tools: (o.mcp?.tools ?? []).map((tool) => ({
+		tools: [
+			...(o.mcp?.tools ?? []),
+			...(o.computer ? [computerTool as AppTool<T>] : []),
+		].map((tool) => ({
 			...tool,
 			run: async (args, ctx) => tool.run(args, await as(ctx.label)),
 		})),
@@ -313,6 +362,7 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 		push,
 		notifications,
 		backup,
+		computer,
 		/** Tells a person something (src/server/notify.ts says when it stays quiet). */
 		notify: notifications.notify,
 		buildMcpServer,
@@ -320,7 +370,11 @@ export function createAppServer<T extends Schema>(o: AppServerOptions<T>) {
 		gate: createServerFnGate({ readAccess: access.readAccess }),
 		bodyLimits: createBodyLimits({
 			formPaths: ["/oauth/", "/api/access", "/api/push"],
-			exact: { "/api/mcp": MCP_MAX, "/api/backup": BACKUP_MAX },
+			exact: {
+				"/api/mcp": MCP_MAX,
+				"/api/backup": BACKUP_MAX,
+				"/api/computer": COMPUTER_MAX,
+			},
 		}),
 		errors: createErrorPolicy(o.personErrors ?? []),
 		securityHeaders: (nonce?: string) =>

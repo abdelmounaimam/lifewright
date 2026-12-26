@@ -90,6 +90,40 @@ BEGIN
 END $$;
 `,
 	},
+	{
+		name: "0002_computer.sql",
+		sql: `-- What the person's own computer did for the app (src/server/computer.ts): one row per look at the
+-- outside, a failed one included. sources and counts are what the screens show.
+CREATE TABLE computer_runs (
+  id        text PRIMARY KEY,
+  owner     text NOT NULL,
+  looked_at timestamptz NOT NULL,
+  ended_at  timestamptz NOT NULL,
+  ok        boolean NOT NULL,
+  problem   text,
+  sources   jsonb NOT NULL,
+  counts    jsonb NOT NULL
+);
+CREATE INDEX computer_runs_owner_idx ON computer_runs (owner, ended_at);
+
+-- What the person asked for in the app, for the assistant to do. about: the id of the thing.
+CREATE TABLE computer_requests (
+  id         text PRIMARY KEY,
+  owner      text NOT NULL,
+  kind       text NOT NULL,
+  about      text,
+  note       text,
+  status     text NOT NULL CHECK (status IN ('open', 'taken', 'done', 'withdrawn')),
+  asked_at   timestamptz NOT NULL DEFAULT now(),
+  changed_at timestamptz NOT NULL DEFAULT now(),
+  result     text
+);
+CREATE INDEX computer_requests_owner_idx ON computer_requests (owner, status);
+
+SELECT live_table('computer_runs');
+SELECT live_table('computer_requests');
+`,
+	},
 ];
 
 /** The frame's migrations, then the app's; an app file that takes one of the frame's numbers is refused. */
