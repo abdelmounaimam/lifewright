@@ -78,7 +78,10 @@ function release(version: string, what: string) {
 
 const address = `http://127.0.0.1:${PORT}`;
 const answers = async () => {
-	const r = await fetch(`${address}/api/version`).catch(() => null);
+	// not on a connection kept from the server before: that one is gone
+	const r = await fetch(`${address}/api/version`, {
+		headers: { connection: "close" },
+	}).catch(() => null);
 	return r?.ok ? ((await r.json()) as { id: string }).id : null;
 };
 

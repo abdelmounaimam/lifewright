@@ -140,6 +140,29 @@ try {
 	const open = await fetch(`${url}/api/backup`);
 	expect(open.status === 401, "its backup is closed to others");
 
+	// an older list of places comes back from git, and this computer has an app again: it does not win
+	const places = readFileSync(join(first, "profile", "hosting.json"), "utf8");
+	writeFileSync(
+		join(first, "profile", "hosting.json"),
+		places.replace('"live": true', '"live": false'),
+	);
+	lw(first, "start");
+	const kept = spawnSync(process.execPath, ["tools/lw/lw.ts", "deploy"], {
+		cwd: first,
+		encoding: "utf8",
+		env,
+	});
+	expect(
+		kept.status !== 0 && kept.stderr.includes("does not have"),
+		"an empty app of this computer does not replace what is online",
+	);
+	expect(
+		(await fetch("http://127.0.0.1:3987/api/health")).ok,
+		"it goes on here",
+	);
+	lw(first, "stop");
+	writeFileSync(join(first, "profile", "hosting.json"), places);
+
 	lw(first, "backup");
 	const file = join(first, "backups", "my_garden.ndjson");
 	const saved = readFileSync(file, "utf8");
@@ -191,6 +214,12 @@ try {
 		"a version that does not build is refused",
 	);
 	expect((await version()) === before, "what ran before still runs");
+	writeFileSync(contract, good);
+	lw(first, "deploy");
+	expect(
+		(await version()) === before,
+		"back to the code of before: nothing to send",
+	);
 	writeFileSync(contract, `${good}\n// a new version\n`);
 	lw(first, "deploy");
 	expect((await version()) !== before, "a new version takes its place");
@@ -210,6 +239,11 @@ try {
 		lw(second, "code") === lw(first, "code"),
 		"it finds the codes of the person",
 	);
+	// this one made its own codes before it knew
+	writeLocal(second, "secrets.json", {
+		codes: { sam: "made-here-for-nothing" },
+	});
+	expect(lw(second, "code") === lw(first, "code"), "even when it had others");
 	lw(second, "backup");
 	expect(
 		readFileSync(join(second, "backups", "my_garden.ndjson"), "utf8").includes(
