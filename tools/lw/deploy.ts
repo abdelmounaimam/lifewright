@@ -30,18 +30,19 @@ import type { Entry } from "@lifewright/core/registry";
 import { contentOf, putBackup, rowsOf, takeBackup } from "./backup.ts";
 import { readHosting, withApp, writeHosting } from "./hosting.ts";
 import {
+	adoptFromServer,
 	configure,
 	createProject,
 	domainOf,
 	ensureService,
-	logsOf,
 	PORT,
+	regionsOf,
 	services,
 	setVariable,
 	upload,
 	variablesOf,
+	whyFailed,
 } from "./railway.ts";
-import { adoptFromServer } from "./railway.ts";
 import { inTurn, settingsOf, sourcesOf, stopApp } from "./run.ts";
 import { git, list, Refusal, ROOT } from "./shell.ts";
 
@@ -123,27 +124,24 @@ export function stage(entry: Entry, root = ROOT): string {
 	return folder;
 }
 
-/** Waits for the newest deployment of a service. `not`: the one that was there before. */
+/** Waits until a service runs its newest deployment, once that one is the one expected. */
 async function deployed(
 	h: Hosting,
 	service: string,
 	what: string,
-	not: string | null,
+	expected: (deployment: string) => boolean = () => true,
 ) {
 	const until = Date.now() + READY_WITHIN_MS;
 	while (Date.now() < until) {
 		const now = (await services(h)).find((s) => s.id === service);
 		const last = now?.latestDeployment;
-		if (last && last.id !== not && !now.volumeMigrating) {
-			if (last.status === "SUCCESS") return;
-			if (["FAILED", "CRASHED"].includes(last.status)) {
-				const said =
-					(await logsOf(h, service, last.id, "--deployment")) ||
-					(await logsOf(h, service, last.id, "--build"));
+		if (last && expected(last.id) && !now.volumeMigrating) {
+			const there = !h.region || now.regions.every((r) => r.name === h.region);
+			if (last.status === "SUCCESS" && there) return;
+			if (["FAILED", "CRASHED"].includes(last.status))
 				throw new Refusal(
-					`${what} did not start on Railway. What ran before still runs.\n${said}`,
+					`${what} did not start on Railway. If a version ran before, it still runs.\n${await whyFailed(h, service, last.id)}`,
 				);
-			}
 		}
 		await wait(LOOK_EVERY_MS);
 	}
@@ -193,8 +191,8 @@ async function prepare(
 			["--database", "postgres"],
 			root,
 		);
-		await place(h, database);
-		await deployed(h, database, "The database", null);
+		await place(h, database, root);
+		await deployed(h, database, "The database");
 		h.database = database;
 		writeHosting(h, root);
 	}
@@ -202,15 +200,23 @@ async function prepare(
 }
 
 /** Near the person: every screen they open goes there and back. */
-async function place(h: Hosting, service: string, deploy = {}) {
+async function place(h: Hosting, service: string, root: string, deploy = {}) {
+	const { region } = h;
+	const others = region
+		? (await regionsOf(h, service, root)).filter((r) => r !== region)
+		: [];
 	await configure(
 		h,
 		{
 			[service]: {
 				deploy: {
 					...deploy,
-					...(h.region && {
-						multiRegionConfig: { [h.region]: { numReplicas: 1 } },
+					// in one place only: the one Railway chose by itself is taken out
+					...(region && {
+						multiRegionConfig: {
+							[region]: { numReplicas: 1 },
+							...Object.fromEntries(others.map((r) => [r, null])),
+						},
 					}),
 				},
 			},
@@ -218,10 +224,6 @@ async function place(h: Hosting, service: string, deploy = {}) {
 		"Near the person",
 	);
 }
-
-const newest = async (h: Hosting, service: string) =>
-	(await services(h)).find((s) => s.id === service)?.latestDeployment?.id ??
-	null;
 
 async function deployApp(
 	entry: Entry,
@@ -265,13 +267,11 @@ async function deployApp(
 	const now = await variablesOf(h, service);
 	const changed = Object.entries(wanted).filter(([k, v]) => now[k] !== v);
 	const code = sourcesOf(entry, root);
-	const before = await newest(h, service);
-
-	if (app.code !== code || !before) {
-		if (before) {
+	if (app.code !== code) {
+		if (app.code !== null) {
 			for (const [k, v] of changed) await setVariable(h, service, k, v);
 		} else {
-			await place(h, service, {
+			await place(h, service, root, {
 				healthcheckPath: "/api/health",
 				healthcheckTimeout: 120,
 			});
@@ -293,15 +293,18 @@ async function deployApp(
 		}
 		say(`${name}: sending it, then a few minutes to build`);
 		const folder = stage(entry, root);
+		let sent: string;
 		try {
-			await upload(h, service, folder);
+			sent = await upload(h, service, folder);
 		} finally {
 			rmSync(folder, { recursive: true, force: true });
 		}
-		await deployed(h, service, name, before);
+		await deployed(h, service, name, (d) => d === sent);
 		app = keep({ service, code });
 	} else if (changed.length) {
 		say(`${name}: new settings`);
+		const before = (await services(h)).find((s) => s.id === service)
+			?.latestDeployment?.id;
 		await configure(
 			h,
 			{
@@ -313,7 +316,7 @@ async function deployApp(
 			},
 			"Settings",
 		);
-		await deployed(h, service, name, before);
+		await deployed(h, service, name, (d) => d !== before);
 	}
 	await healthy(url, name);
 	if (app.live) return { url, moved: null };

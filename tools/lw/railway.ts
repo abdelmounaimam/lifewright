@@ -79,6 +79,7 @@ export type Service = {
 	latestDeployment: { id: string; status: string } | null;
 	source: { image: string | null } | null;
 	volumeMigrating: boolean;
+	regions: { name: string }[];
 };
 
 export const services = (p: Place) =>
@@ -103,11 +104,17 @@ async function workspace(wanted?: string): Promise<string> {
 	);
 }
 
-/** A folder of our own that the command links to the project: `railway add` works on the linked one. */
+/** A folder of our own: some commands only work on the project that the folder they run in is linked to. */
 function linkFolder(root: string) {
 	const folder = join(root, ".local", "railway");
 	mkdirSync(folder, { recursive: true, mode: 0o700 });
 	return folder;
+}
+
+async function linked(p: Place, root: string) {
+	const cwd = linkFolder(root);
+	await railway(["link", ...at(p), "--json"], { cwd });
+	return { cwd };
 }
 
 export async function createProject(
@@ -139,10 +146,9 @@ export async function ensureService(
 ): Promise<string> {
 	const before = (await services(p)).find(is);
 	if (before) return before.id;
-	const cwd = linkFolder(root);
-	await railway(["link", ...at(p), "--json"], { cwd });
+	const here = await linked(p, root);
 	// it sometimes says it failed when it did not: what counts is the list
-	const failed = await railway(["add", ...add, "--json"], { cwd }).then(
+	const failed = await railway(["add", ...add, "--json"], here).then(
 		() => null,
 		(e: unknown) => e,
 	);
@@ -183,6 +189,20 @@ export const configure = (
 	railway(["environment", "edit", ...at(p), "--message", message, "--json"], {
 		input: JSON.stringify({ services: changes }),
 	});
+
+/** Where a service is set to run, whether it runs yet or not. */
+export async function regionsOf(p: Place, service: string, root = ROOT) {
+	const { services: all } = await json<{
+		services: Record<
+			string,
+			{ deploy?: { multiRegionConfig?: Record<string, unknown> } }
+		>;
+	}>(
+		["environment", "config", "--environment", p.environment],
+		await linked(p, root),
+	);
+	return Object.keys(all[service]?.deploy?.multiRegionConfig ?? {});
+}
 
 /** Raw values: for comparing, never for showing. */
 export const variablesOf = (p: Place, service: string) =>
@@ -230,8 +250,27 @@ export async function upload(p: Place, service: string, folder: string) {
 	return deploymentId;
 }
 
-/** The last lines a deployment wrote: its build, or the app itself. */
-export async function logsOf(
+/** Why a deployment failed: a setting that Railway refuses, else the last lines of the app or its build. */
+export async function whyFailed(p: Place, service: string, deployment: string) {
+	const all = await json<{ id: string; meta?: { configErrors?: string[] } }[]>([
+		"deployment",
+		"list",
+		...at(p),
+		"--service",
+		service,
+		"--limit",
+		"5",
+	]).catch(() => []);
+	const refused = all.find((d) => d.id === deployment)?.meta?.configErrors;
+	if (refused?.length) return refused.join("\n");
+	return (
+		(await logsOf(p, service, deployment, "--deployment")) ||
+		(await logsOf(p, service, deployment, "--build")) ||
+		"Railway does not say why."
+	);
+}
+
+async function logsOf(
 	p: Place,
 	service: string,
 	deployment: string,

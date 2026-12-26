@@ -187,7 +187,7 @@ try {
 		env,
 	});
 	expect(
-		failed.status !== 0 && failed.stderr.includes("still runs"),
+		failed.status !== 0 && failed.stderr.includes("it still runs"),
 		"a version that does not build is refused",
 	);
 	expect((await version()) === before, "what ran before still runs");
