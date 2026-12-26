@@ -155,6 +155,9 @@ function Advice() {
 }
 `;
 
+/** Not on a connection kept from the server before: the app is stopped and started again here. */
+const fresh = { connection: "close" };
+
 // ---- Claude, over OAuth ----
 
 async function claudeOf(address: string, code: string) {
@@ -162,7 +165,7 @@ async function claudeOf(address: string, code: string) {
 		fetch(`${address}${path}`, {
 			method: "POST",
 			redirect: "manual",
-			headers: { origin: address, ...headers },
+			headers: { origin: address, ...fresh, ...headers },
 			body,
 		});
 	const json = { "content-type": "application/json" };
@@ -284,7 +287,9 @@ try {
 	});
 	const cookie = (signedIn.headers.get("set-cookie") ?? "").split(";")[0];
 	const screen = async () =>
-		(await fetch(`${address}/advice`, { headers: { cookie } })).text();
+		(
+			await fetch(`${address}/advice`, { headers: { cookie, ...fresh } })
+		).text();
 	const sam = await claudeOf(address, codes.sam);
 	const kim = await claudeOf(address, codes.kim);
 
@@ -427,14 +432,11 @@ try {
 	expect(!(await screen()).includes("Ana Verde"), "no source on the screen");
 	console.log("What they trust, in the app: all good.");
 } finally {
-	const keep = process.argv.includes("--keep");
-	if (keep) console.log(root);
-	else {
-		try {
-			lw("stop");
-		} catch {
-			// nothing was started
-		}
-		rmSync(root, { recursive: true, force: true });
+	try {
+		lw("stop");
+	} catch {
+		// nothing was started
 	}
+	if (process.argv.includes("--keep")) console.log(root);
+	else rmSync(root, { recursive: true, force: true });
 }
