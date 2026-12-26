@@ -4,7 +4,7 @@
   "name": "Spotter",
   "tagline": "Your plan, your sets and the next weight to lift. In the words of a coach you trust, once you add one.",
   "kinds": ["app"],
-  "status": "draft",
+  "status": "ready",
   "app": { "port": 3301, "accent": 32, "connector": true },
   "needs": [
     {

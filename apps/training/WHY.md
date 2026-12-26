@@ -1,5 +1,5 @@
 ---
-agreed:
+agreed: 2026-12-26
 ---
 
 # Why Spotter exists

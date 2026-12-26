@@ -4,7 +4,7 @@
   "name": "Plateful",
   "tagline": "What you eat against your own targets, and what your weeks add up to.",
   "kinds": ["app"],
-  "status": "draft",
+  "status": "ready",
   "app": { "port": 3303, "accent": 232, "connector": true },
   "questions": [
     {
