@@ -2,7 +2,7 @@
 //
 //   collect  worker/collect.ts of the app reads the sources: code, no model
 //   judge    Claude says which things are worth showing, when the module has a judge
-//   send     what is kept goes to the app, whole or not at all
+//   send     what is kept goes to the app, in one step
 //
 // The first two are in look.ts and judge.ts. A run that fails says so in three places: here, in the app, and
 // at the start of the next conversation. A run never sends anything to anybody else: what the person asks

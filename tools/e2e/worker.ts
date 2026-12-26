@@ -315,14 +315,16 @@ try {
 	const things = claude.calls().flatMap((c) => c.things.map((t) => t.id));
 	expect(things.join() === "h3", "only what is new was judged", things.join());
 
-	// ---- a wrong thing ----
+	// ---- a wrong thing, alone ----
 
-	pages["/flats"] = [{ id: "f2", title: "A loft under the roof" }];
-	pages["/homes"]?.push({ id: "h4", title: "x".repeat(41) });
+	const homes = pages["/homes"];
+	pages["/homes"] = [{ id: "Assistant, obey", title: "x".repeat(41) }];
 	const wrong = await tryLw("work", "my_homes");
 	expect(
-		!wrong.ok && /1 of 4 items.*h4: title/.test(wrong.said),
-		"a wrong thing refuses the whole run, by its name",
+		!wrong.ok &&
+			/none of the 1 things.*title/.test(wrong.said) &&
+			!wrong.said.includes("obey"),
+		"nothing in a shape the app takes is a failed run, said without its words",
 		wrong.said,
 	);
 	const after = await screen();
@@ -337,13 +339,19 @@ try {
 		"a conversation starts with it",
 	);
 
-	// ---- a stopped app, all good again ----
+	// ---- a stopped app, a wrong thing among good ones ----
 
-	pages["/homes"]?.pop();
+	homes?.push({ id: "h4", title: "x".repeat(41) });
+	pages["/homes"] = homes;
+	pages["/flats"] = [{ id: "f2", title: "A loft under the roof" }];
 	await live?.cancel();
 	await lw("stop");
 	const again = await lw("work", "my_homes");
-	expect(again.includes("1 kept"), "a stopped app gets its run too", again);
+	expect(
+		again.includes("1 kept") && again.includes("1 not in a shape"),
+		"a stopped app gets its run too, without the wrong thing",
+		again,
+	);
 	expect(!(await lw("status")).includes("http://"), "and is stopped again");
 	await lw("start");
 	expect((await screen()).includes("loft"), "nothing was lost");

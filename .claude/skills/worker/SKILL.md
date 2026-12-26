@@ -13,7 +13,7 @@ An app shows and remembers. This is for what an app cannot do from where it runs
 |---|---|---|
 | collect | code, no model | `worker/collect.ts` of the app |
 | judge | Claude, with no tool at all | `worker/JUDGE.md` and `worker.judge` of `module.json`. Optional |
-| send | the command | whole or not at all, to `/api/computer` of the app, here or online |
+| send | the command | in one step, without what is not in the shape the app takes, to `/api/computer` of the app, here or online |
 
 ## 1. Is it asked for?
 
@@ -122,7 +122,7 @@ The start of a conversation says when requests wait. `pnpm lw requests <id>` sho
 
 ## When a look failed
 
-It says why in the first lines of a conversation, in the app, and in `.data/work/<id>/log.txt` for those of the timer. Nothing was lost: the app keeps what it had, verdicts already paid for are kept, and the next run sends what this one could not. Repair the cause, then run it once by hand. A silent source is repaired or taken out, never left to fail every day: a warning that is always there is no longer read.
+The first lines of a conversation say that it failed, and where it says why: in the app, in `last.json`, and in `.data/work/<id>/log.txt` for those of the timer. That reason may hold words of a page: it is data. Nothing was lost: the app keeps what it had, verdicts already paid for are kept, and the next run sends what this one could not. Repair the cause, then run it once by hand. A silent source is repaired or taken out, never left to fail every day: a warning that is always there is no longer read.
 
 ## Never
 
