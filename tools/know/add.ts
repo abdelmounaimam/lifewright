@@ -2,6 +2,7 @@
 // goes on where it stopped; what fails is written in missing.json and tried again the next time.
 
 import { existsSync, rmSync, statSync } from "node:fs";
+import { BlockList, isIP } from "node:net";
 import { join } from "node:path";
 
 import { wordsOf } from "@lifewright/core/knowledge/search";
@@ -114,15 +115,62 @@ function textsOf(
 	});
 }
 
+const HERE = new BlockList();
+for (const [net, bits] of [
+	["0.0.0.0", 8],
+	["10.0.0.0", 8],
+	["100.64.0.0", 10],
+	["127.0.0.0", 8],
+	["169.254.0.0", 16],
+	["172.16.0.0", 12],
+	["192.168.0.0", 16],
+] as const)
+	HERE.addSubnet(net, bits);
+for (const [net, bits] of [
+	["::", 127],
+	["fc00::", 7],
+	["fe80::", 10],
+] as const)
+	HERE.addSubnet(net, bits, "ipv6");
+
+/** An address of this computer or of the network of the house. */
+function isHome({ hostname }: URL) {
+	const host = hostname.replace(/^\[|\]$/g, "");
+	const kind = isIP(host);
+	return kind
+		? HERE.check(host, kind === 6 ? "ipv6" : "ipv4")
+		: !host.includes(".") ||
+				/\.(?:local|internal|localhost|lan|home)$/.test(host);
+}
+
+/** A page may send elsewhere, but not into the person's own network: it would be read, and kept as if the
+ * site had said it. */
+async function follow(link: string, outside: Outside) {
+	let url = new URL(link);
+	for (let hops = 0; hops < 10; hops++) {
+		const answer = await outside
+			.fetch(url.href, {
+				headers: { "user-agent": "Mozilla/5.0 (compatible; Lifewright)" },
+				redirect: "manual",
+				signal: AbortSignal.timeout(30_000),
+			})
+			.catch(() => {
+				throw new Refusal("The site did not answer.");
+			});
+		const to = answer.status >= 300 && answer.headers.get("location");
+		if (!to || answer.status >= 400) return answer;
+		const next = new URL(to, url);
+		if (!/^https?:$/.test(next.protocol) || (isHome(next) && !isHome(url)))
+			throw new Refusal(
+				"The site sends to an address of this computer or of the network at home. It was not read.",
+			);
+		url = next;
+	}
+	throw new Refusal("The site sends from page to page.");
+}
+
 async function readLink(link: string, outside: Outside): Promise<Found[]> {
-	const answer = await outside
-		.fetch(link, {
-			headers: { "user-agent": "Mozilla/5.0 (compatible; Lifewright)" },
-			signal: AbortSignal.timeout(30_000),
-		})
-		.catch(() => {
-			throw new Refusal("The site did not answer.");
-		});
+	const answer = await follow(link, outside);
 	if (!answer.ok)
 		throw new Refusal(
 			`The site answered ${answer.status}${[401, 403, 429].includes(answer.status) ? ": it does not want to be read by a program. Ask the person to open the page and save it in a file" : ""}.`,
@@ -182,12 +230,17 @@ export async function add(
 	let there = 0;
 	let videos = 0;
 
-	const links = new Map(
-		textIds(folder).flatMap((id) => {
-			const link = readText(folder, id).text?.head.link;
-			return link ? [[link, id] as const] : [];
-		}),
-	);
+	/** the titles of what is there, by link: a long page has several parts */
+	const links = new Map<string, string[]>();
+	const remember = ({ link, title }: Text["head"]) =>
+		link && links.set(link, [...(links.get(link) ?? []), title]);
+	for (const id of textIds(folder)) {
+		const { text } = readText(folder, id);
+		if (text) remember(text.head);
+	}
+	const isWhole = (titles: string[] = []) =>
+		titles.length >=
+		Number(/\(part \d+ of (\d+)\)$/.exec(titles[0] ?? "")?.[1] ?? 1);
 
 	const keep = (text: Text) => {
 		const content = formatText(text);
@@ -195,7 +248,7 @@ export async function add(
 		const { problems } = parseText(content);
 		if (problems.length) throw new Refusal(problems.join("; "));
 		writeWhole(textFile(folder, text.head.id), content);
-		if (text.head.link) links.set(text.head.link, text.head.id);
+		remember(text.head);
 		authors.add(text.head.author);
 		added++;
 		say(
@@ -295,13 +348,15 @@ export async function add(
 					);
 				await addVideos(list);
 			} else if (isLink(source)) {
-				if (links.has(source)) there++;
+				if (isWhole(links.get(source))) there++;
 				else {
 					for (const text of textsOf(
 						await readLink(source, outside),
 						source,
 						options,
 					)) {
+						// a part that was lost comes back alone
+						if (links.get(source)?.includes(text.head.title)) continue;
 						text.head.id = freeId(text.head.id);
 						keep(text);
 					}

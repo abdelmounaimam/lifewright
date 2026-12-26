@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	renameSync,
 	writeFileSync,
@@ -28,6 +29,7 @@ import {
 	type Item,
 	type Run,
 	type Source,
+	type Taken,
 	type Verdict,
 	type VerdictFields,
 	type WaitingRequest,
@@ -41,6 +43,11 @@ const COLLECTS_WITHIN_MS = 30 * 60_000;
 const FORGOTTEN_AFTER_MS = 90 * 86_400_000;
 /** A source that showed this much and then nothing is broken, not quiet. */
 const USUALLY_MANY = 10;
+
+/** A thing that Claude never has a verdict for is left out after so many runs, and is not paid for again
+ * before --again. */
+const UNJUDGED_RUNS = 3;
+export const UNJUDGED = "could not be judged";
 
 const COLLECT = "worker/collect.ts";
 const GUIDE = "worker/JUDGE.md";
@@ -100,6 +107,8 @@ type Thing = {
 	verdict?: Verdict;
 	/** the name of the rules it was judged with */
 	rules?: string;
+	/** how many runs had verdicts, and none for this one */
+	unjudged?: number;
 	/** what the app was told; absent: nothing yet */
 	told?: "kept" | "left out";
 };
@@ -110,6 +119,25 @@ function saveThings(file: string, things: Map<string, Thing>) {
 		file,
 		[...things.values()].filter((t) => t.seen > oldest),
 	);
+}
+
+/** The app holds an older day again: what it was told since is not there any more. The verdicts stay, they
+ * are paid for. Returns whether something was forgotten. */
+export function forgetTold(id: string, root: string): boolean {
+	const folder = workFolder(id, root);
+	if (!existsSync(folder)) return false;
+	let some = false;
+	for (const person of readdirSync(folder)) {
+		const file = join(folder, person, "things.json");
+		const things = readJson<Thing[]>(file, []);
+		if (!things.some((t) => t.told)) continue;
+		some = true;
+		writeJson(
+			file,
+			things.map((t) => ({ ...t, told: undefined })),
+		);
+	}
+	return some;
 }
 
 // ---- the worker of an app ----
@@ -213,8 +241,10 @@ export type Found = {
 	run: Run;
 	/** what the app gets */
 	items: Item[];
-	/** to call once the app has it */
-	told: () => void;
+	/** to call once the app has it, with the places in `items` of what it did not take */
+	told: (refused?: number[]) => void;
+	/** what the app did not take, and why */
+	refused?: Taken["refused"];
 };
 
 const NOTHING: Run["counts"] = {
@@ -336,7 +366,6 @@ export async function look(
 				(t) => !t.verdict || (o.again && t.rules !== rules.name),
 			);
 			const now = toJudge.slice(0, m.worker?.judge?.atMost);
-			run.counts.waiting = toJudge.length - now.length;
 			saveThings(file, things);
 			await judge(
 				now.map((t) => t.item),
@@ -345,6 +374,14 @@ export async function look(
 				(i, verdict) => Object.assign(now[i], { verdict, rules: rules.name }),
 				() => saveThings(file, things),
 			);
+			for (const t of now) {
+				if (t.rules === rules.name) continue;
+				t.unjudged = (t.unjudged ?? 0) + 1;
+				// without the name of the rules: --again still tries it
+				if (t.unjudged >= UNJUDGED_RUNS && !t.verdict)
+					t.verdict = { verdict: UNJUDGED, why: "" };
+			}
+			run.counts.waiting = scope.filter((t) => !t.verdict).length;
 			const older = scope.filter((t) => t.verdict && t.rules !== rules.name);
 			if (older.length && !o.again)
 				o.say(
@@ -372,8 +409,10 @@ export async function look(
 				const { verdict: _, ...rest } = verdict;
 				return { ...item, verdict: rest };
 			}),
-			told() {
-				for (const t of settled) t.told = isKept(t) ? "kept" : "left out";
+			told(refused = []) {
+				const not = new Set(refused.map((n) => kept[n]));
+				for (const t of settled)
+					if (!not.has(t)) t.told = isKept(t) ? "kept" : "left out";
 				saveThings(file, things);
 			},
 		};

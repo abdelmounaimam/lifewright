@@ -37,7 +37,7 @@ import {
 	subjects,
 	textIds,
 } from "./base.ts";
-import { check } from "./check.ts";
+import { check, quoteProblem } from "./check.ts";
 import { give, givenLines, takeBack } from "./give.ts";
 import { load, readSynthesis } from "./pack.ts";
 
@@ -75,7 +75,7 @@ function loaded(folder: string, say: Say) {
 	const { pack, left } = load(folder);
 	if (left.length)
 		say(
-			`(${left.length} files cannot be read and are left out: pnpm lw know check ${basename(folder)})`,
+			`(${left.length} files or statements do not pass the check and are left out: pnpm lw know check ${basename(folder)})`,
 		);
 	if (!pack.statements.length)
 		throw new Refusal(
@@ -280,6 +280,9 @@ const COMMANDS: Record<
 			: undefined;
 		if (id.includes("#") && !statement)
 			throw new Refusal(`There is no statement ${id}.`);
+		const wrong = statement && quoteProblem(statement, blocks);
+		if (wrong)
+			throw new Refusal(`${id} proves nothing and is not to be used: ${wrong}`);
 		const at = blockAt(blocks, statement?.place ?? place.join(" "));
 		if (at < 0)
 			throw new Refusal(
@@ -303,9 +306,10 @@ const COMMANDS: Record<
 		);
 		const { data } = readDistilled(folder, head.id);
 		if (!data) return say("Not distilled yet.");
-		const { pack } = load(folder);
+		const pack = loaded(folder, say);
 		say(data.summary);
-		for (const s of data.statements) say(lineIn(s, pack));
+		for (const s of pack.statements)
+			if (textOf(s.id) === head.id) say(lineIn(s, pack));
 	},
 
 	grep([subject, ...words], say, root) {

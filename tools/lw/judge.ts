@@ -27,9 +27,6 @@ const CHARS_AT_ONCE = 60_000;
 /** Of one text: the rest of a page is rarely what decides, and it is paid for. */
 const CHARS_OF_A_TEXT = 6000;
 const ANSWERS_WITHIN_MS = 5 * 60_000;
-/** For what Claude gives no verdict on, even alone. Counted and said like the other reasons. */
-export const UNJUDGED = "could not be judged";
-
 export type Rules = {
 	model: string;
 	/** what Claude is told */
@@ -131,6 +128,7 @@ async function ask(
 						...["--system-prompt-file", rulesFile],
 						...["--tools", ""],
 						"--strict-mcp-config",
+						"--no-chrome",
 						...["--setting-sources", ""],
 						"--disable-slash-commands",
 						"--no-session-persistence",
@@ -206,7 +204,8 @@ function batchesOf(items: Item[]): unknown[][] {
 	return batches;
 }
 
-/** Judges these things. Every one gets a verdict, or the whole stops with a Refusal. */
+/** Judges these things, and stops with a Refusal when Claude cannot. One that gets no verdict, even alone,
+ * is not given: nobody judged it, and it must not look as if someone did. */
 export async function judge(
 	items: Item[],
 	rules: Rules,
@@ -219,7 +218,9 @@ export async function judge(
 	if (!items.length) return;
 	const rulesFile = join(folder, "rules.md");
 	writeFileSync(rulesFile, rules.text, { mode: 0o600 });
-	for (const batch of batchesOf(items)) {
+	const batches = batchesOf(items);
+	let answered = 0;
+	for (const batch of batches) {
 		const numbers = batch.map((thing) => (thing as { n: number }).n);
 		const verdicts =
 			(await ask(rules, rulesFile, batch)) ?? new Map<number, Verdict>();
@@ -229,13 +230,15 @@ export async function judge(
 			const alone = (await ask(rules, rulesFile, [batch[i]]))?.get(n);
 			if (alone) verdicts.set(n, alone);
 		}
-		const answered = numbers.filter((n) => verdicts.has(n)).length;
-		if (!answered && numbers.length > 2)
+		answered += numbers.filter((n) => verdicts.has(n)).length;
+		if (!answered && (numbers.length > 2 || batch === batches.at(-1)))
 			throw new Refusal(
 				`Claude gave no usable verdict on any of ${numbers.length} things. Read worker/JUDGE.md again: does it ask for something that the answer has no place for?`,
 			);
-		for (const n of numbers)
-			given(n - 1, verdicts.get(n) ?? { verdict: UNJUDGED, why: "" });
+		for (const n of numbers) {
+			const verdict = verdicts.get(n);
+			if (verdict) given(n - 1, verdict);
+		}
 		save();
 	}
 }

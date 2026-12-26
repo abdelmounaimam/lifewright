@@ -14,6 +14,8 @@ import {
 	type Request as Asked,
 	type Run,
 	type WaitingRequest,
+	type Taken,
+	withoutRefused,
 	workSchema,
 } from "@lifewright/core/worker";
 import type { Db, Schema } from "@lifewright/platform/db";
@@ -77,7 +79,7 @@ export type ComputerTables = ReturnType<typeof computerTables>;
 
 /** What an app says of the work it takes (createAppServer, `computer`). */
 export type ComputerOptions<Me, Item> = {
-	/** one thing as the app takes it: every one is checked, a wrong one refuses the whole run */
+	/** one thing as the app takes it: every one is checked, a wrong one is left out and counted */
 	items: z.ZodType<Item>;
 	/**
 	 * Keeps what was found, in one transaction: use me.db and nothing else. A thing may come again with
@@ -235,7 +237,7 @@ export const computerTool = {
 			? "Their computer has not looked yet."
 			: run.ok
 				? `Looked at ${run.lookedAt}: ${run.counts.seen} seen, ${run.counts.kept} new and kept.${silent.length ? ` No answer from ${silent.join(", ")}.` : ""}`
-				: `The last look failed: ${run.problem ?? "no reason given"}`;
+				: "The last look failed: run.problem says why.";
 		return data(`${said} ${waiting.length} requests wait.`, { run, waiting });
 	},
 };
@@ -301,22 +303,22 @@ export function createComputerDoor<
 			const { work } = entered;
 			const parsed = workSchema.safeParse(entered.body);
 			if (!parsed.success) return refuse(issuesOf(parsed.error).join("; "));
-			const { person, run } = parsed.data;
+			const { person } = parsed.data;
 			if (!o.isPerson(person)) return refuse(`Nobody here is "${person}".`);
 			const items: Item[] = [];
-			const wrong: string[] = [];
+			const refused: Taken["refused"] = [];
 			for (const [i, raw] of parsed.data.items.entries()) {
 				const item = work.items.safeParse(raw);
 				if (item.success) items.push(item.data);
-				else
-					wrong.push(
-						`${(raw as { id?: string } | null)?.id ?? `item ${i + 1}`}: ${issuesOf(item.error).join("; ")}`,
-					);
+				// by its place: its id is a text of a stranger, and this is read by an assistant that has tools
+				else refused.push({ n: i, why: issuesOf(item.error).join("; ") });
 			}
-			if (wrong.length)
+			// one is a strange thing; all of them is a worker and an app that do not agree
+			if (refused.length && !items.length)
 				return refuse(
-					`Nothing was taken, ${wrong.length} of ${parsed.data.items.length} items are not what the app takes. ${wrong.slice(0, 5).join(" | ")}`,
+					`Nothing was taken: none of the ${refused.length} things is in a shape the app takes. The first one: ${refused[0].why}`,
 				);
+			const run = withoutRefused(parsed.data.run, refused.length);
 			const me = await o.as(person);
 			try {
 				await me.db.transaction(async (tx) => {
@@ -351,7 +353,10 @@ export function createComputerDoor<
 				const [why] = loggable(err).split("\n");
 				return refuse(`The app could not keep it. ${why}`, 500);
 			}
-			return jsonResponse(200, { taken: items.length });
+			return jsonResponse(200, {
+				taken: items.length,
+				refused,
+			} satisfies Taken);
 		},
 
 		async change(request: Request): Promise<Response> {

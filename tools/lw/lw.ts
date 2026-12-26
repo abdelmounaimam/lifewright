@@ -245,10 +245,18 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 				`This replaces everything "${id}" holds, for everyone who uses it, with its backup of ${at} (${rowsOf(text)} rows). Ask the person, then add --yes.`,
 			);
 		await sameSecrets();
-		const { kept, before, rows } = await restore(apps[0], profile, text);
+		const { kept, before, rows, resend } = await restore(
+			apps[0],
+			profile,
+			text,
+		);
 		say(
 			`${id}: ${rows} rows are back, as on ${at}. What it held a moment ago (${before} rows) is in ${kept}: pnpm lw restore ${id} --from ${kept} --yes brings it back.`,
 		);
+		if (resend)
+			say(
+				`What its work on this computer found since that day is not in it any more: pnpm lw work ${id} sends back what is still on show${apps[0].module.worker?.judge ? `, and pnpm lw work ${id} --again everything that was judged` : ""}. A request that was done since that day waits again: ask the person before doing one.`,
+			);
 	},
 
 	async update(args) {

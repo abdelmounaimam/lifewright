@@ -170,6 +170,20 @@ test("only reading: a POST says why, and never changes anything", async () => {
 		asking(url, { post: { query: "mutation { like }" }, because }).read("it"),
 		/only reads/,
 	);
+	const change = "# why\nfragment F on A { id }\nmutation Like { like }";
+	for (const post of [
+		{ query: change },
+		[{ query: "{ me }" }, { query: change }],
+		new URLSearchParams({ q: change }),
+	])
+		await assert.rejects(
+			asking(url, { post, because }).read("it"),
+			/only reads/,
+		);
+	await assert.rejects(
+		asking(`${url}?query=${encodeURIComponent(change)}`).read("it"),
+		/only reads/,
+	);
 	assert.equal(asked.length, 1);
 });
 
@@ -259,6 +273,10 @@ test("a page about something else than expected, that mentions a captcha, is a s
 	pages["/search"] = json({ offers: [{ id: 1, title: "Captcha engineer" }] });
 	await assert.rejects(shop().read("search"), /"offers\.0\.id" is not what/);
 	assert.equal(shop().stopped(), null);
+	pages["/page"] = status(200, {}, "<p>Prove that you are human and kind.");
+	await asking(at("/page")).read("it");
+	pages["/page"] = status(200, {}, "<p>Verify you are human by waiting.");
+	await assert.rejects(asking(at("/page")).read("it"), /asks for a human/);
 });
 
 test("signed out: only signing in again repairs it", async () => {
@@ -341,6 +359,9 @@ test("the doctor tries every read with fresh answers, and tells empty from broke
 		checks[1].fix ?? "",
 		/Not tried: it needs an answer of "search"/,
 	);
+	pages["/none"] = json({ results: [], total: 0, more: false });
+	const [none] = await asking(at("/none")).doctor();
+	assert.match(none.fix ?? "", /answered nothing/);
 	assert.throws(
 		() => shop({ doctor: { search: () => ({}) } } as object),
 		/does not try "offer"/,

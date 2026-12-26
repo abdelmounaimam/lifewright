@@ -19,8 +19,14 @@ import { profileSchema } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
 import type { Collect } from "@lifewright/core/worker";
 
-import { UNJUDGED } from "./judge.ts";
-import { type Found, look, readWorker, writeNote } from "./look.ts";
+import {
+	forgetTold,
+	type Found,
+	look,
+	readWorker,
+	UNJUDGED,
+	writeNote,
+} from "./look.ts";
 import { fakeClaude } from "./test-claude.ts";
 import { reportOf, workToSay } from "./work.ts";
 
@@ -238,10 +244,41 @@ test("a run that fails leaves what was there", async () => {
 	assert.deepEqual(asked(), [["c"]]);
 });
 
-test("one text that spoils the answer costs only itself", async () => {
-	const found = await run(page("a", "SPOILS", "far1"));
+test("one text that spoils the answer costs only itself, and is not tried for ever", async () => {
+	const found = sent(await run(page("a", "SPOILS", "far1")));
 	assert.deepEqual(ids(found), ["a"]);
-	assert.deepEqual(found.run.counts.leftOut, { "too far": 1, [UNJUDGED]: 1 });
+	assert.deepEqual(found.run.counts.leftOut, { "too far": 1 });
+	assert.equal(found.run.counts.waiting, 1, "nobody judged it: it waits");
+	sent(await run(page("SPOILS", "b")));
+	const third = sent(await run(page("SPOILS", "c")));
+	assert.deepEqual(third.run.counts.leftOut, { [UNJUDGED]: 1 });
+	claude.calls();
+	sent(await run(page("SPOILS", "d")));
+	assert.deepEqual(asked(), [["d"]]);
+	await run(page(), { again: true });
+	assert.deepEqual(asked()[0], ["SPOILS"], "--again still tries it");
+});
+
+test("a judge that has no verdict for anything is a failed run, even for one thing", async () => {
+	const found = await run(page("SPOILS"));
+	assert.match(found.run.problem ?? "", /no usable verdict/);
+	const things = join(root, ".data/work/my_homes/sam/things.json");
+	assert.doesNotMatch(readFileSync(things, "utf8"), /verdict|told/);
+});
+
+test("what the app did not take, or lost with an older backup, is sent again", async () => {
+	const found = await run(page("a", "b"));
+	found.told([1]);
+	assert.deepEqual((await run(page("a", "b"))).run.counts.before, 1);
+	assert.equal(forgetTold("my_homes", root), true);
+	claude.calls();
+	const next = await run(async ({ known }) => {
+		assert.equal(known(["a", "b"]).size, 0);
+		return page("a", "b")({} as never);
+	});
+	assert.equal(next.run.counts.kept, 2);
+	assert.deepEqual(asked(), [], "the verdicts stay");
+	assert.equal(forgetTold("my_homes", root), false);
 });
 
 test("--again judges what other rules judged, and says what the app must drop", async () => {
@@ -301,7 +338,12 @@ test("a conversation starts with what failed, what is old and what waits", async
 		throw new Error("the page moved");
 	});
 	writeNote("my_homes", "sam", failed.run, root);
-	assert.match(says() ?? "", /the last run failed: .*the page moved/);
+	assert.match(says() ?? "", /the last run failed on .*last\.json/);
+	assert.doesNotMatch(
+		says() ?? "",
+		/page moved/,
+		"it may be a stranger's words",
+	);
 	writeFileSync(join(root, ".data/work/my_homes/requests.json"), "2");
 	assert.match(says() ?? "", /2 requests waited/);
 	writeFileSync(join(root, ".data/work/my_homes/sam/last.json"), "{ half");

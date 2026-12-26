@@ -93,6 +93,22 @@ export const runSchema = z.strictObject({
 });
 export type Run = z.output<typeof runSchema>;
 
+/** The run once the app has left out `n` things that are not what it takes. */
+export const withoutRefused = (run: Run, n: number): Run =>
+	n
+		? {
+				...run,
+				counts: {
+					...run.counts,
+					kept: Math.max(0, run.counts.kept - n),
+					leftOut: { ...run.counts.leftOut, "not in a shape the app takes": n },
+				},
+			}
+		: run;
+
+/** What the app answers: which things it left out, by their place in the list, and what is wrong. */
+export type Taken = { taken: number; refused: { n: number; why: string }[] };
+
 /** What the computer sends: one run, for one person. */
 export const workSchema = z.strictObject({
 	person: z.string(),

@@ -17,6 +17,7 @@ import type { Entry } from "@lifewright/core/registry";
 
 import { askDoor } from "./door.ts";
 import { onlineAddress, refuseIfMovingElsewhere } from "./hosting.ts";
+import { forgetTold } from "./look.ts";
 import { lockDown } from "./personal.ts";
 import {
 	addressOf,
@@ -236,7 +237,13 @@ export function restore(
 		const now = await takeBackup(id, address, root);
 		const kept = keepAside(id, now, root);
 		await putBackup(id, address, text, root);
-		return { kept, before: rowsOf(now), rows: rowsOf(text) };
+		return {
+			kept,
+			before: rowsOf(now),
+			rows: rowsOf(text),
+			/** its worker had sent things that may be missing now */
+			resend: forgetTold(id, root),
+		};
 	});
 }
 

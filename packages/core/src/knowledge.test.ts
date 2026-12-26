@@ -76,6 +76,27 @@ test("a quote is the same words, whatever the typography, and never other words"
 	assert.ok(!holdsQuote(text, "..."));
 });
 
+test("a quote never cuts a number", () => {
+	for (const [text, quote] of [
+		["Take 0.5 grams of salt a day", "5 grams of salt a day"],
+		["Take 1,500 mg of it a day", "500 mg of it a day"],
+		["Take 1 500 mg of it a day", "500 mg of it a day"],
+		["Do 3–5 sets of it a week", "5 sets of it a week"],
+		["Mix 1/2 cup of it with water", "2 cup of it with water"],
+		["Mix 1½ cups of it with water", "½ cups of it with water"],
+		["Keep it at -20 degrees at home", "20 degrees at home"],
+		["Wake up at 10:30 in the morning", "30 in the morning"],
+		["It is worth 2.5", "it is worth 2"],
+	]) {
+		assert.ok(!holdsQuote(text, quote), quote);
+		assert.ok(holdsQuote(text, text), text);
+	}
+	assert.ok(holdsQuote("Do 3–5 sets, not more", "3-5 sets not more"));
+	assert.ok(holdsQuote("That was in 2020. 5 of them left", "5 of them left"));
+	assert.ok(holdsQuote("- 20 g of oats, dry", "20 g of oats"));
+	assert.ok(holdsQuote("In 2020, 500 of them left", "500 of them left"));
+});
+
 test("a quote in a script without spaces, with vowel signs, or cut by a line end", () => {
 	assert.ok(
 		holdsQuote("土が乾いたら、水を やります。", "乾いたら、水をやります"),

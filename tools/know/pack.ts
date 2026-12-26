@@ -14,7 +14,7 @@ import {
 	readText,
 	textFile,
 } from "./base.ts";
-import { check } from "./check.ts";
+import { check, quoteProblem } from "./check.ts";
 
 export const SYNTHESIS = "SYNTHESIS.md";
 
@@ -23,7 +23,8 @@ export const readSynthesis = (folder: string) => {
 	return existsSync(file) ? readFileSync(file, "utf8").trim() : "";
 };
 
-/** What can be read today, even when the work is not finished. `left` names what could not be. */
+/** What can be read today, even when the work is not finished. `left` names what is left out: a file that
+ * cannot be read, a statement whose quote is not in its text. */
 export function load(folder: string): { pack: KnowledgePack; left: string[] } {
 	const { data: subject, problems } = readSubject(folder);
 	if (!subject)
@@ -47,7 +48,9 @@ export function load(folder: string): { pack: KnowledgePack; left: string[] } {
 		}
 		const { about: _, ...head } = text.head;
 		pack.texts.push({ ...head, summary: data.summary });
-		pack.statements.push(...data.statements);
+		for (const s of data.statements)
+			if (quoteProblem(s, text.blocks)) left.push(s.id);
+			else pack.statements.push(s);
 	}
 	return { pack, left };
 }

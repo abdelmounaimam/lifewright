@@ -30,7 +30,7 @@ const NOT_YOURS =
 
 /** Pages that stand in front of a site. Their markers appear on no ordinary page. */
 const WALL =
-	/captcha-delivery\.com|_cf_chl_opt|px-captcha|_Incapsula_Resource|<title>\s*(?:Just a moment|Attention Required|Access denied|Pardon Our Interruption)|(?:verify|confirm|prove)(?: that)? you(?: are|['’]re) (?:a )?(?:human|not a robot)|unusual traffic from your/i;
+	/captcha-delivery\.com|_cf_chl_opt|px-captcha|_Incapsula_Resource|<title>\s*(?:Just a moment|Attention Required|Access denied|Pardon Our Interruption)|(?:verify|confirm|prove)(?: that)? you(?: are|['’]re) (?:a )?(?:human|not a robot)(?=\s*(?:[.!?:<]|by\b|to\b|before\b|$))|unusual traffic from your/i;
 /** Words that an ordinary page may hold too: they count when the answer is not what was expected. */
 const MAYBE_WALL = /captcha|are you a robot|not a robot|turnstile/i;
 const HUMAN = "a page that asks for a human";
@@ -120,6 +120,8 @@ const REAL: World = {
 };
 
 export const folderOf = (site: string) => join("clients", site);
+export const isSite = (name: string) =>
+	/^[a-z][a-z0-9-]*$/.test(name) && name !== "list";
 const stateFile = (site: string) => join(folderOf(site), "state.json");
 export const sessionFile = (site: string) =>
 	join(folderOf(site), "session.json");
@@ -331,12 +333,16 @@ export function clientIn<R extends Reads>(world: World, d: Definition<R>) {
 				throw new Refusal(
 					`${site}, read "${name}": a POST says why it is only a read.`,
 				);
-			const { query } = (post?.post ?? {}) as { query?: unknown };
-			if (typeof query === "string" && /^\s*mutation\b/.test(query))
+			const url = new URL(address);
+			if (
+				[...textsIn(post?.post), ...url.searchParams.values()].some((text) =>
+					MUTATION.test(text),
+				)
+			)
 				throw new Refusal(
 					`${site}, read "${name}": this would change something on the site. A client only reads.`,
 				);
-			text = await get(new URL(address), post?.post);
+			text = await get(url, post?.post);
 			return shape.parse(parsed(text));
 		};
 		ask.leaveOut = (reason, count = 1) => {
@@ -427,7 +433,7 @@ function refuseWrong(
 	const wrong = (what: string) => {
 		throw new Refusal(`clients/${d.site}/client.ts: ${what}`);
 	};
-	if (!/^[a-z][a-z0-9-]*$/.test(d.site) || d.site === "list")
+	if (!isSite(d.site))
 		wrong("`site` is a word in small letters, the name of its folder.");
 	for (const name of Object.keys(d.reads)) {
 		if (TAKEN.includes(name)) wrong(`a read cannot be called "${name}".`);
@@ -499,12 +505,20 @@ function parsed(text: string): unknown {
 
 const isPage = (text: string) => /^\s*</.test(text);
 
-/** [] and "", and { items: [], next: null } as well. */
+/** GraphQL that writes, wherever it is in a request: after a comment, in a batch, in a form. */
+const MUTATION = /\bmutation\b[^{}]*\{/;
+
+function textsIn(body: unknown): string[] {
+	if (typeof body === "string") return [body];
+	if (body instanceof URLSearchParams) return [...body.values()];
+	return body && typeof body === "object"
+		? Object.values(body).flatMap(textsIn)
+		: [];
+}
+
+/** [] and "", and { items: [], total: 0, more: false } as well. */
 const isEmpty = (data: unknown): boolean =>
-	data === undefined ||
-	data === null ||
-	data === "" ||
-	(typeof data === "object" && Object.values(data).every(isEmpty));
+	!data || (typeof data === "object" && Object.values(data).every(isEmpty));
 
 /** The field, never its value: an answer may hold something private. */
 function whatBroke(e: unknown) {

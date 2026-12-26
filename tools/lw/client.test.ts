@@ -121,6 +121,11 @@ test("the recording goes when the doctor is satisfied; forget keeps what the sit
 		!existsSync(local("session.json")) && !existsSync(local("browser")),
 	);
 	assert.ok(existsSync(local("state.json")));
+	copy.write("life/diary.md", "Mine.");
+	for (const name of ["../..", "..", ".", "", "shp"])
+		assert.throws(() => forget(name, copy.root), /nothing was deleted/, name);
+	assert.ok(existsSync(join(copy.root, "life/diary.md")));
+	assert.ok(existsSync(local("state.json")));
 });
 
 test("check: only the kit, nothing private, nothing recorded, a README with a day", async () => {

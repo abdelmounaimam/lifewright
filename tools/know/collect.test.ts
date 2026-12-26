@@ -336,6 +336,27 @@ test("a web page is read once; one that gives nothing is not counted as read", a
 	pages["https://example.org/pots"] = pages["https://example.com/pots"];
 	await add(folder, ["https://example.org/pots"], {}, () => {}, web);
 	assert.deepEqual(textIds(folder), ["pots", "pots-2"]);
+	// a site that sends into the network of the house
+	for (const to of ["http://192.168.1.1/", "http://[::1]/", "http://nas/"]) {
+		pages["https://example.com/moved"] = () =>
+			new Response(null, { status: 302, headers: { location: to } });
+		let said = "";
+		const say = (text: string) => (said += text);
+		await add(folder, ["https://example.com/moved"], {}, say, web);
+		assert.match(said, /network at home/);
+	}
+	// a part of a long page that was lost comes back, alone
+	const book = "https://example.com/book";
+	pages[book] = () =>
+		new Response(`<title>Book</title>${`<p>${long}</p>`.repeat(500)}`, {
+			headers: { "content-type": "text/html" },
+		});
+	const parts = (await add(folder, [book], {}, () => {}, web)).added;
+	assert.ok(parts > 1);
+	rmSync(join(folder, "texts", "book-02.md"));
+	const again = await add(folder, [book], {}, () => {}, web);
+	assert.equal(again.added, 1);
+	assert.ok(textIds(folder).includes("book-02"));
 });
 
 test("a file: who wrote it must be known, and other words never replace a text in silence", async () => {

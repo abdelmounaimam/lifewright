@@ -27,13 +27,27 @@ export const joinWords = (a: string, b: string) =>
 		? a + b
 		: `${a} ${b}`;
 
+const isDigit = (c = "") => /\p{N}/u.test(c);
+
+/** What stands between two words: a space, unless it is part of a number. 0.5 holds no 5, 3-5 no 5, -20 no 20. */
+function between(marks: string, at: number, whole: string) {
+	if (!isDigit(whole[at + marks.length])) return " ";
+	if (isDigit(whole[at - 1]) && /^[.,٫٬:/\u2044]$/.test(marks))
+		return marks.replace("\u2044", "/");
+	if (isDigit(whole[at - 1]) && /^[-\u2010-\u2015\u2212]$/.test(marks))
+		return "-";
+	return /(?:^|[\s(])[-\u2212]$/.test(marks) && !isDigit(whole[at - 1])
+		? " -"
+		: " ";
+}
+
 /** The same words give the same text, whatever the case, punctuation, line ends and hidden characters. */
 export const plain = (text: string) =>
 	text
 		.normalize("NFKC")
 		.toLowerCase()
 		.replace(/\p{Cf}/gu, "")
-		.replace(/[^\p{L}\p{M}\p{N}\p{Sc}%]+/gu, " ")
+		.replace(/[^\p{L}\p{M}\p{N}\p{Sc}%]+/gu, between)
 		.replaceAll(" %", "%")
 		.trim()
 		.replace(spaceBetweenSpaceless, "");
@@ -53,6 +67,12 @@ export function holdsQuote(text: string, quote: string) {
 		at = inside.indexOf(wanted, at + 1)
 	) {
 		const end = at + wanted.length;
+		// "1 500" holds no 500 either
+		if (
+			/(?:^|\D)\d{1,3} $/.test(inside.slice(0, at)) &&
+			/^\d{3}(?!\d)/.test(wanted)
+		)
+			continue;
 		if (
 			!cut(inside.slice(at - 1, at), wanted[0]) &&
 			!cut(wanted.slice(-1), inside.slice(end, end + 1))

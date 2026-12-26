@@ -214,6 +214,15 @@ test("the check lets nothing pass that was not said, there, by that voice", asyn
 	writeFileSync(inside("statements", "late.json"), '{"version": 1');
 	assert.match(await run("check", "plants"), /not JSON/);
 
+	const invented = second();
+	invented.statements[0].quote = "Water every pot on Monday, a full litre";
+	put(first());
+	put(invented);
+	const found = await run("search", "plants", "water", "pots");
+	assert.doesNotMatch(found, /\(late#1\)$/m);
+	assert.match(found, /left out/);
+	await assert.rejects(run("quote", "plants", "late#1"), /proves nothing/);
+
 	put(first());
 	put(second());
 	const said = await run("check", "plants");

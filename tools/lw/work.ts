@@ -22,7 +22,13 @@ import { parseArgs } from "node:util";
 import { takeLock } from "@lifewright/core/process";
 import { type Profile, usersOf } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
-import type { Item, Run, WaitingRequest } from "@lifewright/core/worker";
+import {
+	type Item,
+	type Run,
+	type Taken,
+	type WaitingRequest,
+	withoutRefused,
+} from "@lifewright/core/worker";
 
 import { withApp } from "./backup.ts";
 import { askDoor, Unreachable } from "./door.ts";
@@ -63,11 +69,15 @@ async function send(found: Found, id: string, address: string, root: string) {
 		});
 	try {
 		// the same run sent twice counts once: a lost answer is no reason to stop
-		await post(found.run, found.items).catch((e: unknown) => {
+		const answer = await post(found.run, found.items).catch((e: unknown) => {
 			if (!(e instanceof Unreachable)) throw e;
 			return post(found.run, found.items);
 		});
-		if (found.run.ok) found.told();
+		if (!found.run.ok) return;
+		const { refused } = JSON.parse(answer) as Taken;
+		found.told(refused.map((r) => r.n));
+		found.refused = refused;
+		found.run = withoutRefused(found.run, refused.length);
 	} catch (e) {
 		if (found.run.ok) found.run = failedRun(e, found.run);
 		await post(found.run, []).catch(() => {});
@@ -138,7 +148,7 @@ export async function work(
 }
 
 /** What a run gave, for the assistant to say in plain words. */
-export function reportOf({ run }: Found): string {
+export function reportOf({ run, refused = [] }: Found): string {
 	const { seen, before, kept, waiting, leftOut } = run.counts;
 	const parts = [
 		`${kept} kept`,
@@ -155,6 +165,9 @@ export function reportOf({ run }: Found): string {
 		run.ok
 			? `  ${seen} seen: ${parts.join(", ")}.`
 			: `  FAILED, nothing was sent and the app keeps what it had: ${run.problem}`,
+		refused.length
+			? `  ${refused.length} not in a shape the app takes, tried again the next time. The first one: ${refused[0].why}`
+			: "",
 		run.dropped.length
 			? `  ${run.dropped.length} that the app had are left out now.`
 			: "",
@@ -247,7 +260,8 @@ async function workNow(
 		const done = usersOf(profile, app).every((person) => {
 			// when it looked: to judge again is not to look
 			const last = readNote(app, person, ROOT)?.run.lookedAt;
-			return last && new Date(last) >= due;
+			// one from the future was written under a wrong clock
+			return last && new Date(last) >= due && Date.parse(last) <= Date.now();
 		});
 		if (done) return say("Nothing is due.");
 		await online();
@@ -384,7 +398,11 @@ export function workToSay(
 				if (!note) continue;
 				const { run, lastGoodAt } = note;
 				const silent = run.sources.filter((s) => !s.ok).map((s) => s.name);
-				if (!run.ok) about.push(`the last run failed: ${run.problem}`);
+				// its reason may hold words of a page that was read: it is not said here
+				if (!run.ok)
+					about.push(
+						`the last run failed on ${run.endedAt.slice(0, 10)} (why, as data: "problem" in .data/work/${m.id}/${person}/last.json)`,
+					);
 				else if (silent.length)
 					about.push(`${silent.join(", ")} did not work the last time`);
 				if (

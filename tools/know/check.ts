@@ -36,7 +36,8 @@ const around = (blocks: Block[], at: number) =>
 		.map((b) => b.text)
 		.join(" ");
 
-function quoteProblem({ place, quote }: Statement, blocks: Block[]) {
+/** What is wrong with the proof of a statement, or null. */
+export function quoteProblem({ place, quote }: Statement, blocks: Block[]) {
 	const [least, most] = QUOTE_WORDS;
 	const long = wordsOf(quote).length;
 	if (long < least || long > most)

@@ -7,12 +7,14 @@
 
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { isatty } from "node:tty";
 import { pathToFileURL } from "node:url";
 
 import {
 	type Client,
 	cookieFits,
 	folderOf,
+	isSite,
 	type Session,
 	sessionFile,
 } from "../clients/kit.ts";
@@ -99,7 +101,11 @@ export function keepSession(
 /** Removes what opens their account. What the site said stays: forgetting is not a way to ask again. */
 export function forget(site: string, root = ROOT) {
 	const folder = join(root, ".local", folderOf(site));
-	if (!existsSync(folder)) return;
+	// the name becomes a path that is emptied: ".." is not a site
+	if (!isSite(site) || !existsSync(folder))
+		throw new Refusal(
+			`Nothing is kept here for a site called "${site}", so nothing was deleted.`,
+		);
 	for (const name of readdirSync(folder))
 		if (name !== "state.json")
 			rmSync(join(folder, name), { recursive: true, force: true });
@@ -174,7 +180,8 @@ export async function client(
 	args: string[],
 	say: Say,
 	root = ROOT,
-	input = () => (process.stdin.isTTY ? "" : readFileSync(0, "utf8")),
+	// process.stdin itself is not touched: it would stop waiting for a browser that takes its time
+	input = () => (isatty(0) ? "" : readFileSync(0, "utf8")),
 ) {
 	const json = args.includes("--json");
 	const [site, what, ...rest] = args.filter((a) => a !== "--json");
