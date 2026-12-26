@@ -26,6 +26,7 @@
     "./legal": "./src/client/legal.tsx",
     "./screen": "./src/client/screen.ts",
     "./settings": "./src/settings/index.ts",
+    "./worker": "./src/worker.ts",
     "./testing": "./src/testing.ts",
     "./ts-hooks": "./scripts/ts-hooks.mjs"
   },

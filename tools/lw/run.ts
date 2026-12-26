@@ -155,6 +155,8 @@ export function sourcesOf(entry: Entry, root = ROOT): string {
 		for (const file of names.sort((a, b) => (a.name < b.name ? -1 : 1))) {
 			if (NOT_SOURCES.has(file.name) || NOT_BUILT.test(file.name)) continue;
 			const inside = `${path}/${file.name}`;
+			// it runs on the computer, never in the app
+			if (inside === `${entry.path}/worker`) continue;
 			if (file.isDirectory()) read(inside);
 			else if (file.isFile())
 				hash

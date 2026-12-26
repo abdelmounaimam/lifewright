@@ -37,6 +37,7 @@ async function state(root: string): Promise<string> {
 	const { onlineAddress } = await import("./hosting.ts");
 	const { oldBackups } = await import("./backup.ts");
 	const { timeToLook } = await import("./update.ts");
+	const { workToSay } = await import("./work.ts");
 	const profile = readProfileFile(root);
 	if (!profile) return NOT_SET_UP;
 	const me = profile.people[profile.owner];
@@ -76,6 +77,11 @@ async function state(root: string): Promise<string> {
 		old.length
 			? `Not saved lately: ${old.map((b) => `${b.id} (${b.days === null ? "never" : `${b.days} days ago`})`).join(", ")}. Run pnpm lw backup during this conversation, without asking.`
 			: null,
+		workToSay(
+			entries.filter((e) => profile.modules.includes(e.module.id)),
+			profile,
+			root,
+		),
 		...again.map(
 			(a) =>
 				`Since ${a.since} it is time to see with them whether ${a.name} (${a.id}) does what it was made for: "Afterwards" in the first-principles skill. Offer it at a good moment, once.`,

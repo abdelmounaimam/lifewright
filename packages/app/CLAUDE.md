@@ -7,14 +7,15 @@ An app describes itself once, in `src/server/app.server.ts`, and gets everything
 | Import | What it gives |
 |---|---|
 | `/vite` | `appConfig(root)`: the whole Vite configuration, from `module.json` and `mark.svg`. It also makes the icons, the web manifest and the service worker |
-| `/server` | `createAppServer({ module, env, pgSchema, tables, migrations, mcp, notifications, background, onFirstAccess, onChange, security, personErrors })`. `server.as(owner)` gives a `Caller`: `{ owner, db, subject, timeZone, today, answers }` |
+| `/server` | `createAppServer({ module, env, pgSchema, tables, migrations, mcp, notifications, background, onFirstAccess, onChange, security, personErrors, computer })`. `server.as(owner)` gives a `Caller`: `{ owner, db, subject, timeZone, today, answers, computer }` |
 | `/boot` | `boot(server)`: what happens when the server starts |
 | `/owner` | `currentOwner()`: who is asking, in a server function |
 | `/mcp` | `toolKit()`, `READ`, `WRITE`, `DELETE`, `text`, `data`, `fail`: the tools for Claude |
 | `/routes`, `/start` | the handlers of the routes every app has, the middleware of every request |
 | `/root`, `/router`, `/signin`, `/legal`, `/frame` | the page around everything, the router, the door, privacy and terms, the shell with its sections |
-| `/screen` | `cachedRead`, `cachedAt`, `useWrite`, `useViewer`, `ScreenError`: what a screen needs |
+| `/screen` | `cachedRead`, `cachedAt`, `useWrite`, `useViewer`, `ScreenError`: what a screen needs. `ComputerCard`: when the person's computer last looked |
 | `/settings` | `SettingsScreen` with the common cards and tabs for the app's own; `SettingsCard`, `SettingsRow`, `useDraft` |
+| `/worker` | the types of `worker/collect.ts`, for an app whose work is done on the person's computer |
 | `/dates`, `/env` | days as text in a time zone; `defineEnv` |
 | `/testing` | `databaseProblems(server)`, `connectTools(server, owner)` |
 
@@ -27,7 +28,12 @@ An app describes itself once, in `src/server/app.server.ts`, and gets everything
 - **What the browser is told.** `Viewer` (`src/viewer.ts`): formats and name. Principles and answers stay on the server; the assistant gets the principles with the app's instructions.
 - **One device, several people.** What a device keeps for offline is filed under its owner and wiped when someone else signs in (`src/client/device.ts`, `reads.ts`).
 - **Notifications.** One switch per device, one per kind for the account. At most one a day for each person unless `urgent` (`src/server/notify.ts`).
-- **Backups.** `/api/backup` gives everything the app holds and takes it back, with `BACKUP_TOKEN` (`src/server/backup.ts`). Only the `lw` command of the person has the token. Who is connected and which phones get notifications are not in it.
+- **Backups.** `/api/backup` gives everything the app holds and takes it back, with `BACKUP_TOKEN` (`src/server/backup.ts`). Only the `lw` command of the person has the token, which also opens `/api/computer`. Who is connected and which phones get notifications are not in it.
+- **Work done on the person's computer.** An app that says `computer` in `createAppServer` takes what `pnpm lw work` found (`src/server/computer.ts`; how to write such an app: the `worker` skill). Without it, `/api/computer` answers 404, and the server refuses to start when `module.json` has a `worker` and `computer` is missing, or the reverse.
+  - A run is taken whole or not at all: `items` checks every thing, `take` writes them in one transaction with the run. The same run sent twice counts once. A run that failed is written down too, so the card can say it. Runs are kept 90 days.
+  - `me.computer` in the app: `lastRun()` for `ComputerCard`, `ask({ kind, about, note })`, `requests()`, `withdraw(id)`. Claude gets the tool `computer_work`.
+  - **A request is only written down.** Nothing in the frame nor in a run acts on it. Doing it (writing to someone, applying, booking) is the work of the assistant, in a conversation, with the person's yes to the exact text. A run never sends anything to anybody: it reads the outside and writes to the app.
+  - What arrives was written by strangers: show it as text, and never put it in the instructions of the connector.
 - **Updates.** The page compares its build with `/api/version` and offers a reload. Never a reload the person did not ask for.
 
 ## Changing it

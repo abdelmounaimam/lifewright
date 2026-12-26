@@ -15,6 +15,8 @@ export const SERVER_FN_MAX = 64 * 1024;
 export const MCP_MAX = 256 * 1024;
 /** A whole backup coming back: read only once its token is checked. */
 export const BACKUP_MAX = 200 * 1024 * 1024;
+/** What a run on the person's computer found: read only once its token is checked. */
+export const COMPUTER_MAX = 20 * 1024 * 1024;
 /** Anything else. */
 export const DEFAULT_MAX = 1024 * 1024;
 

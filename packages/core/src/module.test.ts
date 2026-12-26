@@ -55,17 +55,19 @@ test("a module says what it is and what it asks", () => {
 test("kinds, app and worker agree", () => {
 	assert.deepEqual(invalid({ app: null }), ["app"]);
 	assert.deepEqual(invalid({ kinds: ["app", "worker"] }), ["worker"]);
-	assert.deepEqual(
-		invalid({
-			kinds: ["app", "worker"],
-			worker: {
-				skill: "job-scout",
-				does: "Reads offers.",
-				staleAfterHours: 48,
-			},
-		}),
-		["worker.skill"],
-	);
+	const worker = { does: "Reads offers.", staleAfterHours: 48 };
+	assert.equal(invalid({ kinds: ["app", "worker"], worker }), undefined);
+	assert.deepEqual(invalid({ kinds: ["worker"], app: null, worker }), [
+		"worker",
+	]);
+	for (const reasons of [["too far", "too far"], ["keep"]])
+		assert.deepEqual(
+			invalid({
+				kinds: ["app", "worker"],
+				worker: { ...worker, judge: { atMost: 40, reasons } },
+			}),
+			["worker.judge.reasons"],
+		);
 });
 
 test("a question asked twice or with an impossible default is refused", () => {

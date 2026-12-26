@@ -6,6 +6,7 @@ export {
 	type BodyLimitOptions,
 	type BodyLimits,
 	carriesBody,
+	COMPUTER_MAX,
 	createBodyLimits,
 	DEFAULT_MAX,
 	type HandlerType,

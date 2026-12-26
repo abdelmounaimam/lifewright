@@ -98,8 +98,8 @@ export const PROFILE = profileSchema.parse({
 	},
 });
 
-export const exampleApp = (
-	options: Partial<AppServerOptions<typeof tables>> = {},
+export const exampleApp = <Item = unknown>(
+	options: Partial<AppServerOptions<typeof tables, Item>> = {},
 ) =>
 	createAppServer({
 		module: MODULE,

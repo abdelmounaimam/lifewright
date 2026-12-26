@@ -50,6 +50,8 @@ The checks of the whole repository (`npx vp check` at the root) must stay clean 
 
 **Add a tool.** An entry in `TOOLS`. Write the description for the model: what it does, when to use it, how to undo it. Mark it `READ`, `WRITE` or `DELETE`. Return one sentence a person could hear, then the data.
 
+**Add work done on their computer.** Things found outside (offers, homes, prices), read and sorted there, then sent here: the `worker` skill of the repository.
+
 **Add a setup question.** An entry in `questions` of `module.json`. Its answer is in `me.answers`, or its default.
 
 **Add a variable.** Declare it in `src/env.server.ts`, then read it with `appEnv.get("NAME")`.
