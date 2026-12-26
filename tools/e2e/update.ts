@@ -121,11 +121,11 @@ try {
 	smoke("--write", "add_entry", '{"body":"planted basil"}');
 	expect(lw(mine, "update").includes("Nothing new"), "nothing new yet");
 
-	// a good version: another table in every app, and an app more, next to theirs in the list of packages
+	// a good version: another index in every app, and an app more, next to theirs in the list of packages
 	change(
 		"packages/app/src/server/migrations.ts",
 		"];\n\n/** The frame's migrations",
-		'\t{ name: "0099_new.sql", sql: "CREATE TABLE new_things (owner text NOT NULL);" },\n];\n\n/** The frame\'s migrations',
+		'\t{ name: "0099_new.sql", sql: "CREATE INDEX new_idx ON app_meta (updated_at);" },\n];\n\n/** The frame\'s migrations',
 	);
 	run(project, "pnpm", ["install", "--frozen-lockfile", "--prefer-offline"]);
 	lw(
@@ -161,7 +161,7 @@ try {
 		readFileSync(join(mine, "backups", "my_garden.ndjson"), "utf8");
 	expect(
 		saved().includes("planted basil") && saved().includes("0099_new.sql"),
-		"their data is there, in the new tables",
+		"their data is there, in the new version",
 	);
 	expect(git(mine, "status", "--porcelain") === "", "everything is committed");
 	expect(lw(mine, "update").includes("Nothing new"), "it is up to date");
