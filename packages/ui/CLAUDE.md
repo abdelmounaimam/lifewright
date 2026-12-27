@@ -58,7 +58,7 @@ A tap on a tab shows the next page at once: its content when it is loaded, its s
 - `tools/instant-tabs/instant-tabs.test.mjs` checks the router, the skeletons, the route files and the prefetch in the sources of every app. It finds the sections in the app's `src/routes/_app.tsx`.
 
 ### Live refresh
-`AppShell live={{ url, refresh? }}`, a constant object, reads the screen's data again when the server says it changed (`packages/platform/CLAUDE.md`, Live screens). Without `refresh`, it runs the route loaders again.
+`AppShell live={{ url, refresh?, onRefused? }}`, a constant object, reads the screen's data again when the server says it changed (`packages/platform/CLAUDE.md`, Live screens). Without `refresh`, it runs the route loaders again. `onRefused` is where the app checks that someone is still signed in.
 
 ## Rules
 - **Nothing that belongs to one app**: no app name, route, storage key or product text.

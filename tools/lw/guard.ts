@@ -17,12 +17,13 @@ import {
 	existsSync,
 	mkdirSync,
 	readFileSync,
+	realpathSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { neverPublic, PERSONAL, personalFiles } from "./personal.ts";
-import { git as run, list, read, Refusal, ROOT } from "./shell.ts";
+import { findProgram, git as run, list, read, Refusal, ROOT } from "./shell.ts";
 
 export type Visibility = "private" | "public" | "unknown";
 
@@ -134,29 +135,58 @@ const objectsOf = (args: string[], root: string) => {
 	);
 };
 
+const THEIRS = PERSONAL.map((f) => `:(icase,top)${f}`);
+
 /** What is sent, and that a personal folder of this copy has too, in any version. */
 function underAnotherName(sent: string, root: string): string[] {
-	const theirs = objectsOf(
-		["--all", "--", ...PERSONAL.map((f) => `:(icase,top)${f}`)],
-		root,
-	);
+	const theirs = objectsOf(["--all", "--", ...THEIRS], root);
 	if (!theirs.size) return [];
-	// what they began from is no secret
-	const ours = objectsOf(
-		["--all", "--", ":(top)templates", ":(top)tools", ":(top).claude"],
-		root,
-	);
+	const isOurs = copiesOfTheProject(root);
 	const found: string[] = [];
 	for (const [id, path] of objectsOf([sent], root)) {
 		const from = theirs.get(id);
-		if (!from || !personalFiles([from]).length || ours.has(id)) continue;
+		if (!from || !personalFiles([from]).length) continue;
 		if (git(["cat-file", "-t", id], root) !== "blob") continue;
-		if (Number(git(["cat-file", "-s", id], root)) <= SHORT) continue;
+		if (Number(git(["cat-file", "-s", id], root)) <= SHORT || isOurs(id))
+			continue;
 		found.push(`${path} (it is ${from})`);
 		// enough to refuse, and to say why
 		if (found.length === 20) break;
 	}
 	return found;
+}
+
+/**
+ * Whether a file of a personal folder is only a copy of one of the project: a licence, a .gitignore, a template
+ * they began from. It is, when the same content was outside of those folders before each commit that put it
+ * there, and stayed. A note that goes the other way was in their folder first, or came in both at once; one
+ * that was moved there because it is private did not stay.
+ */
+function copiesOfTheProject(root: string) {
+	const trees = new Map<string, Set<string>>();
+	const outside = (commit: string) => {
+		let ids = trees.get(commit);
+		if (!ids) {
+			ids = new Set();
+			for (const line of list(git(["ls-tree", "-r", "-z", commit], root))) {
+				const [about, path = ""] = line.split("\t");
+				if (!neverPublic([path]).length) ids.add(about.split(" ")[2]);
+			}
+			trees.set(commit, ids);
+		}
+		return ids;
+	};
+	return (id: string) => {
+		const said = git(
+			["log", "--all", "--format=%H", `--find-object=${id}`, "--", ...THEIRS],
+			root,
+		);
+		const commits = (said ?? "").split("\n").filter(Boolean);
+		return (
+			commits.length > 0 &&
+			commits.every((c) => outside(c).has(id) && outside(`${c}^`).has(id))
+		);
+	};
 }
 
 const unreadable = () =>
@@ -191,50 +221,148 @@ export async function guardPush(
 }
 
 const MARK = "# The guard of Lifewright (tools/lw/guard.ts)";
-const HOOK = `#!/bin/sh
-${MARK}: nothing personal goes to a public repository.
-exec node "$(git rev-parse --git-common-dir)/lifewright/pre-push.ts" "$@"
-`;
 const PARTS = ["guard.ts", "personal.ts", "shell.ts", "pre-push.ts"];
+/** What a pre-push hook of someone else calls to have both. */
+const CALL =
+	'"$(git rev-parse --git-common-dir)/lifewright/pre-push" "$@" || exit 1';
 
-/** Puts the guard in place, or brings it up to date. Returns what prevents it, null when it is on. */
+const quoted = (path: string) =>
+	`'${path.replaceAll("\\", "/").replaceAll("'", `'\\''`)}'`;
+
+/**
+ * The guard as a program. A desktop git client starts it with a short list of folders, without those where this
+ * computer has Node and gh: they are written here. Without any Node nothing proves what is in the push, and a
+ * leak cannot be taken back: it is refused, with the way to repair it.
+ */
+function guardScript() {
+	const gh = findProgram("gh");
+	return `#!/bin/sh
+${MARK}: nothing personal goes to a public repository.
+${gh ? `PATH="$PATH":${quoted(dirname(gh))}\n` : ""}for node in ${quoted(process.execPath)} "$(command -v node)"; do
+	if [ -n "$node" ] && [ -x "$node" ]; then
+		exec "$node" "$(git rev-parse --git-common-dir)/lifewright/pre-push.ts" "$@"
+	fi
+done
+echo "Push stopped, nothing was sent: the guard that keeps personal files out of public repositories needs Node, and this computer has none where git looks. To repair it: install Node (https://nodejs.org), then run in this folder: node tools/lw/lw.ts doctor" >&2
+exit 1
+`;
+}
+
+/** The hook where nobody else has one. */
+const HOOK = `#!/bin/sh
+${MARK}
+exec "$(git rev-parse --git-common-dir)/lifewright/pre-push" "$@"
+`;
+
+/** The hooks that git runs on the computer of a person, and that change nothing by being there. */
+const NAMES = [
+	"applypatch-msg",
+	"commit-msg",
+	"post-applypatch",
+	"post-checkout",
+	"post-commit",
+	"post-merge",
+	"post-rewrite",
+	"pre-applypatch",
+	"pre-auto-gc",
+	"pre-commit",
+	"pre-merge-commit",
+	"pre-push",
+	"pre-rebase",
+	"prepare-commit-msg",
+];
+
+/** A hook that goes on to theirs. Where that is, is asked each time: they may change it. */
+const chained = (name: string) => `#!/bin/sh
+${MARK}: then the hooks that were there before.
+theirs=$(git config --type=path --show-scope --get-all core.hooksPath | grep -v '^local' | tail -n 1 | cut -f 2-)
+theirs="\${theirs:-$(git rev-parse --git-common-dir)/hooks}/${name}"
+${
+	name === "pre-push"
+		? `lines=$(cat)
+lines() { [ -z "$lines" ] || printf '%s\\n' "$lines"; }
+lines | "$(git rev-parse --git-common-dir)/lifewright/pre-push" "$@" || exit 1
+[ -x "$theirs" ] || exit 0
+lines | "$theirs" "$@"`
+		: `[ -x "$theirs" ] || exit 0
+exec "$theirs" "$@"`
+}
+`;
+
+/**
+ * Puts the guard in place, or brings it up to date. Returns what prevents it, null when it is on. Nobody loses a
+ * hook by it:
+ *   nothing there               a pre-push in the hooks of this copy
+ *   hooks for the whole         hooks of our own, that go on to theirs. A setting of this copy leads git to
+ *   computer, or a pre-push     them, and what the person has is not touched
+ *   a setting of this copy      it is theirs, and it stays. The guard is off until their pre-push calls it
+ */
 export function installGuard(root = ROOT): string | null {
-	const common = run(
-		["rev-parse", "--path-format=absolute", "--git-common-dir"],
-		root,
-	);
+	const path = (...args: string[]) =>
+		run(["rev-parse", "--path-format=absolute", ...args], root);
+	const common = path("--git-common-dir");
 	if (!common) return "this folder is not a git repository";
-	const hooks = join(common, "hooks");
-	const hook = join(hooks, "pre-push");
-	if (existsSync(hook) && !readFileSync(hook, "utf8").includes(MARK))
-		return `another program has its own ${hook}: join the two by hand`;
-
 	const home = join(common, "lifewright");
-	mkdirSync(home, { recursive: true });
-	mkdirSync(hooks, { recursive: true });
+	const plain = join(common, "hooks");
+	const chain = join(home, "hooks");
+	mkdirSync(chain, { recursive: true });
+	mkdirSync(plain, { recursive: true });
 	for (const part of PARTS)
 		put(
 			join(home, part),
 			readFileSync(join(import.meta.dirname, part), "utf8"),
 		);
 	put(join(home, "package.json"), '{"type":"module"}\n');
-	put(hook, HOOK);
-	chmodSync(hook, 0o755);
-	const used = () =>
-		run(["rev-parse", "--path-format=absolute", "--git-path", "hooks"], root);
-	// a setting of the whole computer sends git to other hooks: this copy uses its own
-	if (used() !== hooks)
-		run(["config", "--local", "core.hooksPath", hooks], root);
-	const now = used();
-	return now === hooks
-		? null
-		: `a setting of git (core.hooksPath) sends it to other hooks: ${now}`;
+	put(join(home, "pre-push"), guardScript(), 0o755);
+
+	const used = () => path("--git-path", "hooks") ?? "";
+	const setting = run(["config", "--local", "--get", "core.hooksPath"], root);
+	// made by this file, today or in a version that did not chain, here or before the folder was moved
+	const ours =
+		setting !== null &&
+		([plain, chain].some((p) => same(p, setting)) ||
+			(/\/\.git\/(?:lifewright\/)?hooks\/?$/.test(setting) &&
+				!existsSync(setting)));
+	if (setting === null || ours) {
+		const elsewhere = (
+			run(["config", "--show-scope", "--get-all", "core.hooksPath"], root) ?? ""
+		)
+			.split("\n")
+			.some((line) => /^(?:system|global)\t/.test(line));
+		const hook = join(plain, "pre-push");
+		const isFree =
+			!existsSync(hook) || readFileSync(hook, "utf8").includes(MARK);
+		const wanted = elsewhere || !isFree ? chain : null;
+		if (wanted)
+			for (const name of NAMES) put(join(chain, name), chained(name), 0o755);
+		else put(hook, HOOK, 0o755);
+		// written only when it changes: between two settings a push would find no guard
+		if (setting !== wanted)
+			run(
+				wanted
+					? ["config", "--local", "core.hooksPath", wanted]
+					: ["config", "--local", "--unset-all", "core.hooksPath"],
+				root,
+			);
+		if (same(used(), wanted ?? plain)) return null;
+	}
+	// theirs: a setting of this copy, or a stronger one, of a worktree or of the command
+	const mine = join(used(), "pre-push");
+	if (existsSync(mine) && readFileSync(mine, "utf8").includes(CALL))
+		return null;
+	return `this copy has its own setting of git hooks (core.hooksPath), and it was left as it is: ${used()}. To have both, write this line at the top of ${mine}, after "#!/bin/sh", and make the file executable: ${CALL}`;
 }
 
+const same = (one: string, other: string) => {
+	const real = (p: string) => (existsSync(p) ? realpathSync(p) : resolve(p));
+	return real(one) === real(other);
+};
+
 /** Written only when it changes: this runs with every command, and a push may be reading it. */
-function put(file: string, text: string) {
+function put(file: string, text: string, mode?: number) {
 	if (!existsSync(file) || readFileSync(file, "utf8") !== text)
 		writeFileSync(file, text);
+	if (mode) chmodSync(file, mode);
 }
 
 /** The guard, put in place by the way of another command, and what to say when it is off. A folder without git

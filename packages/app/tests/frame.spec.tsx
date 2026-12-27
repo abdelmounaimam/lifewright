@@ -19,11 +19,15 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { AccessGate } from "../src/client/access-gate";
 import { knownViewer, rememberViewer } from "../src/client/device";
 import { AppFrame } from "../src/client/frame";
+import { getViewer } from "../src/client/session";
 import { endSessionIf } from "../src/client/states";
 import { UpdatePrompt } from "../src/client/update-prompt";
 import { useWrite } from "../src/client/write";
 import { UnsavedProvider, useDraft } from "../src/settings/unsaved";
-import { NOBODY } from "../src/viewer";
+import { NOBODY, type Viewer } from "../src/viewer";
+
+// its two sides, browser and server, are told apart by the build of an app, which there is none of here
+vi.mock("../src/client/session", () => ({ getViewer: vi.fn() }));
 
 const ALEX = { ...NOBODY, label: "alex", name: "Alex" };
 const NAV = [
@@ -182,6 +186,55 @@ describe("the shell", () => {
 		expect(await screen.findByText("The door")).toBeTruthy();
 		expect(router.state.location.search).toEqual({ redirect: "/" });
 		expect(knownViewer()).toBe(null);
+	});
+});
+
+describe("a session ended elsewhere, on an app left open", () => {
+	const sources: { readyState: number; onerror: (() => void) | null }[] = [];
+	/** The server refuses the live stream: signed out, or it is starting again. */
+	async function refused(viewer: () => Promise<Viewer | null>) {
+		vi.mocked(getViewer).mockImplementation(viewer);
+		class Source extends EventTarget {
+			static readonly CLOSED = 2;
+			readyState = 1;
+			onerror: (() => void) | null = null;
+			constructor() {
+				super();
+				sources.push(this);
+			}
+			close() {
+				this.readyState = 2;
+			}
+		}
+		vi.stubGlobal("EventSource", Source);
+		const router = await app(<h1>My log</h1>, (c) => (
+			<AppFrame viewer={ALEX} nav={NAV}>
+				{c}
+			</AppFrame>
+		));
+		const source = sources.at(-1);
+		await act(async () => {
+			if (source) source.readyState = 2;
+			source?.onerror?.();
+		});
+		return router;
+	}
+
+	test("it goes to the door without a tap", async () => {
+		await refused(async () => null);
+		expect(await screen.findByText("The door")).toBeTruthy();
+		expect(knownViewer()).toBe(null);
+	});
+
+	test("a server that starts again, or a person still signed in, closes nothing", async () => {
+		for (const viewer of [
+			() => Promise.reject(new Error("access 503")),
+			async () => ALEX,
+		]) {
+			const router = await refused(viewer);
+			await new Promise((done) => setTimeout(done, 50));
+			expect(router.state.location.pathname).toBe("/");
+		}
 	});
 });
 

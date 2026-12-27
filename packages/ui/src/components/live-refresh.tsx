@@ -19,6 +19,8 @@ export type LiveData = {
 	 * device, TanStack Query). The router's loaders otherwise.
 	 */
 	refresh?: () => unknown;
+	/** The server refused the stream: it is starting again, or nobody is signed in any more. */
+	onRefused?: () => unknown;
 };
 
 /** Reads the screens' data again at each change `live.url` announces, while the page is on screen. */
@@ -26,8 +28,10 @@ export function useLiveRefresh(live: LiveData | undefined) {
 	const router = useRouter();
 	const url = live?.url;
 	const refresh = React.useRef(live?.refresh);
+	const onRefused = React.useRef(live?.onRefused);
 	React.useEffect(() => {
 		refresh.current = live?.refresh;
+		onRefused.current = live?.onRefused;
 	});
 	React.useEffect(() => {
 		if (!url) return;
@@ -74,8 +78,9 @@ export function useLiveRefresh(live: LiveData | undefined) {
 			s.addEventListener("change", onChange);
 			s.onerror = () => {
 				// CONNECTING: the browser is already trying again
-				if (s.readyState === EventSource.CLOSED && source === s)
-					retry = setTimeout(follow, AGAIN_MS);
+				if (s.readyState !== EventSource.CLOSED || source !== s) return;
+				retry = setTimeout(follow, AGAIN_MS);
+				onRefused.current?.();
 			};
 		};
 		follow();

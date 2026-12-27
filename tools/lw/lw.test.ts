@@ -126,9 +126,9 @@ test("a conversation that starts puts the guard on and closes the folders", asyn
 	assert.ok(existsSync(join(copy.root, ".git/hooks/pre-push")));
 	if (process.platform !== "win32")
 		assert.equal(statSync(join(copy.root, "life")).mode & 0o777, 0o700);
-	copy.write(".git/hooks/pre-push", "#!/bin/sh");
+	copy.git("config", "core.hooksPath", ".husky");
 	assert.match(await status(copy.root), /NOT on/);
-	rmSync(join(copy.root, ".git/hooks/pre-push"));
+	copy.git("config", "--unset", "core.hooksPath");
 });
 
 test("a developer's copy never offers the setup", async () => {

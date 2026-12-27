@@ -101,13 +101,19 @@ test("hidden, no connection; back, a new one", async () => {
 	expect(FakeSource.open).toHaveLength(1);
 });
 
-test("a refused stream is tried again", async () => {
-	await open({ url: "/api/live" });
+test("a refused stream is said, and tried again", async () => {
+	const onRefused = vi.fn();
+	await open({ url: "/api/live", onRefused });
 	const [first] = FakeSource.open;
 	if (first) {
+		// a connection that is lost is the browser's to open again
+		first.readyState = 0;
+		first.onerror?.();
+		expect(onRefused).not.toHaveBeenCalled();
 		first.readyState = 2;
 		first.onerror?.();
 	}
+	expect(onRefused).toHaveBeenCalledOnce();
 	await pass(16_000);
 	expect(FakeSource.open).toHaveLength(1);
 	expect(FakeSource.open[0]).not.toBe(first);

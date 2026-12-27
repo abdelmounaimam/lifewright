@@ -1,6 +1,6 @@
 # Contributing
 
-Work on a copy that is not your life: a fork is public. `mkdir -p .local && touch .local/developer` marks it. `pnpm install` and every `pnpm lw` command put in place the guard that refuses to push personal folders, in this clone only.
+Work on a copy that is not your life: a fork is public. `mkdir -p .local && touch .local/developer` marks it. `pnpm install` and every `pnpm lw` command put in place the guard that refuses to push personal folders, in this clone only. Your own git hooks go on running after it; if this clone has a `core.hooksPath` of its own, it is left alone and the command says how to have both.
 
 - **An app** starts with its `WHY.md`, written with the `first-principles` skill in `apps/<id>/`: whose knowledge, which truths, how it fails. A proposal is that page, before any code. Then `pnpm lw new <id> --name "..." --tagline "..." --core`. It must be useful to someone who shares neither your country, your faith, your body nor your bank. What depends on the person is a question in `module.json`.
 - **Nothing personal**, yours or anyone's: `pnpm scan` looks for it, and reads your own words from `.local/private-terms.txt`.

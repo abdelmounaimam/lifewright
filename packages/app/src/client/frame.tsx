@@ -86,6 +86,16 @@ export async function requireViewer({
 /** Claude writes something, another device does: the screen follows. */
 const LIVE_URL = "/api/live";
 
+/**
+ * The live stream is refused: signed out elsewhere, maybe ("Sign out everywhere", a new code), and nobody may
+ * touch this screen for hours. A lost phone left open must not keep what it shows.
+ */
+async function leaveIfSignedOut() {
+	const viewer = await getViewer().catch(() => undefined);
+	// undefined: the server did not answer, which says nothing
+	if (viewer === null) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+}
+
 const SETTINGS: ShellNavItem = {
 	to: "/settings",
 	label: "Settings",
@@ -134,7 +144,10 @@ export function AppFrame({
 	after?: React.ReactNode;
 }) {
 	const { label } = viewer;
-	const live = useMemo(() => ({ url: LIVE_URL, refresh }), [refresh]);
+	const live = useMemo(
+		() => ({ url: LIVE_URL, refresh, onRefused: leaveIfSignedOut }),
+		[refresh],
+	);
 	const navigate = useNavigate();
 	// a page drawn by the server: the access check may not run again while it hydrates, so the device is
 	// claimed here too (nothing happens when the check already did), and the check is not asked again

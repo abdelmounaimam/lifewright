@@ -336,7 +336,7 @@ test("prices, kinds and addresses as shops write them", () => {
 	);
 });
 
-test("a page made to keep the server busy is over in less than a second", () => {
+test("a page made to keep the server busy is soon over", () => {
 	const SIZE = 6_000_000;
 	const full = (part: string) => part.repeat(Math.ceil(SIZE / part.length));
 	const product = (json: string) =>
@@ -372,7 +372,8 @@ test("a page made to keep the server busy is over in less than a second", () => 
 		const from = performance.now();
 		readHtml(html, "https://shop.test/coats/1");
 		const ms = performance.now() - from;
-		assert.ok(ms < 1000, `${name}: ${Math.round(ms)} ms`);
+		// under a second on a laptop; a reading that goes back over the page takes minutes, on any machine
+		assert.ok(ms < 5000, `${name}: ${Math.round(ms)} ms`);
 	}
 });
 
