@@ -45,6 +45,20 @@ export const offerData = (o: Offer) => ({
 	taken_down_on: o.closedOn,
 });
 
+/** An offer among many: enough to say which ones are worth reading. */
+export const offerInList = (o: Offer) => ({
+	id: o.id,
+	company: o.company,
+	title: untrusted(o.title),
+	place: untrusted(o.place),
+	remote: o.remote,
+	pay_per_year: o.pay,
+	why_kept: untrusted(o.why),
+	found_on: o.foundOn,
+	...(o.refusedWhy && { refused_why: o.refusedWhy }),
+	...(o.closedOn && { taken_down_on: o.closedOn }),
+});
+
 export const leftOutData = (o: LeftOut) => ({
 	company: o.company,
 	title: untrusted(o.title),

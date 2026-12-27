@@ -213,7 +213,7 @@ function FactForm({ fact, onDone }: { fact: Fact | null; onDone: () => void }) {
 							disabled={busy || (fact !== null && !dirty)}
 							onClick={() => void save()}
 						>
-							{fact ? "Save" : "Keep it"}
+							Save
 						</Button>
 					}
 				/>

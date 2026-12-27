@@ -207,7 +207,7 @@ const FOUND: readonly Found[] = [
 		remote: "on_site",
 		pay: { min: 46_000, max: null, currency: "GBP" },
 		ago: 4,
-		why: "Close to the work they look for, in one of their places.",
+		why: "Close to the work you look for, in one of your places.",
 		what: "We keep the books of people who would rather not.",
 	},
 	{

@@ -128,7 +128,7 @@ test("each board is read into one shape", () => {
 		id: "4821",
 		title: "Product Designer",
 		url: "https://boards.greenhouse.io/northwind/jobs/4821",
-		place: "Eastmere, Eastmere, Norland",
+		place: "Eastmere, Norland",
 		remote: null,
 		pay: null,
 		postedOn: "2026-11-20",
@@ -172,6 +172,72 @@ test("each board is read into one shape", () => {
 	);
 });
 
+/** A page as Greenhouse gives it, with its signs written as entities. */
+const greenhousePage = (content: string, more: object = {}) =>
+	READERS.greenhouse.read(
+		JSON.stringify({
+			jobs: [
+				{
+					...JSON.parse(GREENHOUSE).jobs[1],
+					content: content
+						.replaceAll("&", "&amp;")
+						.replaceAll("<", "&lt;")
+						.replaceAll(">", "&gt;")
+						.replaceAll('"', "&quot;"),
+					...more,
+				},
+			],
+		}),
+	)[0];
+
+test("the pay of a Greenhouse page is read when it is for a year", () => {
+	const range = (title: string, from: string, to: string) =>
+		`<div class="pay-input"><div class="title">${title}</div><div class="pay-range"><span>$${from}</span><span class="divider">&mdash;</span><span>$${to} USD</span></div></div>`;
+	const page = (...ranges: string[]) =>
+		greenhousePage(
+			`<p>The work.</p><div class="content-pay-transparency">${ranges.join("")}</div>`,
+		);
+	const { pay, text } = page(
+		range("Annual Base Salary Range:", "81,000", "95,500"),
+		range("North Salary Range", "70,000", "90,000"),
+	);
+	assert.deepEqual(pay, { min: 70_000, max: 95_500, currency: "USD" });
+	assert.match(text, /\$81,000—\$95,500 USD/);
+	assert.equal(page(range("Hourly Base Pay Range:", "30", "40")).pay, null);
+	assert.equal(page(range("Internship", "70,500", "70,500")).pay, null);
+});
+
+test("a place is said once, and a country by its name", () => {
+	const place = (name: string, ...offices: (string | null)[]) =>
+		greenhousePage("", {
+			location: { name },
+			offices: offices.map((o) => ({ name: "Norland", location: o })),
+		}).place;
+	assert.equal(place("Remote, Norland", null), "Remote, Norland");
+	assert.equal(
+		place("Eastmere, North", "Eastmere, UK"),
+		"Eastmere, North, United Kingdom",
+	);
+	assert.equal(place("Eastmere, Eastmere", "Eastmere"), "Eastmere");
+	assert.equal(
+		place("Eastmere, Norland", "Port Calder, Norland"),
+		"Eastmere, Norland, Port Calder, Norland",
+	);
+	const [job] = JSON.parse(WORKABLE).jobs;
+	const at = (city: string, hidden = false) => ({
+		city,
+		region: null,
+		country: "Norland",
+		countryCode: "NO",
+		hidden,
+	});
+	job.locations = [at("Eastmere"), at("Port Calder"), at("Kept Quiet", true)];
+	assert.equal(
+		READERS.workable.read(JSON.stringify({ jobs: [job] }))[0].place,
+		"Eastmere, Norland, Port Calder, Norland",
+	);
+});
+
 test("an answer in another shape is a failure, never an empty list", () => {
 	for (const kind of BOARD_KINDS)
 		for (const answer of ["<html>Hello</html>", "{}", '{"jobs":[{"a":1}]}'])
@@ -188,6 +254,13 @@ test("words and pay out of a page", () => {
 			"<h2>Work</h2><script>x()</script>one<br>two&nbsp;&#8217;&#x41;&#0;",
 		),
 		"Work\n\none\ntwo ’A",
+	);
+	assert.equal(
+		textOf(
+			"<p>You will</p><ul>\n<li>\n<p>Listen</p>\n</li><li><p>Draw:</p><ul><li><p>by hand</p></li></ul></li></ul><p>The end</p>",
+		),
+		"You will\n\n- Listen\n- Draw:\n- by hand\n\nThe end",
+		"the dash of a point stays with its words",
 	);
 	assert.equal(yearly(20, 30, "GBP", "per-hour-wage"), null);
 	assert.equal(yearly(20, 30, null, "1 YEAR"), null);
@@ -261,6 +334,7 @@ test("the words of one trade are the same work, two trades that begin alike are 
 		["planner", "Planning Officer"],
 		["cuisinier", "Second de cuisine"],
 		["librarian", "Library Assistant"],
+		["accountant", "Accounts Assistant"],
 	];
 	for (const [work, title] of same)
 		assert.ok(mayBeTheWork(title, [work]), title);
@@ -268,6 +342,7 @@ test("the words of one trade are the same work, two trades that begin alike are 
 		["support", "Supply Planner"],
 		["content editor", "Contract Lawyer"],
 		["cook", "Cookie Policy Lawyer"],
+		["accountant", "Account Executive"],
 	];
 	for (const [work, title] of others)
 		assert.ok(!mayBeTheWork(title, [work]), title);
@@ -369,13 +444,21 @@ test("what the app has comes again with its newer facts, and what is gone or doe
 	assert.deepEqual(hidden.back, { gone: [], out: [], titles: [] });
 });
 
-test("a place that names theirs is read before one that a rule cannot place", async () => {
+test("their job title in a place of theirs is read first, and an offer shown twice once", async () => {
 	const jobs = [
-		{ ...JSON.parse(GREENHOUSE).jobs[0], id: 1, offices: [] },
-		{ ...JSON.parse(GREENHOUSE).jobs[0], id: 2, offices: [] },
-	];
-	jobs[0].location = { name: "Paris" };
-	jobs[1].location = { name: "Lyon, France" };
+		["Paris", "Product Manager"],
+		["Remote, Norland", "Product Manager"],
+		["Lyon, France", "Product Manager"],
+		["Paris", "Senior Product Designer"],
+		["Lyon, France", "Product Designer "],
+		["Lyon, France", "Product Designer "],
+	].map(([name, title], i) => ({
+		...JSON.parse(GREENHOUSE).jobs[0],
+		id: Math.min(i, 4),
+		offices: [],
+		location: { name },
+		title,
+	}));
 	globalThis.fetch = (async () =>
 		new Response(JSON.stringify({ jobs }))) as typeof fetch;
 	const given = await look(
@@ -383,8 +466,14 @@ test("a place that names theirs is read before one that a rule cannot place", as
 		{ places: ["France"] },
 	);
 	assert.deepEqual(
-		given.items.map((i) => i.place),
-		["Lyon, France", "Paris"],
+		given.items.map((i) => [i.title, i.place].join(", ")),
+		[
+			"Product Designer, Lyon, France",
+			"Product Manager, Lyon, France",
+			"Senior Product Designer, Paris",
+			"Product Manager, Remote, Norland",
+			"Product Manager, Paris",
+		],
 	);
 });
 

@@ -20,7 +20,7 @@ import {
 } from "#/jobs/contract";
 import { BOARD_NAMES } from "#/jobs/engine/boards";
 import { flat } from "#/jobs/engine/funnel";
-import { nameKey } from "#/jobs/engine/names";
+import { maybeSame, nameKey } from "#/jobs/engine/names";
 import { stateOf } from "#/jobs/words";
 
 import {
@@ -30,6 +30,7 @@ import {
 	lastStep,
 	leftOutData,
 	offerData,
+	offerInList,
 	offerWithText,
 	textData,
 	searchData,
@@ -82,6 +83,18 @@ const MISSING: Record<Asked, string> = {
 	payFloor:
 		"the pay for a year under which they would not move, or that there is none",
 };
+/** What change_settings says that it changed. */
+const CHANGED = [
+	["work", "the work they look for"],
+	["places", "their places"],
+	["remote", "work from home"],
+	["pay_floor", "the pay under which they do not move"],
+	["refuse", "what they refuse"],
+	["silence_days", "the days before silence is a no"],
+	["quiet", "the companies that must not know"],
+	["never_words", "the words they never want"],
+	["prepare_unasked", "whether you may prepare a text unasked"],
+] as const;
 const quietToo = z
 	.boolean()
 	.default(false)
@@ -109,7 +122,7 @@ export const TOOLS = [
 		name: "where_am_i",
 		title: "Where the search stands",
 		description:
-			"What waits for the person (an answer to give, a text to read, an application ready to send), how many offers are to decide and the first of them, the offers they kept, the companies whose job board did not answer, and what they were never asked (missing_rules): ask it. Start here.",
+			"What waits for the person (an answer to give, an interview to come, a text to read, an application ready to send), how many offers are to decide and the first of them, the offers they kept, the companies whose job board did not answer, and what they were never asked (missing_rules): ask it. Start here.",
 		inputSchema: {},
 		annotations: READ,
 		run: async (_args, me) => {
@@ -117,7 +130,9 @@ export const TOOLS = [
 				jobsFor(me).today(),
 				me.computer.lastRun(),
 			]);
-			const [first] = t.waiting;
+			const met = t.waiting.find((w) => w.kind === "interview");
+			const todo = t.waiting.filter((w) => w.kind !== "interview");
+			const [first] = todo;
 			const said = [
 				t.fresh
 					? `${plural(t.fresh, "offer")} since yesterday, ${t.toDecide} to decide.`
@@ -125,8 +140,11 @@ export const TOOLS = [
 						? `${plural(t.toDecide, "offer")} to decide.`
 						: "No offer to decide.",
 				first
-					? `${plural(t.waiting.length, "thing")} to do for them, first at ${first.company}${first.until ? `, until ${first.until}` : ""}.`
-					: "Nothing waits for them.",
+					? `${plural(todo.length, "thing")} to do for them, first at ${first.company}${first.until ? `, until ${first.until}` : ""}.`
+					: met
+						? ""
+						: "Nothing waits for them.",
+				met ? `Interview at ${met.company} on ${met.until}.` : "",
 				t.followed
 					? t.missing.length
 						? `Not asked yet, and without it no rule leaves an offer out: ${t.missing.map((k) => MISSING[k]).join("; ")}.`
@@ -143,7 +161,7 @@ export const TOOLS = [
 				waiting: t.waiting.map(waitingData),
 				next_offer: t.offer && offerData(t.offer),
 				offers_to_decide: t.toDecide,
-				offers_kept: t.kept.map(offerData),
+				offers_kept: t.kept.map(offerInList),
 				missing_rules: t.missing.map((k) => MISSING[k]),
 				last_look: look && { on: look.endedAt, went_well: look.ok },
 				left_out_by_a_rule_at_the_last_look: t.unread,
@@ -161,7 +179,7 @@ export const TOOLS = [
 		name: "read_offers",
 		title: "List the offers",
 		description:
-			"The offers with a status: new (to decide), kept, refused (with the reason they gave), applied. left_out: those that a rule set aside at the last look for their title, their place or their pay, and that nobody read. Without the text of each: read_offer gives it.",
+			"The offers with a status: new (to decide), kept, refused (with the reason they gave), applied. left_out: those that a rule set aside at the last look for their title, their place or their pay, and that nobody read. Without the link and the text of each: read_offer gives them.",
 		inputSchema: {
 			status: z
 				.enum(["new", "kept", "refused", "applied", "left_out"])
@@ -180,7 +198,7 @@ export const TOOLS = [
 			const list = await jobs.offers(status);
 			return data(
 				`${plural(list.length, "offer")} ${status === "new" ? "to decide" : status}.`,
-				list.slice(0, 100).map(offerData),
+				list.slice(0, 100).map(offerInList),
 			);
 		},
 	}),
@@ -231,9 +249,19 @@ export const TOOLS = [
 		run: async ({ application }, me) => {
 			const jobs = jobsFor(me);
 			const all = await jobs.applications();
-			const found =
+			const exact =
 				all.find((a) => a.id === application) ??
 				all.find((a) => nameKey(a.company) === nameKey(application));
+			// "north wind" for Northwind: one company may be meant, never a guess between two
+			const near = exact
+				? []
+				: all.filter((a) => maybeSame(a.company, application));
+			const names = [...new Set(near.map((a) => a.company))];
+			if (names.length > 1)
+				return fail(
+					`Several companies may be this one: ${names.join(", ")}. Ask which.`,
+				);
+			const found = exact ?? near[0];
 			if (!found)
 				return fail(
 					"They have no application with this id or at a company of this name. read_applications lists them all.",
@@ -417,7 +445,7 @@ export const TOOLS = [
 					? `${c.name} is not followed any more.`
 					: c.board
 						? `${c.name} is followed: the next look reads its board.`
-						: `${c.name} is followed, and has no board their computer can read: its offers are added by hand.`,
+						: `${c.name} is followed, and has no board their computer can read: its offers are added by hand. The link of one of its offers often leads to the real board: ask for one.`,
 				{
 					...c,
 					was: was && {
@@ -561,6 +589,10 @@ export const TOOLS = [
 				});
 			}
 			const { company = "", title = "" } = rest;
+			if (!company.trim() || !title.trim())
+				return fail(
+					`Nothing was written: say ${company.trim() ? "which job it is, as they call it" : "which company it is"}. Ask them, or take it from the offer.`,
+				);
 			const a = await jobs.addApplication({
 				...rest,
 				company,
@@ -580,7 +612,7 @@ export const TOOLS = [
 		name: "add_step",
 		title: "Record what happened",
 		description:
-			"A step of an application, with its day: prepared, answered (a person wrote back), interview (invited or done), offer (written), refused, closed (the job is gone), withdrawn (by them). For sent, use mark_sent. To undo: remove, what: step.",
+			"A step of an application, with the day it happened; only an interview may be on a day to come. prepared, answered (a person wrote back), interview (invited or done), offer (written), refused, closed (the job is gone), withdrawn (by them). For sent, use mark_sent. To undo: remove, what: step.",
 		inputSchema: {
 			application_id: id,
 			kind: z.enum(STEP_KINDS).exclude(["sent"]),
@@ -891,7 +923,16 @@ export const TOOLS = [
 				),
 			);
 			const now = await jobs.search();
-			return data("Changed.", { now: searchData(now), was: searchData(was) });
+			const [to, from] = [searchData(now), searchData(was)];
+			const changed = CHANGED.filter(
+				([k]) => JSON.stringify(to[k]) !== JSON.stringify(from[k]),
+			).map(([, words]) => words);
+			return data(
+				changed.length
+					? `Changed: ${changed.join(", ")}.`
+					: "Nothing changed: it was so already.",
+				{ now: to, was: from },
+			);
 		},
 	}),
 	defineTool({

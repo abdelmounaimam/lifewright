@@ -62,7 +62,11 @@ export function StepForm({
 	const save = async () => {
 		if (
 			!check({
-				day: !form.day && "Pick the day.",
+				day: form.day
+					? kind !== "interview" &&
+						form.day > today &&
+						"This day is still to come."
+					: "Pick the day.",
 				proof:
 					sending &&
 					!form.proof.trim() &&
@@ -243,7 +247,7 @@ export function StepForm({
 				<SheetActions
 					primary={
 						<Button size="lg" disabled={busy} onClick={() => void save()}>
-							Keep it
+							Save
 						</Button>
 					}
 				/>
@@ -337,7 +341,7 @@ export function WaitingForm({
 							disabled={busy || !dirty}
 							onClick={() => void save()}
 						>
-							Keep it
+							Save
 						</Button>
 					}
 				/>

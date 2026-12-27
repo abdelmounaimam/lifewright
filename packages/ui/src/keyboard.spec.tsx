@@ -147,3 +147,24 @@ test("the screen keeps its shape between a press and its release", async () => {
 	expect(html.dataset.keyboard).toBeUndefined();
 	stop?.();
 });
+
+test("a tap that takes the focus from a field finds Save where it was", async () => {
+	vi.spyOn(window, "matchMedia").mockReturnValue({
+		matches: true,
+	} as MediaQueryList);
+	document.body.innerHTML = "<input /><button>Save</button>";
+	const save = document.querySelector("button");
+	const html = document.documentElement;
+	const stop = watchKeyboard();
+	document.querySelector("input")?.focus();
+
+	// a finger: down and up, then the focus moves, and the click follows at once
+	save?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+	save?.dispatchEvent(new Event("pointerup", { bubbles: true }));
+	save?.focus();
+	expect(html.dataset.keyboard).toBe("");
+	await frame();
+	await frame();
+	expect(html.dataset.keyboard).toBeUndefined();
+	stop?.();
+});

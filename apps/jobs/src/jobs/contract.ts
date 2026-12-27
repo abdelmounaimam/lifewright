@@ -59,11 +59,23 @@ const orNull = <T extends string>(schema: z.ZodType<T, string>) =>
 export const daySchema = z.string().refine(isDay, "a day is YYYY-MM-DD");
 export const nameSchema = line(80);
 export const titleSchema = line(200);
+/** A link as people type it: "jobs.lever.co/northwind" has its https:// left out. */
+export const linkOf = (text: string): string => {
+	const t = text.trim();
+	return /^[^\s/:@]+\.[^\s/:@]+(?::\d+)?(?:[/?#]|$)/.test(t)
+		? `https://${t}`
+		: t;
+};
 /** Kept as an address is written, "%20" and no space: a link never holds a sentence. */
 export const urlSchema = z
-	.url({ protocol: /^https?$/ })
-	.max(1000)
-	.transform((u) => new URL(u).href);
+	.string()
+	.transform(linkOf)
+	.pipe(
+		z
+			.url({ protocol: /^https?$/, error: "this is not a link" })
+			.max(1000)
+			.transform((u) => new URL(u).href),
+	);
 /** Room for a year in won or in rupiah. */
 const amount = z.int().min(0).max(100_000_000_000);
 
@@ -469,7 +481,8 @@ export type Fact = {
 
 /** Something that waits for the person. */
 export type Waiting = {
-	kind: "answer" | "read" | "send";
+	/** `interview`: one that is still to come, `until` is its day */
+	kind: "answer" | "interview" | "read" | "send";
 	applicationId: string;
 	textId: string | null;
 	company: string;

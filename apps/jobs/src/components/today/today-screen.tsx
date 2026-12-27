@@ -1,7 +1,7 @@
 // Today: what waits for the person, then the offers to decide, one at a time, then what their computer
 // saw and left out.
 
-import { dayIn } from "@lifewright/app/dates";
+import { addDays, dayIn } from "@lifewright/app/dates";
 import { plural } from "@lifewright/app/numbers";
 import { ComputerCard, useViewer } from "@lifewright/app/screen";
 import { Button } from "@lifewright/ui/button";
@@ -21,6 +21,7 @@ import {
 	CoffeeIcon,
 	FileTextIcon,
 	MessageCircleReplyIcon,
+	MessagesSquareIcon,
 	PlusIcon,
 	SendIcon,
 	TelescopeIcon,
@@ -28,7 +29,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import type { Today, Waiting } from "#/jobs/contract";
+import type { Offer, Waiting } from "#/jobs/contract";
+import { type Format } from "#/lib/format";
 import { useFormat } from "#/lib/use-format";
 import type { getToday } from "#/server/api.functions";
 
@@ -47,36 +49,54 @@ import {
 type View = Awaited<ReturnType<typeof getToday>>;
 
 /** The day in a sentence: "3 offers since yesterday. Northwind Studio waits for two dates from you." */
-function sentence(v: Today): string {
-	const [first] = v.waiting.filter((w) => w.kind === "answer");
+function sentence(v: View, day: Format["day"]): string {
+	const first = v.waiting.find((w) => w.kind === "answer");
+	const met = v.waiting.find((w) => w.kind === "interview");
+	const texts = v.waiting.filter((w) => w.kind === "read" || w.kind === "send");
+	const meets = (when: string) => `Interview at ${met?.company} ${when}.`;
 	const offers = v.fresh
 		? `${plural(v.fresh, "offer")} since yesterday.`
 		: v.toDecide
 			? `${plural(v.toDecide, "offer")} to decide.`
 			: "";
-	const waits = first
-		? `${first.company} waits for you.`
-		: v.waiting.length
-			? `${plural(v.waiting.length, "text")} to read or to send.`
-			: "";
+	const waits =
+		met?.until === v.today
+			? meets("today")
+			: met?.until === addDays(v.today, 1)
+				? meets("tomorrow")
+				: first
+					? `${first.company} waits for you.`
+					: texts.length
+						? `${plural(texts.length, "text")} to read or to send.`
+						: met?.until
+							? meets(`on ${day(met.until)}`)
+							: "";
 	const said = [waits, offers].filter(Boolean).join(" ");
 	if (said) return said;
-	return v.followed && v.missing.length
-		? "Say what you look for: the offers follow it."
+	if (v.followed && v.missing.length)
+		return "Say what you look for: the offers follow it.";
+	return v.readable && !v.run
+		? "One step is left: the first look."
 		: "Nothing needs you.";
 }
 
 const WAIT_ICON = {
 	answer: MessageCircleReplyIcon,
+	interview: MessagesSquareIcon,
 	read: FileTextIcon,
 	send: SendIcon,
 } satisfies Record<Waiting["kind"], unknown>;
 
 export function TodayScreen({ view }: { view: View }) {
+	const { day } = useFormat();
 	const [following, setFollowing] = useState(false);
+	const [follows, setFollows] = useState("");
+	const follow = (name = "") => {
+		setFollows(name);
+		setFollowing(true);
+	};
 	const [adding, setAdding] = useState(false);
 	const application = useApplication();
-	const line = useOfferLine();
 	const [kept, setKept] = useState<string | null>(null);
 	const [keptOpen, setKeptOpen] = useState(false);
 	const nothing =
@@ -85,7 +105,7 @@ export function TodayScreen({ view }: { view: View }) {
 		<>
 			<PageHeader
 				title="Today"
-				description={nothing ? undefined : sentence(view)}
+				description={nothing ? undefined : sentence(view, day)}
 				actions={
 					nothing ? undefined : (
 						<DropdownMenu>
@@ -96,7 +116,7 @@ export function TodayScreen({ view }: { view: View }) {
 								<DropdownMenuItem onClick={() => setAdding(true)}>
 									An offer you found
 								</DropdownMenuItem>
-								<DropdownMenuItem onClick={() => setFollowing(true)}>
+								<DropdownMenuItem onClick={() => follow()}>
 									A company to follow
 								</DropdownMenuItem>
 							</DropdownMenuContent>
@@ -112,7 +132,7 @@ export function TodayScreen({ view }: { view: View }) {
 						description="Follow one: your computer reads its offers, and they come here one at a time."
 						action={
 							<div className="flex flex-wrap justify-center gap-2">
-								<Button size="lg" onClick={() => setFollowing(true)}>
+								<Button size="lg" onClick={() => follow()}>
 									Follow a company
 								</Button>
 								<Button
@@ -153,34 +173,31 @@ export function TodayScreen({ view }: { view: View }) {
 								{view.followed && view.missing.length ? (
 									<MissingRules missing={view.missing} />
 								) : null}
-								<ToDecide view={view} onFollow={() => setFollowing(true)} />
+								<ToDecide view={view} onFollow={() => follow()} />
 							</>
 						}
 						aside={
 							<>
 								{view.kept.length ? (
-									<RowsCard title="Kept for later">
-										{view.kept.map((o) => (
-											<OpenRow
-												key={o.id}
-												lead={<RowTile icon={BookmarkIcon} />}
-												title={o.company}
-												detail={`${o.title} · ${line(o)}`}
-												onOpen={() => {
-													setKept(o.id);
-													setKeptOpen(true);
-												}}
-											/>
-										))}
-									</RowsCard>
+									<Kept
+										offers={view.kept}
+										onOpen={(id) => {
+											setKept(id);
+											setKeptOpen(true);
+										}}
+									/>
 								) : null}
-								<LastLook view={view} />
+								<LastLook view={view} onLink={follow} />
 							</>
 						}
 					/>
 				)}
 			</PageBody>
-			<FollowSheet open={following} onOpenChange={setFollowing} />
+			<FollowSheet
+				open={following}
+				name={follows}
+				onOpenChange={setFollowing}
+			/>
 			<AddOfferSheet open={adding} onOpenChange={setAdding} />
 			<OfferSheet
 				id={kept}
@@ -194,6 +211,45 @@ export function TodayScreen({ view }: { view: View }) {
 	);
 }
 
+const KEPT_SHOWN = 5;
+
+function Kept({
+	offers,
+	onOpen,
+}: {
+	offers: Offer[];
+	onOpen: (id: string) => void;
+}) {
+	const line = useOfferLine();
+	const [all, setAll] = useState(false);
+	const more = offers.length - KEPT_SHOWN;
+	return (
+		<RowsCard title="Kept for later">
+			{(all ? offers : offers.slice(0, KEPT_SHOWN)).map((o) => (
+				<OpenRow
+					key={o.id}
+					lead={<RowTile icon={BookmarkIcon} />}
+					title={o.title}
+					detail={`${o.company} · ${line(o)}`}
+					onOpen={() => onOpen(o.id)}
+				/>
+			))}
+			{more > 0 ? (
+				<li className="px-1.5 pt-1 sm:px-2.5">
+					<Button
+						size="sm"
+						variant="quiet"
+						aria-expanded={all}
+						onClick={() => setAll(!all)}
+					>
+						{all ? "Show fewer" : `${more} more`}
+					</Button>
+				</li>
+			) : null}
+		</RowsCard>
+	);
+}
+
 function WaitingRow({
 	waiting: w,
 	today,
@@ -203,7 +259,7 @@ function WaitingRow({
 	today: string;
 	onOpen: () => void;
 }) {
-	const { day } = useFormat();
+	const { day, until } = useFormat();
 	const near = w.until !== null && w.until <= today;
 	return (
 		<OpenRow
@@ -216,11 +272,9 @@ function WaitingRow({
 						<>
 							{" · "}
 							<span className={near ? "font-medium text-caution" : undefined}>
-								{w.until < today
-									? `it was for ${day(w.until)}`
-									: w.until === today
-										? "today"
-										: `until ${day(w.until)}`}
+								{w.kind === "interview" && w.until > today
+									? day(w.until)
+									: until(w.until)}
 							</span>
 						</>
 					) : null}
@@ -234,6 +288,7 @@ function WaitingRow({
 /** The offer to decide now, or why there is none. */
 function ToDecide({ view, onFollow }: { view: View; onFollow: () => void }) {
 	const line = useOfferLine();
+	const { number } = useFormat();
 	const { say, busy } = useDecide();
 	const { offer: o } = view;
 	if (!o)
@@ -271,7 +326,7 @@ function ToDecide({ view, onFollow }: { view: View; onFollow: () => void }) {
 			title="To decide"
 			action={
 				<span className="amount text-meta text-muted-foreground">
-					{view.toDecide === 1 ? "The last one" : `1 of ${view.toDecide}`}
+					{view.toDecide === 1 ? "The last one" : number(view.toDecide)}
 				</span>
 			}
 		>
@@ -304,7 +359,13 @@ function ToDecide({ view, onFollow }: { view: View; onFollow: () => void }) {
 }
 
 /** What the computer saw, what it left out and why, and the boards that did not answer. */
-function LastLook({ view }: { view: View }) {
+function LastLook({
+	view,
+	onLink,
+}: {
+	view: View;
+	onLink: (company: string) => void;
+}) {
 	const { number, day } = useFormat();
 	const { timeZone } = useViewer();
 	const [titles, setTitles] = useState(false);
@@ -355,21 +416,17 @@ function LastLook({ view }: { view: View }) {
 			{silent.length ? (
 				<RowsCard title="Did not answer">
 					{silent.map((c) => (
-						<li
+						<OpenRow
 							key={c.id}
-							className="flex items-center gap-3 px-4 py-2.5 sm:px-5"
-						>
-							<RowTile icon={TriangleAlertIcon} />
-							<span className="flex min-w-0 flex-col gap-0.5">
-								<span className="font-medium text-body">{c.name}</span>
-								<span className="text-pretty text-meta text-muted-foreground">
-									{c.readAt
-										? `Last answered ${day(dayIn(timeZone, new Date(c.readAt)))}. `
-										: "It never answered. "}
-									{c.readProblem}
-								</span>
-							</span>
-						</li>
+							lead={<RowTile icon={TriangleAlertIcon} />}
+							title={c.name}
+							detail={`${c.readProblem} ${
+								c.readAt
+									? `Last answered ${day(dayIn(timeZone, new Date(c.readAt)))}.`
+									: "It never answered."
+							}`}
+							onOpen={() => onLink(c.name)}
+						/>
 					))}
 				</RowsCard>
 			) : null}

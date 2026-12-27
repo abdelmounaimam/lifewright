@@ -16,7 +16,7 @@ import { type BoardKind, BOARD_LABEL, readBoard } from "#/jobs/engine/boards";
 import { nameKey } from "#/jobs/engine/names";
 
 import { idOf, type Posting, READERS } from "./boards";
-import { type Rules, surelyThere, whyNot } from "./rules";
+import { closeness, type Rules, whyNot } from "./rules";
 
 const givenSchema = z.object({
 	companies: z.array(
@@ -145,7 +145,7 @@ export const collect: Collect = async ({
 	const out = (why: string, n = 1) => {
 		leftOut[why] = (leftOut[why] ?? 0) + n;
 	};
-	const items: { offer: FoundOffer; near: boolean }[] = [];
+	const items: { offer: FoundOffer; close: number }[] = [];
 	const back: Back = { gone: [], out: [], titles: [] };
 	// so that one long board does not hide the others
 	const titlesEach = Math.floor(
@@ -224,9 +224,13 @@ export const collect: Collect = async ({
 			continue;
 		}
 		const has = new Set(company.has);
+		const met = new Set<string>();
 		let titles = 0;
 		for (const p of postings) {
 			const id = idOf(board, p);
+			// a list that changed between two pages shows an offer twice
+			if (met.has(id)) continue;
+			met.add(id);
 			const there = has.delete(id);
 			const why = whyNot(p, rules);
 			if (why) {
@@ -256,13 +260,13 @@ export const collect: Collect = async ({
 				text: shortened(p.text),
 			});
 			if (item.success)
-				items.push({ offer: item.data, near: surelyThere(p, rules) });
+				items.push({ offer: item.data, close: closeness(p, rules) });
 			else out("not in a shape the app takes");
 		}
 		// a board of which one saw only the first pages says nothing of what it did not show
 		if (whole) back.gone.push(...has);
 	}
-	// the judge reads a limited number at each look: first those that name one of their places
-	items.sort((a, b) => Number(b.near) - Number(a.near));
+	// the judge reads a limited number at each look
+	items.sort((a, b) => b.close - a.close);
 	return { items: items.map((i) => i.offer), sources, leftOut, back };
 };

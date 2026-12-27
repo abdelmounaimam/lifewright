@@ -21,6 +21,7 @@ import {
 import { TextareaBase } from "@lifewright/ui/textarea";
 import { useId, useState } from "react";
 
+import { linkOf } from "#/jobs/contract";
 import { BOARD_NAMES, boardOf, nameFromLink } from "#/jobs/engine/boards";
 import { addOffer, follow, putBack, simply } from "#/server/api.functions";
 
@@ -32,37 +33,37 @@ import {
 	useBefore,
 } from "../applications/application-form";
 
-const linkOf = (text: string) => {
-	const t = text.trim();
-	return !t || /^https?:\/\//i.test(t) ? t : `https://${t}`;
-};
-
 export function FollowSheet({
 	open,
+	name = "",
 	onOpenChange,
 }: {
 	open: boolean;
+	/** a company they follow already, whose link does not lead to a board that can be read */
+	name?: string;
 	onOpenChange: (open: boolean) => void;
 }) {
 	return (
 		<ResponsiveSheet
 			open={open}
 			onOpenChange={onOpenChange}
-			title="Follow a company"
+			title={name ? `A new link for ${name}` : "Follow a company"}
 			description="Your computer reads its job board from the next look on."
 		>
-			{open ? <FollowForm onDone={() => onOpenChange(false)} /> : null}
+			{open ? (
+				<FollowForm of={name} onDone={() => onOpenChange(false)} />
+			) : null}
 		</ResponsiveSheet>
 	);
 }
 
-function FollowForm({ onDone }: { onDone: () => void }) {
+function FollowForm({ of, onDone }: { of: string; onDone: () => void }) {
 	const id = useId();
 	const { run, busy } = useWrite();
 	const { formRef, errors, check, clear } = useFieldErrors<"link" | "name">();
 	const [link, setLink] = useState("");
-	const [name, setName] = useState("");
-	useUnsaved(link.trim() !== "" || name.trim() !== "");
+	const [name, setName] = useState(of);
+	useUnsaved(link.trim() !== "" || name !== of);
 	const url = linkOf(link);
 	const isLink = url !== "" && URL.canParse(url);
 	const board = isLink ? boardOf(url) : null;

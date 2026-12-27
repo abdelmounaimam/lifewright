@@ -121,7 +121,7 @@ function ApplicationSheet({
 		view.at === "text" ? a?.texts.find((t) => t.id === view.id) : null;
 	const title = {
 		about: a?.title ?? "",
-		step: view.at === "step" ? STEP[view.kind] : "",
+		step: view.at === "step" ? DO[view.kind] : "",
 		waiting: "They wait for you",
 		text: text?.question
 			? "An answer"
@@ -216,7 +216,7 @@ function About({
 	show: (id: string) => void;
 	onRemoved: () => void;
 }) {
-	const { day, shortDay, pay } = useFormat();
+	const { day, shortDay, pay, until } = useFormat();
 	const { run, busy } = useWrite();
 	const about: [string, React.ReactNode][] = [
 		["Pay for a year", a.pay ? pay(a.pay) : null],
@@ -254,7 +254,7 @@ function About({
 							<span className="font-medium text-body">{a.waitingFor}</span>
 							{a.waitingUntil ? (
 								<span className="text-meta text-muted-foreground">
-									until {day(a.waitingUntil)}
+									{until(a.waitingUntil)}
 								</span>
 							) : null}
 						</div>

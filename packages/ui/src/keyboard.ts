@@ -156,7 +156,10 @@ export function watchKeyboard() {
 	};
 	const onFocusIn = () => {
 		focusedAt = Date.now();
-		update();
+		// on a phone the press comes after the finger left: it moves the focus to Save, and the click is
+		// aimed right after it. What closes the keyboard waits for the next frame
+		if (typing(document.activeElement)) update();
+		else requestAnimationFrame(update);
 		clearTimeout(timer);
 		// no keyboard came (a hardware keyboard, or it was dismissed): show the tab bar again
 		timer = setTimeout(update, COMING_MS + 50);

@@ -559,6 +559,43 @@ describe("applications", () => {
 		]);
 	});
 
+	test("an interview to come waits with the rest until its day has passed, and no other step has a day to come", async () => {
+		const jobs = await as("hedy");
+		const { id } = await jobs.addApplication({
+			company: "Northwind",
+			title: "x",
+			steps: [
+				{ kind: "sent", day: ago(9), proof: "Their word" },
+				{ kind: "interview", day: ago(1) },
+			],
+		});
+		const waiting = async () =>
+			(await jobs.today()).waiting.map((w) => [w.what, w.until]);
+		assert.deepEqual(await waiting(), []);
+		await jobs.addStep(id, { kind: "interview", day: ago(-9) });
+		await jobs.addStep(id, {
+			kind: "interview",
+			day: ago(-2),
+			note: "14:00",
+		});
+		assert.deepEqual(await waiting(), [["Interview, 14:00", ago(-2)]]);
+		for (const kind of ["refused", "answered", "offer", "closed"] as const)
+			await assert.rejects(
+				jobs.addStep(id, { kind, day: ago(-1) }),
+				/still to come/,
+			);
+		await assert.rejects(
+			jobs.addApplication({
+				company: "Oakline",
+				title: "x",
+				steps: [{ kind: "sent", day: ago(-1), proof: "Their word" }],
+			}),
+			/still to come/,
+		);
+		await jobs.addStep(id, { kind: "refused" });
+		assert.deepEqual(await waiting(), [], "called off");
+	});
+
 	test("a correction answers with what it was, and a removal comes back", async () => {
 		const jobs = await as("ida");
 		const { id } = await jobs.addApplication({

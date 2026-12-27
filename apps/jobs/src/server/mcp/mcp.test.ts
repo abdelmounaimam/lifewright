@@ -470,3 +470,49 @@ test("the instructions carry their rules, in their words, on one line each", asy
 	assert.ok(said.includes('"synergy"'));
 	assert.ok(!instructionsFor(search).includes("must not learn"));
 });
+
+test("what is left out or written loosely gets an answer that helps", async () => {
+	const claude = await claudeOf("loose");
+	try {
+		const nameless = await claude.call("save_application", {
+			company: "Northwind",
+		});
+		assert.ok(nameless.error);
+		assert.match(nameless.said, /which job/);
+		for (const company of ["Northwind", "Oakline France", "Oakline Labs"])
+			await claude.call("save_application", { company, title: "Designer" });
+
+		const near = await claude.call("read_application", {
+			application: "north wind",
+		});
+		assert.equal(near.data.company, "Northwind");
+		const two = await claude.call("read_application", {
+			application: "Oakline",
+		});
+		assert.ok(two.error);
+		assert.match(two.said, /Oakline France/);
+		assert.match(two.said, /Oakline Labs/);
+
+		const { said, data } = await claude.call("change_settings", {
+			pay_floor: 45_000,
+		});
+		assert.match(said, /^Changed: the pay under which/);
+		assert.match(
+			(await claude.call("change_settings", { pay_floor: 45_000 })).said,
+			/^Nothing changed/,
+		);
+		assert.equal(data.was.pay_floor, null);
+
+		const typed = await claude.call("follow_company", {
+			careers_url: "jobs.lever.co/northwind",
+		});
+		assert.equal(typed.data.board, "lever:northwind");
+		const wrong = await claude.call("follow_company", {
+			careers_url: "their site",
+		});
+		assert.ok(wrong.error);
+		assert.match(wrong.said, /this is not a link/);
+	} finally {
+		await claude.close();
+	}
+});

@@ -4,15 +4,20 @@
 //   const { pay, day } = useFormat();     // in a component (use-format.ts)
 //   const { pay, day } = formatFor(who);  // anywhere else
 
-import { formatDay } from "@lifewright/app/dates";
+import { daysBetween, formatDay } from "@lifewright/app/dates";
 
 import type { Pay } from "#/jobs/contract";
 
-export type Style = { locale: string; currency: string };
+export type Style = {
+	locale: string;
+	currency: string;
+	/** a day of another year is written with its year, unless it is near: in January, "22 Dec" is enough */
+	today: string;
+};
 
 const NBSP = "\u00a0";
 
-export function formatFor({ locale, currency }: Style) {
+export function formatFor({ locale, currency, today }: Style) {
 	const words = /^en\b/i.test(locale) ? locale : "en-GB";
 	const amount = (n: number, of = currency) =>
 		new Intl.NumberFormat(locale, {
@@ -21,6 +26,18 @@ export function formatFor({ locale, currency }: Style) {
 			maximumFractionDigits: 0,
 			numberingSystem: "latn",
 		}).format(n);
+	const year = (day: string) =>
+		day.slice(0, 4) === today.slice(0, 4) ||
+		Math.abs(daysBetween(day, today)) < 180
+			? {}
+			: { year: "numeric" as const };
+	const long = (day: string) =>
+		formatDay(day, words, {
+			weekday: "short",
+			day: "numeric",
+			month: "short",
+			...year(day),
+		});
 	return {
 		locale,
 		currency,
@@ -39,15 +56,20 @@ export function formatFor({ locale, currency }: Style) {
 			return `${min === null ? "up to " : ""}${amount(max ?? min ?? 0, of)}`;
 		},
 		/** "Thu 9 Apr" */
-		day: (day: string) => formatDay(day, words),
-		/** "9 Apr", with its year when it is not the one of `today` */
-		shortDay: (day: string, today?: string) =>
+		day: long,
+		/** the last day for something: "until Thu 9 Apr", "today", "it was for Thu 9 Apr" */
+		until: (day: string) =>
+			day === today
+				? "today"
+				: day < today
+					? `it was for ${long(day)}`
+					: `until ${long(day)}`,
+		/** "9 Apr" */
+		shortDay: (day: string) =>
 			formatDay(day, words, {
 				day: "numeric",
 				month: "short",
-				...(today && today.slice(0, 4) !== day.slice(0, 4)
-					? { year: "numeric" }
-					: {}),
+				...year(day),
 			}).replaceAll(" ", NBSP),
 		month: (day: string) => formatDay(day, words, { month: "short" }),
 	};

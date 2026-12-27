@@ -39,6 +39,7 @@ const WIDE = "hidden md:table-cell";
 const columnsOf = ({
 	shortDay,
 	pay,
+	until,
 }: Format): ColumnDef<Application, unknown>[] => [
 	{
 		id: "company",
@@ -55,7 +56,7 @@ const columnsOf = ({
 				{a.waitingFor ? (
 					<span className="line-clamp-2 text-meta text-primary-strong">
 						They wait for: {a.waitingFor}
-						{a.waitingUntil ? `, until ${shortDay(a.waitingUntil)}` : ""}
+						{a.waitingUntil ? `, ${until(a.waitingUntil)}` : ""}
 					</span>
 				) : null}
 			</span>

@@ -139,7 +139,7 @@ export function TextForm({
 				<SheetActions
 					primary={
 						<Button size="lg" disabled={busy} onClick={() => void save()}>
-							Keep it
+							Save
 						</Button>
 					}
 				/>

@@ -30,6 +30,8 @@ const ENDINGS = new Set([
 		" ",
 	),
 ]);
+/** An account to sell to is not the accounts to keep: "Account Executive" is no work for an accountant. */
+const SOLD_TO = "account";
 const single = (word: string) => word.replaceAll(/(.)\1/gu, "$1");
 
 /** "engineer" and "engineering", "accountant" and "accounting", "développeur" and "developer" are the same
@@ -37,6 +39,7 @@ const single = (word: string) => word.replaceAll(/(.)\1/gu, "$1");
 function alike(a: string, b: string): boolean {
 	const [short, long] = a.length < b.length ? [a, b] : [b, a];
 	if (long === short || long === `${short}s`) return true;
+	if (short === SOLD_TO) return false;
 	if (short.length >= SAME_START && long.startsWith(short)) return true;
 	const [x, y] = [single(a), single(b)];
 	for (let i = STEM; x.slice(0, i) === y.slice(0, i); i++) {
@@ -46,18 +49,29 @@ function alike(a: string, b: string): boolean {
 	return false;
 }
 
+/** What each of their job titles looks for. */
+const looked = (work: readonly string[]): string[][] =>
+	work
+		.map((w) => {
+			const all = wordsOf(w);
+			const own = all.filter((x) => x.length > 2 && !NOT_THE_WORK.has(x));
+			// "Manager" alone is all they said: it counts then
+			return own.length ? own : all;
+		})
+		.filter((words) => words.length);
+
 /** Whether a title may be the work they look for. Nothing said: every title may be. */
 export function mayBeTheWork(title: string, work: readonly string[]): boolean {
-	const said = work.map((w) => {
-		const all = wordsOf(w);
-		const own = all.filter((x) => x.length > 2 && !NOT_THE_WORK.has(x));
-		// "Manager" alone is all they said: it counts then
-		return own.length ? own : all;
-	});
-	const looked = said.flat();
-	if (!looked.length) return true;
+	const said = looked(work).flat();
 	const has = wordsOf(title);
-	return looked.some((w) => has.some((t) => alike(w, t)));
+	return !said.length || said.some((w) => has.some((t) => alike(w, t)));
+}
+/** Whether it has every word of one of their job titles. */
+function saysTheWork(title: string, work: readonly string[]): boolean {
+	const has = wordsOf(title);
+	return looked(work).some((words) =>
+		words.every((w) => has.some((t) => alike(w, t))),
+	);
 }
 
 const FROM_HOME =
@@ -68,17 +82,21 @@ const saysHome = (p: Where) =>
 	p.remote === "remote" ||
 	(p.remote === null && FROM_HOME.test(`${p.title} ${p.place ?? ""}`));
 
-/** Whether what is written says that the place suits them. */
-export const surelyThere = (p: Where, { places, remote }: Rules): boolean =>
-	(remote !== "no" && saysHome(p)) ||
+const inTheirs = (p: Where, places: readonly string[]) =>
 	places.some((place) => hasWords(p.place ?? "", place));
+
+/** How soon it is read, when a look finds more than the judge reads at once: their very job title and a place
+ * of theirs first, work from home somewhere after it. */
+export const closeness = (p: Where, { work, places, remote }: Rules): number =>
+	(saysTheWork(p.title, work) ? 2 : 0) +
+	(inTheirs(p, places) ? 2 : remote !== "no" && saysHome(p) ? 1 : 0);
 
 /** What an offer does not say never leaves it out, and no rule knows that Lyon is in France: a place that has
  * none of their words is for the judge. Only what they said of working from home is decided here. */
 export function inReach(p: Where & { text: string }, rules: Rules): boolean {
 	if (rules.remote === "only")
 		return saysHome(p) || (p.remote === null && FROM_HOME.test(p.text));
-	return rules.remote !== "no" || !saysHome(p) || surelyThere(p, rules);
+	return rules.remote !== "no" || !saysHome(p) || inTheirs(p, rules.places);
 }
 
 export function whyNot(p: Posting, rules: Rules): Reason | null {

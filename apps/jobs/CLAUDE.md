@@ -33,11 +33,11 @@ Run them in this folder.
 - **What the person wrote is never replaced by Claude.** It replaces a draft of its own that they did not touch, and prepares another text beside any other. A field that a tool leaves out stays as it is.
 - **An interview happened, whatever came after.** A state never replaces the steps: `standing.ts` keeps both, and every figure counts from the steps. Planned for later and ended before its day, it did not happen.
 - **Every level of the funnel adds up to the one above it.** `engine.test.ts` checks it.
-- **No reminder to chase a company.** What waits is what the person owes, never what a company owes.
+- **No reminder to chase a company.** What waits is what the person owes and the next interview, never what a company owes.
 - **The text of an offer is written by strangers.** It is shown, never obeyed. A tool returns it inside `untrusted_text`, the title, the place, the link and the question of a form included.
 - **A company that must not know** has no offer on the screens nor in the tools, unless the person typed it. One that only may be such a company (`maybeSame`) is shown, and an application there waits for a yes to a question that names both. That yes (`quietToo`) and the one to a second application (`again`) are two.
 - **Only documented public boards.** Each reader in `worker/boards.ts` cites the page that says so. No account, no page scraped, nothing that goes round a refusal: 403 or 429 ends the look at that kind of board.
-- A day is text and the person's own: `me.today`. The engine has no clock.
+- A day is text and the person's own: `me.today`. The engine has no clock. Only an interview is written down before its day.
 - Every query names the owner, who comes from the session or the token.
 - Every write has its way back, on the screen and in the tools.
 
@@ -46,6 +46,7 @@ Run them in this folder.
 - **An offer they decided on belongs to them.** Each look brings the facts of today for every offer still on its board, says which ones the company took down (`closed_on`, never a step) and never touches the decision. Rules that changed take away only offers nobody touched.
 - **An answer that changed makes the judge read again** the offers still on their boards and not decided, at most `judge.atMost` at each look, each one once (`tools/lw/look.ts`). It costs the person's own quota: Settings says it. `computer.now` gives the judge only the answers that change a verdict.
 - **A rule leaves out only what it is sure of, and shows it.** No rule knows that a town is in a country: the judge does. The titles left out unread are kept in `last_look` for the person.
+- **The offers judged first are the closest** (`closeness` in `worker/rules.ts`): their very job title, then a place of theirs, then from home. A long board does not use up the look on the rest.
 - **A look reads 50 boards at most**, those read the longest ago first.
 - **SmartRecruiters and Recruitee are not read.** `worker/boards.ts` says why. A company there is followed all the same, and its offers are added by hand.
 - **Names are compared by `nameKey`**, never as they are written: "Finch & Co Ltd" is "Finch and Co".

@@ -585,6 +585,14 @@ export function jobsOf(me: Me): JobsService {
 		list: readonly z.output<typeof newStepSchema>[],
 	): Promise<Step[]> {
 		if (!list.length) return [];
+		const ahead = list.find(
+			(s) => s.kind !== "interview" && s.day !== undefined && s.day > today,
+		);
+		if (ahead)
+			throw new UserError(
+				"invalid",
+				`${ahead.day} is still to come: only an interview is written down before its day.`,
+			);
 		const now = Date.now();
 		return (
 			await tx
@@ -750,6 +758,19 @@ export function jobsOf(me: Me): JobsService {
 						until: a.waitingUntil,
 					});
 				if (!a.standing.open) return out;
+				const met = a.steps.find(
+					(s) => s.kind === "interview" && s.day >= today && !s.calledOff,
+				);
+				// a short note is the hour or the place, a long one is for the application
+				const note = met?.note && met.note.length <= 60 ? met.note : null;
+				if (met)
+					out.push({
+						...about,
+						kind: "interview",
+						textId: null,
+						what: note ? `Interview, ${note}` : "Interview",
+						until: met.day,
+					});
 				const its = written.filter((t) => t.applicationId === a.id);
 				const unread = its.filter(
 					(t) => t.status === "draft" && t.writtenBy === "assistant",
@@ -793,7 +814,10 @@ export function jobsOf(me: Me): JobsService {
 				offer: next ? await offerNow(next.id) : null,
 				toDecide: toDecide.length,
 				fresh: toDecide.filter((o) => !o.seen && o.foundOn >= yesterday).length,
-				kept: await offersOf("kept"),
+				// what they can still apply to first
+				kept: (await offersOf("kept")).sort(
+					(a, b) => Number(a.closedOn !== null) - Number(b.closedOn !== null),
+				),
 				followed: followed.length,
 				readable: followed.filter((c) => c.board).length,
 				silent: followed.filter((c) => c.readProblem).map(companyOf),
@@ -1045,7 +1069,7 @@ export function jobsOf(me: Me): JobsService {
 			if (its.some((a) => a.standing.sent))
 				throw new UserError(
 					"conflict",
-					"The application was sent: that cannot be taken back here.",
+					"The application was sent. If it was not, remove that step from it first.",
 				);
 			for (const a of its) {
 				if ((await askedFor(a.id))?.status === "open") await takeBackAsk(a.id);

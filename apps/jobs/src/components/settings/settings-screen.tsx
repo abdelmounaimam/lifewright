@@ -184,7 +184,7 @@ function SearchCard({ search, atMost }: { search: Search; atMost: number }) {
 				{list(
 					"places",
 					"Where",
-					"Towns, regions or countries, as an offer writes them. The offers that name one are read first.",
+					"Towns, regions or countries, as an offer writes them. Your computer reads the offers that name one first.",
 				)}
 				<div className="flex flex-col gap-1.5">
 					<span className="font-medium text-body">From home</span>
@@ -260,6 +260,11 @@ function CompaniesCard({ companies }: { companies: Company[] }) {
 	const readOn = (at: string) => shortDay(dayIn(timeZone, new Date(at)));
 	const { run, busy } = useWrite();
 	const [open, setOpen] = useState(false);
+	const [follows, setFollows] = useState("");
+	const follow = (name = "") => {
+		setFollows(name);
+		setOpen(true);
+	};
 	const says = (c: Company) => {
 		const board = readBoard(c.board);
 		if (!board) return "No board that your computer can read";
@@ -282,7 +287,7 @@ function CompaniesCard({ companies }: { companies: Company[] }) {
 						: "Your computer reads the boards of the companies here, and nothing else."
 				}
 				action={
-					<Button size="sm" variant="quiet" onClick={() => setOpen(true)}>
+					<Button size="sm" variant="quiet" onClick={() => follow()}>
 						<PlusIcon data-icon="inline-start" />
 						Add
 					</Button>
@@ -295,28 +300,40 @@ function CompaniesCard({ companies }: { companies: Company[] }) {
 						label={c.name}
 						detail={says(c)}
 						control={
-							<Button
-								size="sm"
-								variant="ghost"
-								className="text-muted-foreground"
-								aria-label={`Stop following ${c.name}`}
-								data-agent-confirm="Stops following this company"
-								disabled={busy}
-								onClick={() =>
-									void run(() => simply("unfollow", c.id), {
-										success: `${c.name} is not followed any more`,
-										undo: () => simply("refollow", c.id),
-										undone: `${c.name} is followed again`,
-									})
-								}
-							>
-								Stop
-							</Button>
+							<span className="flex shrink-0 items-center">
+								{c.readProblem || !readBoard(c.board) ? (
+									<Button
+										size="sm"
+										variant="quiet"
+										aria-label={`Give a link for ${c.name}`}
+										onClick={() => follow(c.name)}
+									>
+										Link
+									</Button>
+								) : null}
+								<Button
+									size="sm"
+									variant="ghost"
+									className="text-muted-foreground"
+									aria-label={`Stop following ${c.name}`}
+									data-agent-confirm="Stops following this company"
+									disabled={busy}
+									onClick={() =>
+										void run(() => simply("unfollow", c.id), {
+											success: `${c.name} is not followed any more`,
+											undo: () => simply("refollow", c.id),
+											undone: `${c.name} is followed again`,
+										})
+									}
+								>
+									Stop
+								</Button>
+							</span>
 						}
 					/>
 				))}
 			</SettingsCard>
-			<FollowSheet open={open} onOpenChange={setOpen} />
+			<FollowSheet open={open} name={follows} onOpenChange={setOpen} />
 		</div>
 	);
 }

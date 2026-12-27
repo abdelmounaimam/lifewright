@@ -85,6 +85,16 @@ export const textOf = (html: string): string =>
 	)
 		.replaceAll(/[ \t\u00a0]+/g, " ")
 		.replaceAll(/ *\n */g, "\n")
+		// the words of a point are often a paragraph of their own: the dash stays with them
+		.replaceAll(/^-\n+(?!-)/gm, "- ")
+		.replaceAll(/(^- .*)\n{2,}(?=- )/gm, "$1\n")
+		.replaceAll(/\n{3,}/g, "\n\n")
+		.trim();
+
+/** Words given without a page around them, and with more empty lines than anyone reads. */
+const tidy = (words: string) =>
+	words
+		.replaceAll(/[ \t\u00a0]+$/gm, "")
 		.replaceAll(/\n{3,}/g, "\n\n")
 		.trim();
 
@@ -94,8 +104,33 @@ const dayOf = (at: string | number | null | undefined): string | null => {
 	return Number.isNaN(day.getTime()) ? null : day.toISOString().slice(0, 10);
 };
 
-const listOf = (parts: (string | null | undefined)[]): string | null =>
-	[...new Set(parts.map((p) => p?.trim()).filter(Boolean))].join(", ") || null;
+/** One country, written in the ways of a board, as a person would write it in Settings. */
+const inFull = (place: string) =>
+	place
+		.replaceAll(
+			/(?<=^|[,;•|]\s*)(?:USA?|United States of America)(?=\s*(?:$|[,;•|]))/g,
+			"United States",
+		)
+		.replaceAll(/(?<=^|[,;•|]\s*)UK(?=\s*(?:$|[,;•|]))/g, "United Kingdom");
+/** Places in one line, each said once: "Eastmere, Norland" and "Norland" is "Eastmere, Norland". */
+const listOf = (parts: (string | null | undefined)[]): string | null => {
+	const said = new Set<string>();
+	const out: string[] = [];
+	for (const part of parts) {
+		const place = inFull(part?.trim() ?? "");
+		const names = [
+			...new Set(place.split(/\s*[,;•|]\s*/).filter((n) => n !== "")),
+		];
+		const news = names.filter((n) => !said.has(n.toLowerCase()));
+		if (!news.length) continue;
+		// "Eastmere, North", then "Eastmere, Norland": only the country is new. Of another town the
+		// country is said again
+		if (said.has(names[0].toLowerCase())) out.push(news.join(", "));
+		else out.push(names.length === 1 ? names[0] : place);
+		for (const n of names) said.add(n.toLowerCase());
+	}
+	return out.join(", ") || null;
+};
 
 const COUNTRIES = new Intl.DisplayNames(["en"], {
 	type: "region",
@@ -148,6 +183,33 @@ export function yearly(
 	};
 }
 
+/** "$165,000 — $190,000 USD", as a Greenhouse page shows the pay under a title. It says "Annual" or "Salary"
+ * for a year, "Hourly" for an hour, and nothing sure for the rest. Several ranges are those of several
+ * places: from the lowest to the highest. */
+function payOnPage(html: string): Pay | null {
+	const found = [
+		...html.matchAll(
+			/<div class="title">([^<]*)<\/div>\s*<div class="pay-range">([\s\S]*?)<\/div>/g,
+		),
+	].flatMap(([, title = "", range = ""]) => {
+		const words = textOf(range);
+		const currency = /\b[A-Z]{3}\b/.exec(words)?.[0];
+		const amounts = [...words.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map(([n]) =>
+			Number(n.replaceAll(",", "")),
+		);
+		const forAYear =
+			/annual|year|salary/i.test(title) &&
+			!/hour|dai?ly|day|week|month/i.test(title);
+		return forAYear && currency && amounts.length
+			? [{ currency, amounts }]
+			: [];
+	});
+	const [first] = found;
+	if (!first || found.some((f) => f.currency !== first.currency)) return null;
+	const all = found.flatMap((f) => f.amounts);
+	return yearly(Math.min(...all), Math.max(...all), first.currency, "year");
+}
+
 // ---- the boards ----
 
 const text = z.string().nullish();
@@ -183,6 +245,7 @@ const lever = z.array(
 		descriptionPlain: text,
 		lists: z.array(z.object({ text, content: text })).nullish(),
 		additionalPlain: text,
+		salaryDescriptionPlain: text,
 		salaryRange: z
 			.object({
 				currency: text,
@@ -256,6 +319,16 @@ const workable = z.object({
 			published_on: text,
 			created_at: text,
 			description: text,
+			locations: z
+				.array(
+					z.object({
+						city: text,
+						region: text,
+						country: text,
+						hidden: z.boolean().nullish(),
+					}),
+				)
+				.nullish(),
 		}),
 	),
 });
@@ -326,9 +399,10 @@ const readLever = (answer: string): Posting[] =>
 			...(j.lists ?? []).map(
 				(l) => `${l.text ?? ""}\n${textOf(l.content ?? "")}`,
 			),
+			j.salaryDescriptionPlain,
 			j.additionalPlain,
 		]
-			.map((part) => part?.trim())
+			.map((part) => tidy(part ?? ""))
 			.filter(Boolean)
 			.join("\n\n"),
 	}));
@@ -342,20 +416,23 @@ export const READERS: Record<BoardKind, Reader> = {
 		page: (name) =>
 			`https://boards-api.greenhouse.io/v1/boards/${enc(name)}/jobs?content=true`,
 		read: (answer) =>
-			greenhouse.parse(JSON.parse(answer)).jobs.map((j) => ({
-				id: String(j.id),
-				title: j.title,
-				url: j.absolute_url,
-				place: listOf([
-					j.location?.name,
-					...(j.offices ?? []).map((o) => o.location ?? o.name),
-				]),
-				remote: null,
-				pay: null,
-				postedOn: dayOf(j.first_published ?? j.updated_at),
+			greenhouse.parse(JSON.parse(answer)).jobs.map((j) => {
 				// the page is given with its signs written as entities
-				text: textOf(decoded(j.content ?? "")),
-			})),
+				const page = decoded(j.content ?? "");
+				return {
+					id: String(j.id),
+					title: j.title,
+					url: j.absolute_url,
+					place: listOf([
+						j.location?.name,
+						...(j.offices ?? []).map((o) => o.location ?? o.name),
+					]),
+					remote: null,
+					pay: payOnPage(page),
+					postedOn: dayOf(j.first_published ?? j.updated_at),
+					text: textOf(page),
+				};
+			}),
 	},
 	lever: {
 		page: (name, n) =>
@@ -403,7 +480,8 @@ export const READERS: Record<BoardKind, Reader> = {
 							salary?.interval,
 						),
 						postedOn: dayOf(j.publishedAt),
-						text: j.descriptionPlain?.trim() || textOf(j.descriptionHtml ?? ""),
+						text:
+							tidy(j.descriptionPlain ?? "") || textOf(j.descriptionHtml ?? ""),
 					};
 				}),
 	},
@@ -415,7 +493,14 @@ export const READERS: Record<BoardKind, Reader> = {
 				id: j.shortcode,
 				title: j.title,
 				url: j.url,
-				place: listOf([j.city, j.state, j.country]),
+				place: listOf([
+					j.city,
+					j.state,
+					j.country,
+					...(j.locations ?? [])
+						.filter((l) => !l.hidden)
+						.map((l) => listOf([l.city, l.region, l.country])),
+				]),
 				remote:
 					remoteOf(j.workplace_type) ?? (j.telecommuting ? "remote" : null),
 				pay: null,

@@ -107,7 +107,7 @@ export function TextsScreen({
 							texts={lists[t]}
 							facts={facts}
 							shown={tab === t}
-							empty={EMPTY[t]}
+							empty={EMPTY[texts.length ? t : "all"]}
 						/>
 					</ScreenTabPanel>
 				))}
