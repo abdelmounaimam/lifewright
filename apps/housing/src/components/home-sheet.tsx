@@ -32,7 +32,7 @@ import type { CostLine, HomeDetail } from "#/housing/contract";
 import { duration } from "#/housing/text";
 
 import { useActions } from "./actions";
-import { NotSaid, Photo, useTexts } from "./bits";
+import { NotSaid, Pasted, Photo, useTexts } from "./bits";
 import {
 	AskMessageForm,
 	NewContactForm,
@@ -87,7 +87,16 @@ export function HomeSheet({
 			setView({
 				key: "refuse",
 				title: "Refuse this home",
-				form: <RefuseForm home={home} done={back} />,
+				form: (
+					<RefuseForm
+						home={home}
+						// on to the next one
+						done={() => {
+							back();
+							onClose();
+						}}
+					/>
+				),
 			}),
 		way: () =>
 			setView({
@@ -184,7 +193,11 @@ export function HomeSheet({
 			) : (
 				<div className="flex flex-col gap-6">
 					<Photos home={home} />
-					<Head home={home} />
+					{home.unread ? (
+						<Unread home={home} onType={swap.facts} />
+					) : (
+						<Head home={home} />
+					)}
 					{home.warning ? (
 						<Alert variant="negative">{home.warning}</Alert>
 					) : null}
@@ -194,16 +207,23 @@ export function HomeSheet({
 						</p>
 					) : null}
 					<MaybeSame home={home} actions={actions} onOpenHome={onOpenHome} />
-					<Costs home={home} onEdit={swap.facts} />
-					<Fits home={home} dailyPlace={dailyPlace} onWay={swap.way} />
+					{/* a dozen lines of "not said" help nobody */}
+					{home.unread ? null : (
+						<>
+							<Costs home={home} onEdit={swap.facts} />
+							<Fits home={home} dailyPlace={dailyPlace} onWay={swap.way} />
+						</>
+					)}
 					<People home={home} swap={swap} actions={actions} />
 					<Links home={home} actions={actions} onOpenHome={onOpenHome} />
+					{home.pasted && !home.unread ? (
+						<Disclosure label="What you pasted">
+							<Pasted>{home.pasted}</Pasted>
+						</Disclosure>
+					) : null}
 					{home.description ? (
 						<Disclosure label="Text of the advert">
-							{/* the words of a stranger: text, never markup */}
-							<p className="whitespace-pre-line break-words text-body text-muted-foreground">
-								{home.description}
-							</p>
+							<Pasted>{home.description}</Pasted>
 						</Disclosure>
 					) : null}
 					<Button
@@ -220,6 +240,44 @@ export function HomeSheet({
 				</div>
 			)}
 		</ResponsiveSheet>
+	);
+}
+
+/** Nobody read it: what they pasted, and the two ways to go on. */
+function Unread({ home, onType }: { home: HomeDetail; onType: () => void }) {
+	const url = home.links[0]?.url;
+	return (
+		<>
+			{home.pasted ? (
+				<Part title="What you pasted">
+					<Well>
+						<Pasted>{home.pasted}</Pasted>
+					</Well>
+				</Part>
+			) : null}
+			<div className="flex flex-col gap-3">
+				<p className="text-pretty text-body">
+					Nobody read it yet. Say to your assistant: “read what I pasted”. Or
+					type what you know.
+				</p>
+				<div className="flex flex-wrap gap-2">
+					<Button variant="outline" onClick={onType}>
+						Type what you know
+					</Button>
+					{url ? (
+						<ButtonAnchor
+							variant="outline"
+							href={url}
+							target="_blank"
+							rel="noreferrer"
+						>
+							Open the page
+							<ExternalLinkIcon data-icon="inline-end" aria-hidden="true" />
+						</ButtonAnchor>
+					) : null}
+				</div>
+			</div>
+		</>
 	);
 }
 
@@ -586,11 +644,18 @@ function People({
 					</Button>
 				</Well>
 			) : (
-				<Button variant="outline" className="self-start" onClick={swap.message}>
-					{home.contacts.length
-						? "Ask for another message"
-						: "Ask for a message"}
-				</Button>
+				<div className="flex flex-wrap items-center gap-2">
+					<Button variant="outline" onClick={swap.message}>
+						{home.contacts.length
+							? "Ask for another message"
+							: "Ask for a message"}
+					</Button>
+					{home.contacts.length ? null : (
+						<Button variant="quiet" onClick={swap.contact}>
+							I wrote to them
+						</Button>
+					)}
+				</div>
 			)}
 		</Part>
 	);
@@ -628,7 +693,7 @@ function Links({
 								<span className="text-body">Typed by hand</span>
 							)}
 							<span className="text-meta text-muted-foreground">
-								Last seen {t.day(l.lastSeenOn)}
+								{home.unread ? "Pasted" : "Last seen"} {t.day(l.lastSeenOn)}
 								{l.joinedBy === "rule" ? ", joined by the app" : ""}
 							</span>
 						</span>
@@ -649,23 +714,6 @@ function Links({
 					</li>
 				))}
 			</ul>
-			{home.unread && home.links[0]?.url ? (
-				<Well className="flex flex-col gap-2">
-					<p className="text-pretty text-body">
-						Nobody read this page yet. Ask your assistant to look at what waits,
-						or type what you know.
-					</p>
-					<ButtonAnchor
-						variant="outline"
-						className="self-start"
-						href={home.links[0].url}
-						target="_blank"
-						rel="noreferrer"
-					>
-						Open the page
-					</ButtonAnchor>
-				</Well>
-			) : null}
 		</Part>
 	);
 }

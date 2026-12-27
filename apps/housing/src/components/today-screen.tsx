@@ -60,7 +60,7 @@ export function TodayScreen({ view }: { view: View }) {
 						<EmptyState
 							icon={HouseIcon}
 							title="Start with one home"
-							description="Paste the link of a home you like, or tell your assistant what you look for."
+							description="Paste a link or a message about a home, or tell your assistant about it."
 							action={
 								<ButtonLink
 									size="lg"

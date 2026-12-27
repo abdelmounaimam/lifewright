@@ -15,8 +15,8 @@ import { Segmented } from "@lifewright/ui/segmented";
 import { TextareaBase } from "@lifewright/ui/textarea";
 import { useId, useState } from "react";
 
-import { inSquareFeet } from "#/housing/text";
-import { fromText, type Kind, toText } from "#/lib/typed";
+import { inSquareFeet, signOf } from "#/housing/text";
+import { fromText, type Kind, otherCurrency, toText } from "#/lib/typed";
 
 export type FieldSpec = {
 	key: string;
@@ -29,6 +29,10 @@ export type FieldSpec = {
 	/** half a row, beside the next one */
 	half?: boolean;
 	required?: boolean;
+	/** needed as soon as one of these is filled: an hour is nothing without its day */
+	neededBy?: readonly string[];
+	/** only there while another field has this value */
+	only?: { key: string; is: string };
 	/** where the caret lands as the sheet opens on a phone */
 	focus?: boolean;
 };
@@ -43,10 +47,12 @@ const WRONG: Partial<Record<Kind, string>> = {
 };
 
 export function useFields(
-	specs: readonly FieldSpec[],
+	all: readonly FieldSpec[],
 	had: Readonly<Record<string, unknown>> = {},
 ) {
-	const feet = inSquareFeet(useViewer().locale);
+	const viewer = useViewer();
+	const feet = inSquareFeet(viewer.locale);
+	const sign = signOf(viewer);
 	const first = (s: FieldSpec) => toText(had[s.key], s.kind, feet);
 	const [typed, setTyped] = useState<Record<string, string>>({});
 	const {
@@ -57,6 +63,11 @@ export function useFields(
 		reset,
 	} = useFieldErrors<string, HTMLDivElement>();
 	const text = (s: FieldSpec) => typed[s.key] ?? first(s);
+	const chosen = (key: string) => {
+		const s = all.find((s) => s.key === key);
+		return s && (text(s) || s.options?.[0]?.value);
+	};
+	const specs = all.filter((s) => !s.only || chosen(s.only.key) === s.only.is);
 	const changed = specs.filter((s) => text(s) !== first(s));
 
 	return {
@@ -65,6 +76,7 @@ export function useFields(
 		wrong,
 		text,
 		feet,
+		sign,
 		dirty: changed.length > 0,
 		set: (key: string, value: string) => {
 			setTyped((t) => ({ ...t, [key]: value }));
@@ -81,9 +93,12 @@ export function useFields(
 			const out: Record<string, unknown> = {};
 			for (const s of specs) {
 				const value = fromText(text(s), s.kind, feet);
-				if (value === undefined)
+				const empty = value === null || value === "";
+				if (s.kind === "amount" && otherCurrency(text(s), sign))
+					errors[s.key] = `This is another currency. Write it in ${sign}`;
+				else if (value === undefined)
 					errors[s.key] = WRONG[s.kind] ?? "A number, like 850 or 12.5";
-				else if (s.required && (value === null || value === ""))
+				else if (empty && (s.required || s.neededBy?.some((k) => chosen(k))))
 					errors[s.key] = "This one is needed";
 				else if (changed.includes(s)) out[s.key] = value;
 			}
@@ -105,7 +120,6 @@ export function Fields({ form }: { form: Form }) {
 
 function OneField({ form, spec: s }: { form: Form; spec: FieldSpec }) {
 	const id = useId();
-	const { currency, locale } = useViewer();
 	const error = form.wrong[s.key];
 	const value = form.text(s);
 	const set = (typed: string) => form.set(s.key, typed);
@@ -121,9 +135,7 @@ function OneField({ form, spec: s }: { form: Form; spec: FieldSpec }) {
 		s.kind === "yesno" ? YES_NO : s.kind === "choice" ? s.options : undefined;
 	const unit =
 		s.kind === "amount"
-			? new Intl.NumberFormat(locale, { style: "currency", currency })
-					.formatToParts(0)
-					.find((p) => p.type === "currency")?.value
+			? form.sign
 			: s.kind === "area"
 				? form.feet
 					? "sq ft"

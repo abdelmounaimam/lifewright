@@ -33,7 +33,12 @@ import type { ContactRow, StepKind } from "#/housing/contract";
 
 import { useActions } from "./actions";
 import { useTexts } from "./bits";
-import { EditContactForm, NewStepForm, type OpenForm } from "./forms";
+import {
+	EditContactForm,
+	NewStepForm,
+	NewVisitForm,
+	type OpenForm,
+} from "./forms";
 import { CHANNELS, STAGES, STEPS } from "./words";
 
 export function ContactsScreen({
@@ -48,6 +53,14 @@ export function ContactsScreen({
 	const t = useTexts();
 	const shown = useLast(contact);
 	const waiting = contacts.filter((c) => c.waits).length;
+	// what waits first, and in each half the newest first, as they came
+	const inOrder = useMemo(
+		() => [
+			...contacts.filter((c) => c.waits),
+			...contacts.filter((c) => !c.waits),
+		],
+		[contacts],
+	);
 	const columns = useMemo(
 		(): ColumnDef<ContactRow, unknown>[] => [
 			{
@@ -121,12 +134,11 @@ export function ContactsScreen({
 			<PageBody>
 				{contacts.length ? (
 					<DataTable
-						data={contacts}
+						data={inOrder}
 						columns={columns}
 						facets={[{ column: "stage", title: "Step" }]}
 						searchLabel="Search your contacts"
 						searchPlaceholder="Search a home or a name"
-						initialSorting={[{ id: "since", desc: true }]}
 						onRowClick={(c) => onOpen(c.id)}
 						rowLabel={(c) => `Open ${c.name ?? c.homeName}`}
 						empty="Nothing matches."
@@ -185,6 +197,19 @@ function ContactSheet({
 			title: "Edit this contact",
 			form: <EditContactForm contact={c} done={back} />,
 		});
+	const visit = () =>
+		setView({
+			key: "visit",
+			title: "Add a visit",
+			form: (
+				<NewVisitForm
+					home={c.homeId}
+					from={{ who: c.name, phone: c.phone }}
+					answer={c.stage === "answered" ? c.steps.at(-1)?.note : null}
+					done={back}
+				/>
+			),
+		});
 	// what most often comes next is one tap away, the rest under "Something else"
 	const next: StepKind =
 		c.stage === "prepared"
@@ -217,6 +242,9 @@ function ContactSheet({
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="start" className="w-52">
 								<DropdownMenuGroup>
+									<DropdownMenuItem onClick={visit}>
+										They offer a visit
+									</DropdownMenuItem>
 									{STEPS.filter((s) => s.value !== next).map((s) => (
 										<DropdownMenuItem
 											key={s.value}
@@ -264,6 +292,17 @@ function ContactSheet({
 							</Anchor>
 						))}
 					</div>
+					{c.namesHour ? (
+						<Well className="flex flex-col items-start gap-2">
+							<p className="text-pretty text-body">
+								Their answer names an hour. If they offer a visit, add it: it is
+								not among your visits yet.
+							</p>
+							<Button variant="outline" onClick={visit}>
+								Add the visit
+							</Button>
+						</Well>
+					) : null}
 					<Part
 						title={
 							c.stage === "prepared" ? "The message, not sent" : "The message"
@@ -308,7 +347,7 @@ function ContactSheet({
 												{t.day(s.day)}
 											</span>
 											{s.note ? (
-												<span className="break-words text-body text-muted-foreground">
+												<span className="whitespace-pre-line break-words text-body text-muted-foreground">
 													{s.note}
 												</span>
 											) : null}

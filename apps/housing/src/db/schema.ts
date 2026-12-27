@@ -67,6 +67,7 @@ export const homes = db.table(
 		has: jsonb("has").$type<string[]>(),
 		hasNot: jsonb("has_not").$type<string[]>(),
 		moneyAsked: text("money_asked"),
+		pasted: text("pasted"),
 		given: jsonb("given").$type<Given>().notNull().default({}),
 		unread: boolean("unread").notNull().default(false),
 		decision: text("decision").$type<Decision>(),

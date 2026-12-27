@@ -25,7 +25,7 @@ import {
 	type Search,
 	searchSchema,
 } from "./contract";
-import type { Advert } from "./engine/same";
+import { type Advert, saysMore } from "./engine/same";
 
 export type Me = Caller<typeof tables>;
 export type HomeRecord = typeof homes.$inferSelect;
@@ -76,6 +76,17 @@ function groupOf(id: string, rows: [HomeRecord, ...HomeRecord[]]): Group {
 		if (from && from[key] !== null)
 			given[key] = { by: from.given[key] ?? "site", site: from.site };
 	}
+	// a door is what a visit needs: the advert that gives it completes the one that names the street
+	for (const r of rows)
+		if (
+			given.address?.by !== "you" &&
+			typeof facts.address === "string" &&
+			r.address &&
+			saysMore(facts.address, r.address)
+		) {
+			facts.address = r.address;
+			given.address = { by: r.given.address ?? "site", site: r.site };
+		}
 	// each site lists what it wants: a home has all that was said of it
 	for (const key of ["has", "hasNot"] as const) {
 		if (written(rows[0], key)) continue;

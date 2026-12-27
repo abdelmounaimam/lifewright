@@ -141,7 +141,9 @@ await add({
 	surface: 49,
 	rooms: 2,
 });
-await you.pasteLinks("https://homes.example/ad/5333");
+await you.paste(
+	"Seen by a friend: https://homes.example/ad/5333 top floor, 950 a month, she says the street is quiet",
+);
 await you.decide(scam, {
 	decision: "refused",
 	reason: "They want money before a visit",

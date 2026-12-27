@@ -27,22 +27,21 @@ export function useActions() {
 	return {
 		busy,
 
-		pasteLinks: (text: string) =>
-			run(() => api.pasteLinks({ data: text }), {
-				success: ({ added, known }) =>
+		paste: (text: string) =>
+			run(() => api.paste({ data: text }), {
+				success: ({ added, known, before }) =>
 					!added.length
-						? known.length === 1
-							? "You already have this one"
-							: "You already have all of them"
+						? `You already have ${known.length === 1 ? "this one" : "all of them"}.${before.length ? " Your words are kept with it." : ""}`
 						: [
 								added.length === 1
-									? "Kept. Your assistant will read it."
-									: `${added.length} links kept. Your assistant will read them.`,
+									? "Kept. Ask your assistant to read it."
+									: `${added.length} homes kept. Ask your assistant to read them.`,
 								known.length ? `You already had ${known.length} more.` : "",
 							]
 								.filter(Boolean)
 								.join(" "),
-				undo: async ({ added }) => {
+				undo: async ({ added, before }) => {
+					for (const was of before) await api.putFactsBack({ data: was });
 					for (const id of added)
 						await api.setHomeRemoved({ data: { id, removed: true } });
 				},
@@ -146,7 +145,10 @@ export function useActions() {
 					return added;
 				},
 				{
-					success: "Visit added",
+					success: (r) =>
+						r.late
+							? "Visit added. Its hour has passed: check the date, or say how it was."
+							: "Visit added",
 					undo: (r) =>
 						api.setVisitRemoved({ data: { id: r.id, removed: true } }),
 				},

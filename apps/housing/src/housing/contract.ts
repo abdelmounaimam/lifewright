@@ -9,14 +9,24 @@
 import { isDay } from "@lifewright/app/dates";
 import { z } from "zod";
 
-const line = (max: number) => z.string().trim().min(1).max(max);
+/** Someone reads this sentence: under a form, or in the conversation. */
+const tooLong = (max: number) => `Too long: ${max} characters at most`;
+const line = (max: number) => z.string().trim().min(1).max(max, tooLong(max));
 const amount = z.number().min(0).max(10_000_000);
 
-export const daySchema = z.string().refine(isDay, "a day is YYYY-MM-DD");
+export const daySchema = z
+	.string()
+	.refine(isDay, "a day that exists, YYYY-MM-DD");
 export const timeSchema = z
 	.string()
 	.regex(/^([01]\d|2[0-3]):[0-5]\d$/, "an hour is HH:MM, from 00:00 to 23:59");
-export const urlSchema = z.url({ protocol: /^https?$/ }).max(2000);
+// people, and those who read for them, leave the beginning out
+export const urlSchema = z
+	.string()
+	.trim()
+	.max(2000)
+	.overwrite((v) => v.replace(/^www\./i, "https://www."))
+	.pipe(z.url({ protocol: /^https?$/ }));
 const words = (max: number) => z.array(line(60)).max(max);
 
 const PHOTOS = 30;
@@ -66,6 +76,8 @@ const factShapes = {
 	hasNot: words(WORDS_MAX),
 	/** what was asked for before any visit, when something was */
 	moneyAsked: line(300),
+	/** the message they pasted in the app, whole, with its links. Not the text of the advert */
+	pasted: line(TEXT_MAX),
 };
 type FactShapes = typeof factShapes;
 export type FactKey = keyof FactShapes;
@@ -101,6 +113,9 @@ export const factsBeforeSchema = z.object({
 });
 export type FactsBefore = z.output<typeof factsBeforeSchema>;
 
+/** What a person pastes: links, a message, or both. */
+export const pasteSchema = line(TEXT_MAX);
+
 /** A home as the person or the assistant adds it. */
 export const newHomeSchema = factsPatchSchema.extend({
 	url: urlSchema.optional(),
@@ -121,7 +136,7 @@ const fitting = z
  * a list of these. `id` is the site's own, the same from one day to the next.
  */
 export const clientHomeSchema = factsPatchSchema
-	.omit({ moneyAsked: true })
+	.omit({ moneyAsked: true, pasted: true })
 	.extend({
 		id: line(150),
 		url: urlSchema,
@@ -208,7 +223,7 @@ export type HomeRow = {
 	id: string;
 	/** what to call it: its title, else its place, else its site */
 	name: string;
-	facts: Omit<Facts, "description">;
+	facts: Omit<Facts, "description" | "pasted">;
 	given: Partial<Record<FactKey, { by: By; site: string | null }>>;
 	links: HomeLink[];
 	cost: Cost;
@@ -220,8 +235,10 @@ export type HomeRow = {
 	decision: Decision | null;
 	reason: string | null;
 	firstSeenOn: string;
-	/** a link that nobody has read yet */
+	/** a link or a message that nobody has read yet */
 	unread: boolean;
+	/** what they pasted, whole, while nobody has read it */
+	pasted: string | null;
 	/** the days they wrote to someone about it */
 	writtenOn: string[];
 	/** one line, when money was asked and it was never visited */
@@ -233,6 +250,8 @@ export type HomeRow = {
 };
 export type HomeDetail = HomeRow & {
 	description: string | null;
+	/** what they pasted, whole, read or not */
+	pasted: string | null;
 	contacts: ContactRow[];
 	visits: VisitRow[];
 };
@@ -250,7 +269,7 @@ export type Asked = {
 };
 export const REQUESTS = {
 	read_link:
-		"They pasted a link: get_home gives it. Read the page, then fill the home with update_home: only what the page says, the address as it is written, the photos by their address. What it does not say stays unknown.",
+		"They pasted a link, a message, or both: get_home gives them. Read the page and the message, then fill the home with update_home: only what they say, the address as it is written, the photos by their address. What they do not say stays unknown. When the site does not let you read its page, do not go round it: use the message, and ask them to paste the text of the page.",
 	write_message:
 		"They want to write about this home (read its link first when it was never read). Look at what was already sent for it, prepare the message with write_contact, show them the exact text and wait for their yes. Once it left, note_step with the step written.",
 	accept_visit:
@@ -277,6 +296,8 @@ export const CHANNELS = ["site", "mail", "phone", "text", "in person"] as const;
 export const channelSchema = z.enum(CHANNELS);
 export type Channel = (typeof CHANNELS)[number];
 
+const MESSAGE_MAX = 6000;
+
 /** What happens after a contact, each with its day. A visit is a row of its own. */
 export const STEP_KINDS = [
 	"written",
@@ -292,7 +313,8 @@ export const newStepSchema = z.object({
 	contact: z.string(),
 	kind: z.enum(STEP_KINDS),
 	day: daySchema.optional(),
-	note: line(1000).optional(),
+	/** what was said, in short or whole: people paste the answer they received */
+	note: line(MESSAGE_MAX).optional(),
 });
 export type NewStep = z.input<typeof newStepSchema>;
 
@@ -304,7 +326,7 @@ const contactShapes = {
 	phone: line(60),
 	email: line(200),
 	/** the exact text: the one prepared, then the one sent */
-	message: line(6000),
+	message: line(MESSAGE_MAX),
 };
 export const contactPatchSchema = z.strictObject({
 	name: contactShapes.name.nullable().optional(),
@@ -347,6 +369,8 @@ export type ContactRow = {
 	since: string;
 	/** what waits for them, in a few words */
 	waits: string | null;
+	/** the answer that waits names an hour: it may offer a visit */
+	namesHour: boolean;
 };
 
 // ---- a visit ----

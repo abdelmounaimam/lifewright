@@ -89,15 +89,16 @@ test("a pasted link is kept, asks to be read, and is filled once", async () => {
 	const { computer } = await server.as("link");
 	const {
 		added: [added = ""],
-	} = await me.pasteLinks("See https://a.example/ad/7, nice!");
+	} = await me.paste("See https://a.example/ad/7, nice!");
 	assert.equal((await me.homes())[0]?.unread, true);
 	const [asked] = await computer.requests();
 	assert.equal(asked?.kind, "read_link");
 	// its address is the word of a stranger: the assistant reads it with the home
 	assert.deepEqual([asked?.about, asked?.note], [added, null]);
-	assert.deepEqual(await me.pasteLinks("https://a.example/ad/7"), {
+	assert.deepEqual(await me.paste("https://a.example/ad/7"), {
 		known: [added],
 		added: [],
+		before: [],
 	});
 	// reading it closes the request
 	const claude = await of("link", "assistant");
@@ -115,10 +116,111 @@ test("a pasted link is kept, asks to be read, and is filled once", async () => {
 	// removed and pasted again: it comes back
 	await me.removeHome(added);
 	assert.equal((await me.homes()).length, 0);
-	await me.pasteLinks("https://a.example/ad/7");
+	await me.paste("https://a.example/ad/7");
 	assert.equal((await me.homes()).length, 1);
-	await assert.rejects(me.pasteLinks("no link here"), /no web address/);
+	await assert.rejects(me.paste("  "), /./);
+	await assert.rejects(me.paste("nice one"), /Paste a link or a message/);
 	await assert.rejects(me.addHome({}), /one thing/);
+});
+
+test("a message is kept in its words, with its link or without one", async () => {
+	const me = await of("message");
+	const link = "https://a.example/ad/1";
+	const {
+		added: [linked = ""],
+	} = await me.paste(link);
+	// the same page again, with a sentence: the words join it, and Undo takes them out
+	const words = `Kim says 1150 plus 60 charges ${link}`;
+	const again = await me.paste(words);
+	assert.deepEqual([again.known, again.added], [[linked], []]);
+	assert.equal((await me.home(linked)).pasted, words);
+	for (const b of again.before) await me.putFactsBack(b);
+	assert.equal((await me.home(linked)).pasted, null);
+
+	const text = "Our flat on Weir Street is free from March, 1050 all in.\nInes";
+	const {
+		added: [told = ""],
+	} = await me.paste(text);
+	const row = (await me.homes()).find((h) => h.id === told);
+	assert.deepEqual(
+		[row?.name, row?.pasted, row?.unread],
+		["Our flat on Weir Street is free from March, 1050 all in.", text, true],
+	);
+	assert.deepEqual((await me.paste(`${text} `)).known, [told]);
+	assert.equal((await me.homes()).length, 2);
+	// once read, its facts name it, and its words stay with it
+	const claude = await of("message", "assistant");
+	await claude.updateHome(told, { place: "Weir Street", rentAll: 1050 });
+	const read = await me.home(told);
+	assert.deepEqual(
+		[read.name, read.unread, read.pasted],
+		["Weir Street", false, text],
+	);
+	// a page read under its address is the home that was pasted, and joins its twin
+	const flat = { place: "Harbour", surface: 42, rent: 800 };
+	const photos = ["https://img.example/7.jpg"];
+	const twin = await claude.addHome({
+		...flat,
+		photos,
+		url: "https://b.example/ad/1",
+	});
+	const now = await claude.addHome({ ...flat, photos, url: link });
+	assert.equal(now.id, (await me.home(linked)).id);
+	assert.equal((await me.home(linked)).id, (await me.home(twin.id)).id);
+});
+
+test("a visit is never written on a day read wrong", async () => {
+	const me = await of("wrong-day");
+	const { id: home } = await me.addHome({ ...FLAT, address: "Quay Road" });
+	// the year: today is 5 March 2026
+	await assert.rejects(
+		me.addVisit({ home, day: "2025-03-07", time: "18:00" }),
+		/2025 has passed\. Check the date/,
+	);
+	await assert.rejects(
+		me.addVisit({ home, slots: [{ day: "2026-03-04", time: "18:00" }] }),
+		/has passed/,
+	);
+	const made = { home, day: "2026-03-04", time: "18:00" };
+	assert.equal((await me.addVisit({ ...made, status: "accepted" })).late, true);
+	// the times are read from the first to the last, however they came
+	const { id } = await me.addVisit({
+		home,
+		slots: [
+			{ day: "2026-03-09", time: "18:00" },
+			{ day: "2026-03-07", time: "14:30" },
+		],
+	});
+	const visit = (await me.visits()).find((v) => v.id === id);
+	assert.deepEqual(
+		visit?.slots.map((s) => s.day),
+		["2026-03-07", "2026-03-09"],
+	);
+	const offer = (await me.today()).waits.find((w) => w.about === id);
+	assert.match(offer?.detail ?? "", /7.*14:30.*, or .*9.*18:00/);
+});
+
+test("the advert that gives the door completes the one that names the street", async () => {
+	const me = await of("door");
+	const claude = await of("door", "assistant");
+	const photos = { ...FLAT, floor: "2" };
+	const { id } = await claude.addHome({
+		...photos,
+		address: "Quay Road",
+		url: "https://a.example/1",
+	});
+	const other = await claude.addHome({
+		...photos,
+		address: "12 Quay Road",
+		url: "https://b.example/1",
+	});
+	assert.equal(other.was, "joined");
+	assert.equal((await me.home(id)).facts.address, "12 Quay Road");
+	await me.updateHome(id, { address: "Quay Road" });
+	assert.equal((await me.home(id)).facts.address, "Quay Road");
+	// two again, whichever is named first
+	await me.separate(id, other.row);
+	assert.equal((await me.homes()).length, 2);
 });
 
 test("a site refreshes its facts and never what a person wrote", async () => {

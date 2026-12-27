@@ -1,5 +1,5 @@
-// Run: pnpm test. The MCP transport: tools bound to the caller, arguments checked strictly, a crash
-// told as a generic refusal, two tools of one name refused, and /api/mcp answering only a valid token,
+// Run: pnpm test. The MCP transport: tools bound to the caller, arguments checked strictly, a refusal
+// told in its words and a crash as a generic one, two tools of one name refused, and /api/mcp answering only a valid token,
 // at most 240 calls per label in 10 minutes. Each app tests its own tools.
 
 import assert from "node:assert/strict";
@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import { z } from "zod";
 
+import { UserError } from "../http/server-fn-errors";
 import { connectInMemory } from "../testing";
 import { createToolKit, type McpTool, READ } from "./define";
 import { createMcpServer } from "./server.server";
@@ -86,6 +87,33 @@ test("an unknown argument is refused with its name; a crash is a generic refusal
 		]);
 	} finally {
 		console.error = error;
+		await c.close();
+	}
+});
+
+test("a refusal written for the person reaches the model, in its words", async () => {
+	const refuse = kit.defineTool({
+		name: "refuse",
+		description: "Always refuses.",
+		inputSchema: {},
+		run: () => {
+			throw new UserError("invalid", "Choose one of the times.");
+		},
+	});
+	const limit = kit.defineTool({
+		name: "limit",
+		description: "Checks what it was given once more.",
+		inputSchema: { word: z.string() },
+		run: ({ word }) =>
+			kit.text(z.string().max(3, "At most 3 letters").parse(word)),
+	});
+	const c = await connectInMemory(await mcp([refuse, limit]).buildServer(ctx));
+	try {
+		const said = await c.call("refuse");
+		assert.deepEqual(said, { error: true, out: ["Choose one of the times."] });
+		const long = await c.call("limit", { word: "long" });
+		assert.deepEqual(long, { error: true, out: ["At most 3 letters"] });
+	} finally {
 		await c.close();
 	}
 });

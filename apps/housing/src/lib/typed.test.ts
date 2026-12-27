@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fromText, toText } from "./typed";
+import { fromText, otherCurrency, toText } from "./typed";
 
 test("an empty field is not known, and a surface keeps its unit", () => {
 	assert.equal(fromText(" ", "amount"), null);
@@ -19,4 +19,20 @@ test("an empty field is not known, and a surface keeps its unit", () => {
 			String(feet),
 		);
 	assert.equal(toText(null, "amount"), "");
+});
+
+test("a price is in their money, or refused", () => {
+	assert.equal(fromText("£1,050", "amount"), 1050);
+	assert.equal(otherCurrency("£1,050", "£"), false);
+	assert.equal(otherCurrency("1050", "£"), false);
+	assert.equal(otherCurrency("1050 €", "£"), true);
+	assert.equal(otherCurrency("CA$ 1,050", "CA$"), false);
+});
+
+test("an address without its beginning is one all the same", () => {
+	assert.equal(
+		fromText("homes.example/ad/1", "url"),
+		"https://homes.example/ad/1",
+	);
+	assert.equal(fromText("javascript:alert(1)", "url"), undefined);
 });

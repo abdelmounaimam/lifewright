@@ -1,4 +1,5 @@
-// The sheets where a home is added or completed. A link is enough: the assistant reads it later.
+// The sheets where a home is added or completed. A link or a message is enough: the assistant reads it
+// later.
 
 import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
 import { Segmented } from "@lifewright/ui/segmented";
@@ -68,15 +69,14 @@ const MORE: readonly FieldSpec[] = [
 	{ key: "description", label: "Text of the advert", kind: "long" },
 ];
 
-const LINK: readonly FieldSpec[] = [
+const PASTE: readonly FieldSpec[] = [
 	{
-		key: "link",
-		label: "Link of the advert",
-		kind: "text",
-		placeholder: "https://",
+		key: "text",
+		label: "A link, or a message about a home",
+		kind: "long",
 		required: true,
 		focus: true,
-		hint: "Paste it, or the message it came in, with every link it has. Your assistant reads the page and fills the rest.",
+		hint: "Paste it as you received it. Your words are kept, and your assistant fills in the rest when you ask it to.",
 	},
 ];
 const TYPED: readonly FieldSpec[] = [
@@ -94,7 +94,7 @@ export function AddHomeSheet({
 	/** the home to open, when there is something to read about it already */
 	onAdded: (show: string | null) => void;
 }) {
-	const [way, setWay] = useState<"link" | "typed">("link");
+	const [way, setWay] = useState<"paste" | "typed">("paste");
 	return (
 		<ResponsiveSheet open={open} onOpenChange={onOpenChange} title="Add a home">
 			<div className="flex flex-col gap-5">
@@ -103,7 +103,7 @@ export function AddHomeSheet({
 					value={way}
 					onChange={setWay}
 					options={[
-						{ value: "link", label: "Paste a link" },
+						{ value: "paste", label: "Paste it" },
 						{ value: "typed", label: "Type it" },
 					]}
 				/>
@@ -124,26 +124,26 @@ function AddForm({
 	way,
 	onAdded,
 }: {
-	way: "link" | "typed";
+	way: "paste" | "typed";
 	onAdded: (show: string | null) => void;
 }) {
-	const { pasteLinks, addHome, busy } = useActions();
+	const { paste, addHome, busy } = useActions();
 	const save = async (typed: Record<string, unknown>) => {
 		if (way === "typed") {
 			const added = await addHome(typed as NewHome);
 			if (added) onAdded(added.id);
 			return;
 		}
-		const kept = await pasteLinks(String(typed.link));
+		const kept = await paste(String(typed.text));
 		if (!kept) return;
-		// a new link has nothing to read yet; one they had does
+		// a new one has nothing to read yet; one they had does
 		const [only] = kept.known;
 		onAdded(kept.added.length ? null : (only ?? null));
 	};
 	return (
 		<OneForm
-			specs={way === "link" ? LINK : TYPED}
-			label={way === "link" ? "Keep this link" : "Add this home"}
+			specs={way === "paste" ? PASTE : TYPED}
+			label="Add this home"
 			busy={busy}
 			asIs
 			save={save}
@@ -163,6 +163,7 @@ export function FactsForm({
 	return (
 		<OneForm
 			specs={[...MAIN, ...MORE]}
+			above={home.unread ? home.pasted : null}
 			had={{ ...home.facts, description: home.description }}
 			label="Save"
 			busy={busy}

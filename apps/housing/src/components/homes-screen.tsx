@@ -41,7 +41,8 @@ import {
 import { useState } from "react";
 
 import type { HomeDetail, HomeRow } from "#/housing/contract";
-import { plain } from "#/housing/engine/words";
+import { siteOf } from "#/housing/engine/links";
+import { finds } from "#/housing/engine/words";
 import { duration } from "#/housing/text";
 
 import { Photo, useTexts } from "./bits";
@@ -73,19 +74,22 @@ const ORDER: Record<Sort, ((a: HomeRow, b: HomeRow) => number) | null> = {
 	near: by((h) => h.distanceKm),
 };
 
+/** Where a search looks. */
+const saidOf = (h: HomeRow) => [
+	h.name,
+	h.pasted,
+	h.facts.place,
+	h.facts.address,
+	...h.links.map((l) => l.site),
+];
+
 export function filterHomes(
 	homes: readonly HomeRow[],
 	{ q = "", sort = "new", fit }: HomesQuery,
 ) {
-	const words = plain(q).split(" ").filter(Boolean);
 	const found = homes.filter((h) => {
 		if (fit && h.fit.level === "misses") return false;
-		const text = plain(
-			[h.name, h.facts.place, h.facts.address, ...h.links.map((l) => l.site)]
-				.filter(Boolean)
-				.join(" "),
-		);
-		return words.every((w) => text.includes(w));
+		return finds(saidOf(h), q);
 	});
 	const order = ORDER[sort];
 	return order ? found.sort(order) : found;
@@ -121,11 +125,7 @@ export function HomesScreen({
 		<>
 			<PageHeader
 				title="Homes"
-				description={
-					homes.length
-						? `${plural(homes.length, "home")}, each one once whatever the sites that show it`
-						: undefined
-				}
+				description={homes.length ? plural(homes.length, "home") : undefined}
 				actions={
 					<Button size="sm" onClick={() => setAdd(true)}>
 						<PlusIcon data-icon="inline-start" aria-hidden="true" />
@@ -138,7 +138,7 @@ export function HomesScreen({
 					<EmptyState
 						icon={HouseIcon}
 						title="No home yet"
-						description="Paste the link of a home you like, and your assistant fills in what the page says."
+						description="Paste a link, or a message about a home. Your assistant fills in what it says."
 						action={
 							<Button size="lg" className="px-5" onClick={() => setAdd(true)}>
 								Add a home
@@ -308,6 +308,10 @@ function HomeList({
 	);
 }
 
+/** "homes.example/ad/4821" */
+const pageOf = (url: string) =>
+	`${siteOf(url)}${new URL(url).pathname.replace(/\/$/, "")}`;
+
 function Row({
 	home: h,
 	selected,
@@ -325,13 +329,16 @@ function Row({
 		: h.distanceKm !== null
 			? `${t.distance(h.distanceKm)} in a straight line`
 			: null;
+	const [{ url }] = h.links;
 	const line = [
+		// five links of one site are told apart by the end of their address
+		h.unread && (url ? pageOf(url) : "A message, without a link"),
 		h.facts.surface !== null && t.area(h.facts.surface),
 		h.facts.place !== h.name && h.facts.place,
 		far,
 	].filter(Boolean);
 	const state = h.unread
-		? "Link not read yet"
+		? "Not read yet"
 		: h.reason
 			? h.reason
 			: h.writtenOn.length
@@ -374,7 +381,7 @@ function Row({
 				) : null}
 			</span>
 			<span className="flex max-w-[40%] shrink-0 flex-col items-end gap-1">
-				{rent === null ? (
+				{h.unread ? null : rent === null ? (
 					<span className="text-meta text-muted-foreground">Rent not said</span>
 				) : (
 					<>

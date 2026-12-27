@@ -13,6 +13,11 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 
 import { loggable } from "../http/loggable";
+import {
+	createErrorPolicy,
+	type ErrorPolicy,
+	validationMessage,
+} from "../http/server-fn-errors";
 import type { PlatformOAuth } from "../oauth.server";
 import type { McpTool, ToolContext } from "./define";
 
@@ -33,6 +38,8 @@ type McpServerOptions<D> = {
 		PlatformOAuth,
 		"json" | "labelForToken" | "preflight" | "unauthorized"
 	>;
+	/** which errors are written for the person; left out: UserError alone */
+	errors?: Pick<ErrorPolicy, "isForThePerson">;
 } & (
 	| {
 			/** the tools, or how to know them now, for one caller: an app may have more once it holds
@@ -48,6 +55,14 @@ type McpServerOptions<D> = {
 );
 
 export function createMcpServer<D>(o: McpServerOptions<D>) {
+	const { isForThePerson } = o.errors ?? createErrorPolicy();
+	/** What the model may read of an error: "Choose one of the times." is an answer it can act on. */
+	const refusal = (err: unknown) =>
+		isForThePerson(err)
+			? err.message
+			: err instanceof Error
+				? validationMessage(err)
+				: null;
 	const calls = new Map<string, number[]>();
 	function rateOk(label: string, now = Date.now()) {
 		const recent = (calls.get(label) ?? []).filter((t) => now - t < 600_000);
@@ -91,12 +106,14 @@ export function createMcpServer<D>(o: McpServerOptions<D>) {
 					try {
 						return await t.run(args as never, ctx);
 					} catch (err) {
-						console.error(`[mcp] ${t.name}`, loggable(err));
+						const text = refusal(err);
+						if (text === null) console.error(`[mcp] ${t.name}`, loggable(err));
 						return {
 							content: [
 								{
 									type: "text",
-									text: `${t.name} failed on the server. Try again later.`,
+									text:
+										text ?? `${t.name} failed on the server. Try again later.`,
 								},
 							],
 							isError: true,

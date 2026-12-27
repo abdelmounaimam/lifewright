@@ -12,9 +12,9 @@ export const METHODS = {
 	search: "read",
 	file: "read",
 	addHome: { tool: "add_homes" },
-	pasteLinks: {
+	paste: {
 		appOnly:
-			"keeps links for the assistant to read later: a tool call reads it now and uses add_homes",
+			"keeps links and messages for the assistant to read later: a tool call reads them now and uses add_homes",
 	},
 	updateHome: { tool: "update_home" },
 	putFactsBack: { tool: "update_home" },

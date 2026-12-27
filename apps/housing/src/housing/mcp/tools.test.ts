@@ -261,6 +261,101 @@ test("what Claude is told holds, and every Undo it is given gives back", async (
 	}
 });
 
+test("a week as people say it: found by a word, refused in words, said back whole", async () => {
+	const me = await server.as("week");
+	await housingOf(me, { by: "you" }).paste(
+		"Our flat on Weir Street, 1050 all in. Ines",
+	);
+	const claude = await connectTools(server, "week");
+	try {
+		const unread = await ask(claude, "list_homes", { state: "to_read" });
+		assert.match(unread.said, /1 pasted and not read yet/);
+		const [pasted] = unread.got.homes as Out[];
+		assert.match(JSON.stringify(pasted?.untrusted_text), /1050 all in\. Ines"/);
+		assert.equal((await ask(claude, "get_today")).got.today_is !== "", true);
+		await ask(claude, "update_home", {
+			home: pasted?.id,
+			facts: { place: "Weir Street", rentAll: 1050 },
+		});
+		// the address as it was copied
+		const { got } = await ask(claude, "add_homes", {
+			homes: [
+				{ url: "www.a.example/ad/5", title: "Quay Road", rent: 900, rooms: 2 },
+			],
+		});
+		const [quay] = got.homes as Out[];
+		const found = await ask(claude, "list_homes", { search: "street weir" });
+		assert.deepEqual(
+			(found.got.homes as Out[]).map((h) => h.id),
+			[pasted?.id],
+		);
+
+		const past = await claude.call("add_visit", {
+			home: quay?.id,
+			day: "2025-01-09",
+			time: "18:00",
+		});
+		assert.equal(past.error, true);
+		assert.match(past.out[0] ?? "", /2025 has passed\. Check the date/);
+		const offered = await ask(claude, "add_visit", {
+			home: quay?.id,
+			slots: [
+				{ day: "2041-03-05", time: "18:00" },
+				{ day: "2041-03-06", time: "09:00" },
+			],
+		});
+		assert.match(
+			offered.said,
+			/^2 times offered: Tuesday 5 March at 18:00, Wednesday 6 March at 09:00/,
+		);
+		const visit = (offered.got.visit as Out).id;
+		const second = await ask(claude, "add_visit", {
+			home: quay?.id,
+			day: "2041-03-08",
+			time: "18:00",
+		});
+		assert.equal((second.got.other_visit as Out | string) !== undefined, true);
+		const refused = await ask(claude, "decide_home", {
+			home: quay?.id,
+			decision: "refused",
+		});
+		assert.match(refused.said, /A visit of it is still to come/);
+		assert.equal(refused.got.visit, visit);
+		const seen = await ask(claude, "add_visit", {
+			home: pasted?.id,
+			day: "2025-01-09",
+			time: "11:00",
+			status: "done",
+			liked: ["light"],
+			verdict: "maybe",
+		});
+		assert.match(seen.said, /^Visit done: Thursday 9 January/);
+
+		const { contact } = (
+			await ask(claude, "write_contact", {
+				home: pasted?.id,
+				written_on: "2025-01-02",
+			})
+		).got;
+		const answer = await ask(claude, "note_step", {
+			contact,
+			step: "answered",
+			note: `${"Still free. ".repeat(120)}Come Friday at half past two.`,
+		});
+		assert.match(answer.said, /names an hour/);
+
+		await ask(claude, "set_paper", { name: "Payslips" });
+		const paper = await ask(claude, "set_paper", {
+			name: "payslips",
+			ready: true,
+		});
+		assert.deepEqual((paper.got.before as Out).ready, false);
+		assert.match((await ask(claude, "get_search")).said, /^1 of 1 paper ready/);
+	} finally {
+		await claude.close();
+	}
+});
+
 test("every write of the service has its tool, seen on the call itself", async () => {
 	const calls = new Map<string, Set<string>>();
 	let playing = "";

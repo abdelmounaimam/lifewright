@@ -403,6 +403,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		return typeof tools === "function" ? tools(await as(owner)) : tools;
 	};
 
+	const errors = createErrorPolicy(o.personErrors ?? []);
 	const { buildServer: buildMcpServer, handleMcp } = createMcpServer<
 		Db<AllTables<T>>
 	>({
@@ -425,6 +426,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 			})),
 		getDb,
 		oauth,
+		errors,
 	});
 
 	const server = {
@@ -463,7 +465,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 				"/api/knowledge": KNOWLEDGE_MAX,
 			},
 		}),
-		errors: createErrorPolicy(o.personErrors ?? []),
+		errors,
 		securityHeaders: (nonce?: string) =>
 			securityHeaders({ ...o.security, dev: config.isDev() }, nonce),
 		assertEnv: () => o.env.assertValid(),

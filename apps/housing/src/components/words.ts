@@ -67,7 +67,7 @@ export function visitState(v: VisitRow): { label: string; status: Status } {
 		return { label: "Your answer has not left", status: "watch" };
 	if (v.status === "offered")
 		return v.past
-			? { label: "Never answered", status: "neutral" }
+			? { label: "You did not answer", status: "neutral" }
 			: { label: "Waits for your answer", status: "watch" };
 	if (v.status === "accepted")
 		return v.past

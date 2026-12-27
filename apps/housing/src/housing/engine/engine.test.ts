@@ -16,9 +16,10 @@ import {
 import { costOf } from "./cost";
 import { straightKm } from "./distance";
 import { fitOf } from "./fit";
-import { linkKey, linksIn, siteOf } from "./links";
-import { sameHome, surelyIs } from "./same";
+import { linkKey, linksIn, siteOf, wordsIn } from "./links";
+import { sameHome, saysMore, surelyIs } from "./same";
 import { countSteps, countWeeks, stageOf, timeline, waitsOf } from "./steps";
+import { beginning, finds, namesHour } from "./words";
 
 const facts = (some: Partial<Facts> = {}): Facts => ({
 	...(Object.fromEntries(FACT_KEYS.map((k) => [k, null])) as Facts),
@@ -164,6 +165,29 @@ test("the same home on two sites: figures and a proof, never figures alone", () 
 			answer,
 		);
 	}
+	// one shows the rent alone, the other the rent with charges: asked, never joined
+	const two = { rooms: 2, place: "Harbour" };
+	const nearly: [Partial<Facts>, Partial<Facts>, "maybe" | "no"][] = [
+		[{ ...FLAT, rent: 1150 }, { ...FLAT, rent: null, rentAll: 1210 }, "maybe"],
+		[{ ...FLAT, rent: 1150 }, { ...FLAT, rent: null, rentAll: 1600 }, "no"],
+		[{ ...two, rent: 1150 }, { ...two, rentAll: 1210 }, "maybe"],
+		[{ ...two, rent: 1150 }, { ...two, rooms: 3, rentAll: 1210 }, "no"],
+	];
+	for (const [a, b, answer] of nearly)
+		assert.equal(
+			sameHome(on("a.example", a), on("b.example", b)).answer,
+			answer,
+			JSON.stringify([a, b]),
+		);
+	assert.equal(
+		sameHome(
+			on("a.example", { ...two, rent: 1150 }),
+			on("a.example", { ...two, rentAll: 1210 }),
+		).answer,
+		"no",
+	);
+	assert.ok(saysMore("Quay Road", "12 Quay Road, Harbour"));
+	assert.ok(!saysMore("12 Quay Road", "14 Quay Road, Harbour"));
 	// one site: asked, never joined alone
 	assert.equal(
 		sameHome(
@@ -449,8 +473,56 @@ test("one page is one link, whatever a shared link carries", () => {
 			one,
 			two,
 		]);
+	// a browser may copy an address without its beginning
+	assert.deepEqual(linksIn("Seen on www.homes.example/ad/3, nice"), [
+		"https://www.homes.example/ad/3",
+	]);
+	assert.deepEqual(linksIn(" homes.example/ad/4 "), [
+		"https://homes.example/ad/4",
+	]);
+	assert.deepEqual(linksIn("Call me at 6.30pm/7pm or by mail"), []);
 	// one address inside another is one link
 	assert.equal(linksIn(`https://go.example/?to=${one}`).length, 1);
+});
+
+test("what was said around a link is kept when it says something", () => {
+	const link = "https://homes.example/1";
+	assert.equal(wordsIn(link), null);
+	assert.equal(wordsIn("homes.example/1"), null);
+	assert.equal(wordsIn(`Look: ${link}`), null);
+	assert.equal(wordsIn(`${link} 1150 all in`), `${link} 1150 all in`);
+	assert.equal(
+		wordsIn(` My cousin rents this\n${link} `),
+		`My cousin rents this\n${link}`,
+	);
+	assert.equal(beginning(`${link}\n!!\nHi all, a flat`, 70), "Hi all, a flat");
+	assert.equal(beginning("Two rooms, by the park", 12), "Two rooms…");
+	assert.equal(beginning(link, 70), null);
+	assert.ok(finds(["Bright two rooms", null, "Quay Road"], "quay BRI"));
+	assert.ok(!finds(["Bright two rooms"], "quay"));
+});
+
+test("an answer that names an hour, however people write it", () => {
+	for (const text of [
+		"Saturday at 18:30?",
+		"come at 6pm",
+		"Tuesday 6.30 pm",
+		"samedi 14h30",
+		"um 18 Uhr",
+		"around noon",
+		"Friday at half past two",
+		"at 5 o'clock",
+	])
+		assert.ok(namesHour(text), text);
+	for (const text of [
+		"£950 pm plus bills",
+		"1,150 pm",
+		"I answer within 48h",
+		"It was built in 1930",
+		"12 Quay Road, second bell",
+		"it is 42.5 m2",
+	])
+		assert.ok(!namesHour(text), text);
 });
 
 test("the distance is a straight line, or nothing", () => {

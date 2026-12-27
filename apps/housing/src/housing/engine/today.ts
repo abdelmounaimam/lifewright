@@ -22,7 +22,7 @@ import { minutesOf } from "./clock";
 export function clashText(c: Clash, t: Texts): string {
 	const at = t.time(c.time);
 	if (c.kind === "overlap") return `At the same time as another visit at ${at}`;
-	const between = `${duration(c.gap)} between this one and the one at ${at}`;
+	const between = `${c.gap ? duration(c.gap) : "No time"} between this one and the one at ${at}`;
 	if (c.kind === "tight" && c.way)
 		return `${between}, and the way takes ${duration(c.way.minutes)} (${c.way.means})`;
 	const far =
@@ -39,11 +39,17 @@ export const slotText = (
 	if (v.day)
 		return `${t.day(v.day)}${v.time ? ` at ${t.time(v.time)}` : ", hour not said"}`;
 	const left = v.slots.filter((s) => !s.past);
-	if (left.length === 1) return slotAt(left[0], t);
-	return left.length ? `${plural(left.length, "time")} offered` : "No time yet";
+	if (!left.length) return "No time yet";
+	return left.length > 3
+		? `${plural(left.length, "time")} offered, the first on ${slotAt(left[0], t)}`
+		: left.map((s) => slotAt(s, t)).join(", or ");
 };
 
 const slotAt = (s: Slot, t: Texts) => `${t.day(s.day)} at ${t.time(s.time)}`;
+
+/** Offered or agreed, and its hour is not over. */
+export const toCome = (v: VisitRow) =>
+	(v.status === "offered" || v.status === "accepted") && !v.past;
 
 /** Someone waits for their answer. */
 const toAnswer = (v: VisitRow) =>
@@ -140,7 +146,7 @@ export function waitsFor(
 				detail:
 					c.stage === "prepared"
 						? "Read it, then say yes to your assistant"
-						: `${c.homeName}, ${t.day(c.since)}`,
+						: `${c.homeName}, ${t.day(c.since)}${c.namesHour ? ". It names an hour: is it a visit?" : ""}`,
 				urgent: c.stage === "answered",
 			});
 	for (const h of o.homes)
@@ -170,8 +176,9 @@ export function waitsFor(
 		waits.push({
 			kind: "unread",
 			about: unread.length === 1 ? unread[0].id : null,
-			title: `${plural(unread.length, "link")} not read yet`,
-			detail: "Ask your assistant to read what waits",
+			title: `${plural(unread.length, "home")} not read yet`,
+			detail:
+				'Say to your assistant: "read what I pasted". Or type it yourself',
 			urgent: false,
 		});
 	const pairs = new Set(

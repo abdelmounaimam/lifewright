@@ -311,7 +311,7 @@ test("the same act from two devices at once is done once", async () => {
 		(await Promise.allSettled([act(), act()])).map((r) =>
 			r.status === "fulfilled" ? "ok" : (r.reason as Error).message,
 		);
-	assert.deepEqual(await twice(() => me.pasteLinks("https://a.example/1")), [
+	assert.deepEqual(await twice(() => me.paste("https://a.example/1")), [
 		"ok",
 		"ok",
 	]);
@@ -431,7 +431,7 @@ test("an answer stays when the link they kept is read", async () => {
 	});
 	const {
 		added: [link = ""],
-	} = await me.pasteLinks("https://b.example/1");
+	} = await me.paste("https://b.example/1");
 	await me.decide(link, { decision: "kept", reason: null });
 	const claude = await of("kept", "assistant");
 	const { id, before } = await claude.updateHome(link, { ...FLAT, ...PHOTO });
@@ -532,7 +532,7 @@ test("a rent and its charges, typed, win over the total of the site", async () =
 
 test("every link is kept, and a photo that cannot be shown costs only itself", async () => {
 	const me = await of("links");
-	const { added } = await me.pasteLinks(
+	const { added } = await me.paste(
 		"https://a.example/#/ad/1 and https://a.example/#/ad/2, https://b.example/3",
 	);
 	assert.equal(added.length, 3);

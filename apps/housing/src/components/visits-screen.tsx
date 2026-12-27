@@ -26,7 +26,7 @@ import {
 import { useState } from "react";
 
 import type { HomeRow, VisitRow } from "#/housing/contract";
-import { clashText } from "#/housing/engine/today";
+import { clashText, toCome } from "#/housing/engine/today";
 import { duration } from "#/housing/text";
 
 import { addressOf, useTexts } from "./bits";
@@ -35,8 +35,6 @@ import { VisitSheet } from "./visit-sheet";
 import { visitState } from "./words";
 
 const TABS = ["coming", "past"] as const;
-const isComing = (v: VisitRow) =>
-	!v.past && (v.status === "offered" || v.status === "accepted");
 
 export function VisitsScreen({
 	visits,
@@ -54,8 +52,8 @@ export function VisitsScreen({
 	const [tab, setTab] = useScreenTab("visits", TABS, "coming");
 	const [compare, setCompare] = useState(false);
 	const shown = useLast(visit);
-	const coming = visits.filter(isComing);
-	const past = visits.filter((v) => !isComing(v)).reverse();
+	const coming = visits.filter(toCome);
+	const past = visits.filter((v) => !toCome(v)).reverse();
 	const days = [...new Set(coming.map((v) => v.day))];
 	return (
 		<>
@@ -187,6 +185,7 @@ function Agenda({
 		>
 			{visits.map((v) => {
 				const state = visitState(v);
+				const lastDay = v.day ?? v.slots.at(-1)?.day;
 				const [clash] = v.clashes;
 				return (
 					<li key={v.id}>
@@ -199,8 +198,8 @@ function Agenda({
 							<span className="flex w-14 shrink-0 flex-col">
 								<span className="amount font-semibold text-body">
 									{dated
-										? v.day
-											? t.dayShort(v.day)
+										? lastDay
+											? t.dayShort(lastDay)
 											: "No day"
 										: v.time
 											? t.time(v.time)

@@ -68,18 +68,24 @@ export const homeShort = (h: HomeRow) => ({
 	id: h.id,
 	state: h.decision ? DECISION[h.decision] : "to look at",
 	...(h.reason && { refused_because: h.reason }),
-	rent_with_charges: h.cost.rentAll,
-	rent_alone: h.facts.rent,
-	surface_m2: h.facts.surface,
-	fit: h.fit.level && FIT[h.fit.level],
-	misses: h.fit.checks.filter((c) => c.state === "off").map((c) => c.label),
-	not_known: h.fit.checks
-		.filter((c) => c.state === "unknown")
-		.map((c) => c.label),
-	straight_line_km: km(h.distanceKm),
-	way: h.way,
+	// nothing is known of a page nobody read
+	...(h.unread
+		? { not_read_yet: true }
+		: {
+				rent_with_charges: h.cost.rentAll,
+				rent_alone: h.facts.rent,
+				surface_m2: h.facts.surface,
+				fit: h.fit.level && FIT[h.fit.level],
+				misses: h.fit.checks
+					.filter((c) => c.state === "off")
+					.map((c) => c.label),
+				not_known: h.fit.checks
+					.filter((c) => c.state === "unknown")
+					.map((c) => c.label),
+				straight_line_km: km(h.distanceKm),
+				way: h.way,
+			}),
 	written_on: h.writtenOn,
-	...(h.unread && { link_not_read_yet: true }),
 	...(h.warning && { warning: h.warning }),
 	...(h.maybeSame.length && {
 		maybe_the_same_as: h.maybeSame.map(({ id, why, writtenOn }) => ({
@@ -92,6 +98,11 @@ export const homeShort = (h: HomeRow) => ({
 		name: h.name,
 		place: h.facts.place,
 		sites: sitesOf(h),
+		// what it takes to read it, without another call
+		...(h.unread && {
+			urls: h.links.flatMap((l) => l.url ?? []),
+			pasted: h.pasted,
+		}),
 	}),
 });
 
@@ -139,6 +150,7 @@ export const homeLong = (h: HomeDetail) => ({
 		has: h.facts.has,
 		has_not: h.facts.hasNot,
 		money_asked: h.facts.moneyAsked,
+		pasted: h.pasted,
 		description: h.description,
 	}),
 });
@@ -150,6 +162,7 @@ export const contact = (c: ContactRow) => ({
 	stage: c.stage,
 	since: c.since,
 	waits_for_them: c.waits,
+	...(c.namesHour && { the_answer_names_an_hour: true }),
 	message: c.message,
 	steps: c.steps.map(({ id, kind, day, note }) => ({
 		...(id && { id }),
@@ -183,14 +196,15 @@ export const visit = (v: VisitRow) => ({
 	day: v.day,
 	time: v.time,
 	minutes: v.minutes,
-	...(v.slots.length && {
-		times_offered: v.slots.map((s) => ({
-			day: s.day,
-			time: s.time,
-			...(s.past && { its_hour_has_passed: true }),
-			clashes: s.clashes.map(clash),
-		})),
-	}),
+	...(v.slots.length &&
+		v.status === "offered" && {
+			times_offered: v.slots.map((s) => ({
+				day: s.day,
+				time: s.time,
+				...(s.past && { its_hour_has_passed: true }),
+				clashes: s.clashes.map(clash),
+			})),
+		}),
 	offered_on: v.offeredOn,
 	address_given_by: v.address && (v.addressBy ?? "the advert"),
 	clashes: v.clashes.map(clash),
@@ -225,10 +239,16 @@ export const when = (v: Pick<VisitRow, "day" | "time">, t: Texts) =>
 		? `${t.dayLong(v.day)}${v.time ? ` at ${t.time(v.time)}` : ""}`
 		: "no day yet";
 
+/** The times on offer, each by the name of its day: a date that was read wrong is heard. */
+export const timesAloud = (v: VisitRow, t: Texts) =>
+	`${plural(v.slots.length, "time")} offered: ${v.slots.map((s) => when(s, t)).join(", ")}`;
+
 /** The clashes of a visit, said aloud without the name of the other home. */
 export const clashesAloud = (v: VisitRow) => {
 	const [c] = v.clashes;
 	if (!c) return "";
+	if (c.kind !== "overlap" && !c.gap)
+		return " There is no time between it and another visit.";
 	return c.kind === "overlap"
 		? " It is at the same time as another visit."
 		: c.kind === "tight"
@@ -236,5 +256,11 @@ export const clashesAloud = (v: VisitRow) => {
 			: ` Another visit is ${duration(c.gap)} away: how long the way takes is not known.`;
 };
 
-export const homesAloud = (homes: readonly HomeRow[]) =>
-	homes.length ? plural(homes.length, "home") : "No home";
+/** How many homes there are of each kind. */
+export function homesAloud(homes: readonly HomeRow[]) {
+	if (!homes.length) return "No home yet.";
+	const n = (state: HomeRow["decision"]) =>
+		homes.filter((h) => h.decision === state).length;
+	const unread = homes.filter((h) => h.unread).length;
+	return `${plural(homes.length, "home")}: ${n(null)} to look at, ${n("kept")} kept, ${n("refused")} refused.${unread ? ` ${unread} pasted and not read yet.` : ""}`;
+}

@@ -7,6 +7,7 @@ import {
 	SheetFoot,
 	useUnsaved,
 } from "@lifewright/ui/responsive-sheet";
+import { Well } from "@lifewright/ui/well";
 
 import type {
 	ContactPatch,
@@ -19,8 +20,10 @@ import type {
 	VisitRow,
 	Way,
 } from "#/housing/contract";
+import { toCome } from "#/housing/engine/today";
 
 import { useActions } from "./actions";
+import { Pasted } from "./bits";
 import { type FieldSpec, Fields, useFields } from "./fields";
 import { CHANNELS, MEANS, options, VERDICTS } from "./words";
 
@@ -37,6 +40,7 @@ export function OneForm({
 	done,
 	secondary,
 	note,
+	above,
 	asIs = false,
 }: {
 	specs: readonly FieldSpec[];
@@ -49,6 +53,8 @@ export function OneForm({
 	secondary?: React.ReactNode;
 	/** a line under the fields */
 	note?: React.ReactNode;
+	/** the words of someone else that the fields are filled from */
+	above?: string | null;
 	/** may be saved without a change */
 	asIs?: boolean;
 }) {
@@ -68,6 +74,11 @@ export function OneForm({
 				void send();
 			}}
 		>
+			{above ? (
+				<Well>
+					<Pasted>{above}</Pasted>
+				</Well>
+			) : null}
 			<Fields form={form} />
 			{note ? (
 				<p className="text-pretty text-meta text-muted-foreground">{note}</p>
@@ -101,13 +112,18 @@ export function RefuseForm({
 	home,
 	done,
 }: {
-	home: { id: string };
+	home: { id: string; visits: readonly VisitRow[] };
 	done: () => void;
 }) {
 	const { decide, busy } = useActions();
 	return (
 		<OneForm
 			specs={REASON}
+			note={
+				home.visits.some(toCome)
+					? "A visit of this home is still to come. Refusing the home does not call it off."
+					: undefined
+			}
 			label="Refuse"
 			busy={busy}
 			done={done}
@@ -205,7 +221,7 @@ export function NewContactForm({
 			key: "writtenOn",
 			label: "Sent on",
 			kind: "day",
-			hint: "Empty: it is only ready",
+			hint: "Leave it empty if it has not left yet",
 		},
 		...CONTACT,
 	];
@@ -250,13 +266,26 @@ export function EditContactForm({
 	);
 }
 
+const DAY: FieldSpec = {
+	key: "day",
+	label: "Day",
+	kind: "day",
+	half: true,
+	required: true,
+};
 const STEP: readonly FieldSpec[] = [
-	{ key: "day", label: "Day", kind: "day", half: true, required: true },
+	DAY,
+	{ key: "note", label: "In a few words", kind: "text" },
+];
+/** What was said is pasted more often than it is typed. */
+const SAID: readonly FieldSpec[] = [
+	DAY,
 	{
 		key: "note",
-		label: "In a few words",
-		kind: "text",
-		placeholder: "What they said",
+		label: "What was said",
+		kind: "long",
+		hint: "Paste the whole message, or write a few words",
+		focus: true,
 	},
 ];
 export function NewStepForm({
@@ -273,7 +302,7 @@ export function NewStepForm({
 	const { addStep, busy } = useActions();
 	return (
 		<OneForm
-			specs={STEP}
+			specs={kind === "answered" || kind === "replied" ? SAID : STEP}
 			had={{ day: today }}
 			label="Write it down"
 			busy={busy}
@@ -291,9 +320,11 @@ export function NewStepForm({
 	);
 }
 
-const VISIT: readonly FieldSpec[] = [
-	{ key: "day", label: "Day", kind: "day", half: true },
+const WHEN: readonly FieldSpec[] = [
+	{ key: "day", label: "Day", kind: "day", half: true, neededBy: ["time"] },
 	{ key: "time", label: "Hour", kind: "time", half: true },
+];
+const WHERE: readonly FieldSpec[] = [
 	{
 		key: "address",
 		label: "Address",
@@ -309,34 +340,89 @@ const VISIT: readonly FieldSpec[] = [
 		placeholder: "Door code, which bell",
 	},
 ];
+const VISIT = [...WHEN, ...WHERE];
+const OFFERED = { key: "status", is: "offered" } as const;
 const NEW_VISIT: readonly FieldSpec[] = [
 	{
 		key: "status",
-		label: "Where it is",
+		label: "Is it agreed?",
 		kind: "choice",
 		options: [
 			{ value: "offered", label: "They offer it" },
 			{ value: "accepted", label: "It is agreed" },
 		],
 	},
-	...VISIT,
+	{
+		key: "day",
+		label: "Day",
+		kind: "day",
+		half: true,
+		neededBy: ["time", "otherDay"],
+	},
+	{
+		key: "time",
+		label: "Hour",
+		kind: "time",
+		half: true,
+		neededBy: ["otherDay"],
+	},
+	// "Thursday at 18:30 or Saturday at 10:00"
+	{
+		key: "otherDay",
+		label: "Or another day",
+		kind: "day",
+		half: true,
+		neededBy: ["otherTime"],
+		only: OFFERED,
+	},
+	{
+		key: "otherTime",
+		label: "And its hour",
+		kind: "time",
+		half: true,
+		neededBy: ["otherDay"],
+		only: OFFERED,
+	},
+	...WHERE,
 ];
 export function NewVisitForm({
 	home,
+	from,
+	answer,
 	done,
 }: {
 	home: string;
+	/** who offers it, when it comes from their answer */
+	from?: { who: string | null; phone: string | null };
+	/** what they answered, to copy the day and the hour from */
+	answer?: string | null;
 	done: () => void;
 }) {
 	const { addVisit, busy } = useActions();
 	return (
 		<OneForm
 			specs={NEW_VISIT}
+			above={answer}
+			had={from}
 			label="Add the visit"
 			busy={busy}
 			done={done}
 			asIs
-			save={(typed) => addVisit({ home, ...typed } as NewVisit)}
+			save={({ day, time, otherDay, otherTime, ...typed }) =>
+				addVisit({
+					home,
+					...from,
+					...typed,
+					...(otherDay
+						? {
+								slots: [
+									{ day, time },
+									{ day: otherDay, time: otherTime },
+								],
+							}
+						: { day, time }),
+				} as NewVisit)
+			}
 		/>
 	);
 }

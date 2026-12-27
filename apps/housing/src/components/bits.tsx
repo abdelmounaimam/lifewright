@@ -24,6 +24,13 @@ export const NotSaid = () => (
 	<span className="text-muted-foreground">not said</span>
 );
 
+/** The words of a stranger: text, never markup. */
+export const Pasted = ({ children }: { children: string }) => (
+	<p className="whitespace-pre-line break-words text-body text-muted-foreground">
+		{children}
+	</p>
+);
+
 /** The first photo of a home, from the site that shows it; a small house when there is none, or when
  * the site does not give it. */
 export function Photo({

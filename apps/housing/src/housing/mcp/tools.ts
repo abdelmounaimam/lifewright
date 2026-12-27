@@ -25,6 +25,8 @@ import {
 	verdictSchema,
 	visitStatusSchema,
 } from "../contract";
+import { toCome } from "../engine/today";
+import { finds, namesHour, plain } from "../engine/words";
 import type { Me } from "../rows.server";
 import { type Added, type HousingService, housingOf } from "../service.server";
 import { duration, type Texts, textsFor } from "../text";
@@ -34,6 +36,7 @@ import {
 	homeLong,
 	homesAloud,
 	homeShort,
+	timesAloud,
 	visit,
 	wait,
 	wasThere,
@@ -44,9 +47,13 @@ const { defineTool } = toolKit<typeof tables>();
 
 const homeId = z.string().describe("the id of the home");
 const line = (max: number) => z.string().trim().min(1).max(max);
-const facts = factsPatchSchema.describe(
-	"What is known, and only that. Amounts in their currency: rent is without charges, rentAll with charges, bills beside the rent, fee once to the agency. surface in square metres. address and place as they are written. has and hasNot in one or two words each, with the words of their must haves when they fit. moneyAsked: what was asked for before any visit.",
-);
+/** What they pasted is theirs: no tool writes it. */
+const THEIRS = { pasted: true } as const;
+const facts = factsPatchSchema
+	.omit(THEIRS)
+	.describe(
+		"What is known, and only that. Amounts are numbers in their currency: rent is a month without charges, rentAll with charges, bills beside the rent, fee once to the agency. An amount in another currency or for a week is converted, never written as it is: say it to them, and keep the words of the advert in description. surface in square metres. address and place as they are written. has and hasNot in one or two words each, with the words of their must haves when they fit. moneyAsked: what was asked for before any visit.",
+	);
 
 /** `serviceOf` is the service of the person who asks; a test gives one that notes what is called. */
 export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
@@ -67,6 +74,7 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 						: `${plural(t.daysLeft, "day")} left.`;
 			return data(`${left} ${t.sentence}`, {
 				today: t.today,
+				today_is: textsFor(me.subject).dayLong(t.today),
 				move_by: t.moveBy,
 				waits: t.waits.map(wait),
 				next_visits: t.next.map(visit),
@@ -79,11 +87,16 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 		name: "list_homes",
 		title: "List the homes",
 		description:
-			"The homes, the newest first, each with its rent with charges, its surface, how it fits what they asked, the sites that show it and the days they wrote for it. state chooses which: to_look_at (nothing decided), kept, refused, all.",
+			"The homes, the newest first, each with its rent with charges, its surface, how it fits what they asked, the sites that show it and the days they wrote for it. When they speak of a home in their words (its street, its site, who lets it), search finds it among all of them. state chooses which: to_look_at (nothing decided, when left out), to_read (what they pasted and nobody read: its link and its words are there), kept, refused, all.",
 		inputSchema: {
+			search: line(100)
+				.optional()
+				.describe(
+					"words of its name, its address, its site, or of the person written to",
+				),
 			state: z
-				.enum(["to_look_at", "kept", "refused", "all"])
-				.default("to_look_at"),
+				.enum(["to_look_at", "to_read", "kept", "refused", "all"])
+				.optional(),
 			only_fitting: z
 				.boolean()
 				.default(false)
@@ -91,14 +104,44 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 			limit: z.int().min(1).max(100).default(30),
 		},
 		annotations: READ,
-		run: async ({ state, only_fitting, limit }, me) => {
-			const homes = (await serviceOf(me).homes()).filter(
+		run: async (
+			{ search, state = search ? "all" : "to_look_at", only_fitting, limit },
+			me,
+		) => {
+			const service = serviceOf(me);
+			const all = await service.homes();
+			const people = search ? await service.contacts() : [];
+			const homes = all.filter(
 				(h) =>
-					(state === "all" || (h.decision ?? "to_look_at") === state) &&
-					(!only_fitting || h.fit.level !== "misses"),
+					(state === "all" ||
+						(state === "to_read"
+							? h.unread
+							: (h.decision ?? "to_look_at") === state)) &&
+					(!only_fitting || h.fit.level !== "misses") &&
+					(!search ||
+						finds(
+							[
+								h.name,
+								h.pasted,
+								h.facts.place,
+								h.facts.address,
+								...h.links.map((l) => l.url),
+								...people.filter((c) => c.homeId === h.id).map((c) => c.name),
+							],
+							search,
+						)),
 			);
 			return data(
-				`${homesAloud(homes)}${homes.length > limit ? `, the ${limit} newest are here` : ""}.`,
+				[
+					search ? `${homes.length || "None"} found.` : homesAloud(all),
+					homes.length > limit
+						? `Here: the ${limit} newest of ${homes.length}.`
+						: !search && homes.length < all.length
+							? `Here: ${homes.length || "none"}.`
+							: "",
+				]
+					.filter(Boolean)
+					.join(" "),
 				{ total: homes.length, homes: homes.slice(0, limit).map(homeShort) },
 			);
 		},
@@ -216,7 +259,11 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 			const said = papers.length
 				? `${ready} of ${plural(papers.length, "paper")} ready.`
 				: "No paper on their list yet.";
-			return data(said, {
+			const far =
+				search.dailyPlace && search.dailyLat === null
+					? " No home can show how far it is: the point of where they go every day is not known (dailyLat, dailyLng)."
+					: "";
+			return data(`${said}${far}`, {
 				search,
 				papers,
 				sources,
@@ -231,7 +278,13 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 		title: "Add homes",
 		description:
 			"Keeps one or several homes in one call, from what a page or a message says: the facts that are there, and the url when there is one. The same page is never kept twice, and the same home on another site is joined to the first one: the answer says so, and when they already wrote for it. maybe names homes that may be the same one, with the days they wrote for them: ask before writing. To undo: update_home with remove on its row for one that was added or joined; never remove one that was known, give its before to put_back.",
-		inputSchema: { homes: z.array(newHomeSchema).min(1).max(50) },
+		inputSchema: {
+			homes: z
+				.array(newHomeSchema.omit(THEIRS))
+				.min(1)
+				.max(50)
+				.describe("the facts of each as update_home takes them, and its url"),
+		},
 		annotations: WRITE,
 		run: async ({ homes }, me) => {
 			const service = serviceOf(me);
@@ -242,6 +295,7 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 			const doubt = added.filter(
 				(a) => !a.writtenOn.length && a.maybe.some((m) => m.writtenOn.length),
 			).length;
+			const maybe = added.filter((a) => a.maybe.length).length - doubt;
 			return data(
 				[
 					`${plural(n("added"), "home")} added.`,
@@ -250,6 +304,9 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 					written ? `They already wrote for ${written} of them.` : "",
 					doubt
 						? `${doubt} may be a home they already wrote for: ask them first.`
+						: "",
+					maybe > 0
+						? `${maybe} may be the same as one they have: ask them, then join_homes.`
 						: "",
 				]
 					.filter(Boolean)
@@ -316,17 +373,23 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 		},
 		annotations: WRITE,
 		run: async ({ home, decision, reason = null }, me) => {
-			const { before } = await serviceOf(me).decide(home, {
+			const { id, before } = await serviceOf(me).decide(home, {
 				decision,
 				reason,
 			});
+			const left =
+				decision === "refused"
+					? (await serviceOf(me).visits()).find(
+							(v) => v.homeId === id && toCome(v),
+						)
+					: undefined;
 			return data(
 				decision === "kept"
 					? "Kept."
 					: decision === "refused"
-						? "Refused."
+						? `Refused.${left ? " A visit of it is still to come: ask them whether to call it off." : ""}`
 						: "Back with the ones to look at.",
-				{ home, before },
+				{ home: id, before, ...(left && { visit: left.id }) },
 			);
 		},
 	}),
@@ -334,7 +397,7 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 		name: "join_homes",
 		title: "Say that two homes are one, or two",
 		description:
-			"same: true shows two homes once, with their links together. same: false keeps them apart and never asks again; it also takes a link out of the home it was joined to (home is then the link of get_home). Each undoes the other.",
+			"same: true shows two homes once, with their links together. same: false keeps them apart and never asks again; it also takes a link out of the home it was joined to (one of the two is then the link of get_home). Each undoes the other.",
 		inputSchema: { home: homeId, with: homeId, same: z.boolean() },
 		annotations: WRITE,
 		run: async (args, me) => {
@@ -434,12 +497,14 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 		name: "note_step",
 		title: "Write what happened",
 		description:
-			"Adds a step to a contact, with its day: written (it left), answered (they did), replied (the person answered back), file_sent, refused, let (already let), dropped (the person stops). A visit is not a step: use add_visit. To undo, call it with remove and the id of the step.",
+			"Adds a step to a contact, with its day: written (it left), answered (they did), replied (the person answered back), file_sent, refused, let (already let), dropped (the person stops). An answer they paste is kept whole in note. A visit is not a step: use add_visit, and what the answer says of the home goes in update_home. To undo, call it with remove and the id of the step.",
 		inputSchema: {
 			contact: z.string(),
 			step: z.enum(STEP_KINDS).optional(),
 			day: daySchema.optional().describe("today when left out"),
-			note: line(1000).optional().describe("what they said, in short"),
+			note: line(6000)
+				.optional()
+				.describe("what was said, in their words when they give them"),
 			remove: z.string().optional().describe("the id of a step to take away"),
 			restore: z.string().optional().describe("the id of one to bring back"),
 		},
@@ -456,14 +521,19 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 			}
 			if (!step) throw new UserError("invalid", "Say which step.");
 			const { id } = await service.addStep({ contact, kind: step, day, note });
-			return data("Written.", { step: id });
+			return data(
+				step === "answered" && note && namesHour(note)
+					? "Written. This answer names an hour: if it offers a visit, add_visit with every time of it."
+					: "Written.",
+				{ step: id },
+			);
 		},
 	}),
 	defineTool({
 		name: "add_visit",
 		title: "Add a visit",
 		description:
-			"Keeps a visit that was offered (day and time, or every time on the table in slots), or one already agreed (status accepted, with its day and hour). The address as it was given, character for character. The answer says what clashes with it: tell them before they say yes. The same visit is kept once: the answer says when it was there. To undo, update_visit with remove, unless it was there.",
+			"Keeps a visit that was offered (day and time, or every time on the table in slots), one already agreed (status accepted, with its day and hour), or one they made and that was never written (status done, with liked, disliked and verdict). The address as it was given, character for character. The answer says each day by its name: compare it with what was written. It also says what clashes with it: tell them before they say yes. The same visit is kept once: the answer says when it was there. To undo, update_visit with remove, unless it was there.",
 		inputSchema: {
 			home: homeId,
 			day: daySchema.optional(),
@@ -474,7 +544,10 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 			who: line(120).optional(),
 			phone: line(60).optional(),
 			note: line(1000).optional(),
-			status: z.enum(["offered", "accepted"]).default("offered"),
+			status: z.enum(["offered", "accepted", "done"]).default("offered"),
+			liked: z.array(line(60)).max(30).optional(),
+			disliked: z.array(line(60)).max(30).optional(),
+			verdict: verdictSchema.optional(),
 			offered_on: daySchema.optional(),
 		},
 		annotations: WRITE,
@@ -579,7 +652,7 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 		name: "set_paper",
 		title: "Keep the list of their papers",
 		description:
-			"The papers a landlord will ask for: a name, whether it is ready, why it is asked. Without paper it adds one; with paper it changes it, and remove or restore take it away and back. Only the name: never the paper, never a number written on it. For the list, read the official page of their country and give its address in note.",
+			"The papers a landlord will ask for: a name, whether it is ready, why it is asked. Without paper it adds one, or changes the one of that name; with paper it changes that one, and remove or restore take it away and back. Only the name: never the paper, never a number written on it. For the list, read the official page of their country and give its address in note.",
 		inputSchema: {
 			paper: z.string().optional().describe("the id of one that exists"),
 			name: line(120).optional(),
@@ -591,6 +664,10 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 		annotations: WRITE,
 		run: async ({ paper, name, ready, note, remove, restore }, me) => {
 			const service = serviceOf(me);
+			const named = name && plain(name);
+			paper ??= (await service.file()).papers.find(
+				(p) => plain(p.name) === named,
+			)?.id;
 			if (!paper) {
 				if (!name) throw new UserError("invalid", "Say its name.");
 				const { id } = await service.addPaper({ name, ready, note });
@@ -639,13 +716,32 @@ async function sayVisit(
 	me: Me,
 	{ known = false, before }: { known?: boolean; before?: object } = {},
 ) {
-	const v = (await service.visits()).find((v) => v.id === id);
+	const all = await service.visits();
+	const v = all.find((v) => v.id === id);
 	if (!v) throw new UserError("not_found", "This visit is not there any more.");
+	const t = textsFor(me.subject);
+	const other =
+		!known && !before && toCome(v)
+			? all.find((o) => o.id !== id && o.homeId === v.homeId && toCome(o))
+			: undefined;
+	const late =
+		(v.past && ["offered", "accepted"].includes(v.status)) ||
+		(v.status === "offered" && !v.day && v.slots.some((s) => s.past));
 	return data(
-		`${known ? "It was there already, nothing was added. " : ""}${v.status === "offered" && !v.day && v.slots.length ? `${plural(v.slots.length, "time")} offered` : `Visit ${v.status}: ${when(v, textsFor(me.subject))}`}.${v.address ? "" : " No address yet."}${clashesAloud(v)}`,
+		[
+			known && "It was there already, nothing was added.",
+			`${v.status === "offered" && !v.day && v.slots.length ? timesAloud(v, t) : `Visit ${v.status}: ${when(v, t)}`}.`,
+			late && "A time in it has passed: check the date and its year.",
+			!v.address && toCome(v) && "No address yet.",
+			other &&
+				"This home already had a visit to come: if this one takes its place, remove that one.",
+		]
+			.filter(Boolean)
+			.join(" ") + clashesAloud(v),
 		{
 			visit: visit(v),
 			...(known && { known }),
+			...(other && { other_visit: other.id }),
 			...(before && wasThere(before)),
 		},
 	);

@@ -18,6 +18,7 @@ import {
 	newStepSchema,
 	newVisitSchema,
 	paperPatchSchema,
+	pasteSchema,
 	searchPatchSchema,
 	visitPatchSchema,
 	visitRequestSchema,
@@ -91,9 +92,9 @@ export const getSettings = createServerFn({ method: "GET" }).handler(
 export const addHome = createServerFn({ method: "POST" })
 	.validator(newHomeSchema)
 	.handler(async ({ data }) => (await mine()).housing.addHome(data));
-export const pasteLinks = createServerFn({ method: "POST" })
-	.validator(z.string().max(5000))
-	.handler(async ({ data }) => (await mine()).housing.pasteLinks(data));
+export const paste = createServerFn({ method: "POST" })
+	.validator(pasteSchema)
+	.handler(async ({ data }) => (await mine()).housing.paste(data));
 export const updateHome = createServerFn({ method: "POST" })
 	.validator(z.object({ id, facts: factsPatchSchema }))
 	.handler(async ({ data }) =>

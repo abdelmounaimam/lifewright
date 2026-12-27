@@ -410,7 +410,11 @@ export function DataTable<T>({
 					{shown} row{shown === 1 ? "" : "s"}
 					{filtered ? ` of ${rows.length}` : ""}
 				</span>
-				<div className="flex items-center gap-2">
+				{/* one page has no other to go to */}
+				<div
+					className="flex items-center gap-2"
+					hidden={table.getPageCount() <= 1}
+				>
 					<span className="hidden text-muted-foreground tabular-nums sm:inline">
 						Page {pageIndex + 1} of {Math.max(table.getPageCount(), 1)}
 					</span>

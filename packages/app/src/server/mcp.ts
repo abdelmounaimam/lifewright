@@ -40,7 +40,8 @@ export const toolKit = <T extends Schema>() => ({
 
 /**
  * The answers of a tool. `text`: a sentence. `data`: a sentence, then the same facts as JSON. `fail`: a
- * refusal the model reads and can recover from (nothing found, a bad day).
+ * refusal the model reads and can recover from (nothing found, a bad day). A UserError thrown by the
+ * service, or a check of zod that fails there, reaches the model in the same way: no try around it.
  */
 export const { text, data, fail } = createToolKit<unknown>({
 	forChat: (t) => t,

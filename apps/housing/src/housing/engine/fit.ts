@@ -8,7 +8,10 @@ import { holds } from "./words";
 /** 500 square feet are 46.45 square metres and a little more: a surface is compared as it is read. */
 const ROUNDED_M2 = 0.05;
 
-export function fitOf(facts: Omit<Facts, "description">, s: Search): Fit {
+export function fitOf(
+	facts: Omit<Facts, "description" | "pasted">,
+	s: Search,
+): Fit {
 	const checks: Check[] = [];
 	const check = (
 		key: string,

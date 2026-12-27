@@ -26,6 +26,7 @@ import { straightKm } from "./engine/distance";
 import { fitOf } from "./engine/fit";
 import { sameAddress, sameHome } from "./engine/same";
 import { stageOf, timeline, waitsOf } from "./engine/steps";
+import { beginning, namesHour } from "./engine/words";
 import type { Group, Loaded } from "./rows.server";
 import { advertsOf, pairKey } from "./rows.server";
 
@@ -52,8 +53,15 @@ function askedAbout(
 		: null;
 }
 
+/** As much of a pasted message as a name has room for. */
+const NAME = 70;
 const nameOf = ({ facts, rows }: Group) =>
-	facts.title ?? facts.place ?? rows[0].site ?? "A home without a name";
+	facts.title ??
+	facts.place ??
+	// their own words tell five links of one site apart
+	(facts.pasted && beginning(facts.pasted, NAME)) ??
+	rows[0].site ??
+	"A home without a name";
 
 export function viewsOf(loaded: Loaded, now: Clock) {
 	const { groups, search } = loaded;
@@ -112,10 +120,13 @@ export function viewsOf(loaded: Loaded, now: Clock) {
 			day: v.day,
 			time: v.time,
 			minutes: v.minutes,
-			slots: v.slots.map((s) => {
-				const late = over(s.day, s.time);
-				return { ...s, past: late, clashes: late ? [] : clashes(s) };
-			}),
+			// the earliest first, however they were given
+			slots: v.slots
+				.map((s) => {
+					const late = over(s.day, s.time);
+					return { ...s, past: late, clashes: late ? [] : clashes(s) };
+				})
+				.sort((a, b) => (a.day + a.time < b.day + b.time ? -1 : 1)),
 			address,
 			addressBy: v.address ? v.addressBy : null,
 			addressSite: v.address ? null : (from?.site ?? null),
@@ -186,6 +197,7 @@ export function viewsOf(loaded: Loaded, now: Clock) {
 				stage,
 				since: steps.at(-1)?.day ?? c.createdOn,
 				waits: waitsOf(stage, c.message),
+				namesHour: stage === "answered" && namesHour(steps.at(-1)?.note ?? ""),
 			},
 		];
 	});
@@ -204,7 +216,7 @@ export function viewsOf(loaded: Loaded, now: Clock) {
 	};
 
 	function homeRow(g: Group): HomeRow {
-		const { description: _, ...facts } = g.facts;
+		const { description: _, pasted, ...facts } = g.facts;
 		const first = g.rows[0];
 		const way: Way | null = loaded.ways.get(g.id) ?? null;
 		return {
@@ -227,6 +239,7 @@ export function viewsOf(loaded: Loaded, now: Clock) {
 			reason: first.reason,
 			firstSeenOn: g.rows.map((r) => r.firstSeenOn).sort()[0],
 			unread: first.unread,
+			pasted: first.unread ? pasted : null,
 			writtenOn: loaded.contacts
 				.filter((c) => c.homeId === g.id)
 				.flatMap((c) => stepsOf(c.id))
@@ -289,6 +302,7 @@ export function viewsOf(loaded: Loaded, now: Clock) {
 			return {
 				...(homes().find((h) => h.id === g.id) ?? homeRow(g)),
 				description: g.facts.description,
+				pasted: g.facts.pasted,
 				contacts: contacts.filter((c) => c.homeId === g.id),
 				visits: visits.filter((v) => v.homeId === g.id),
 			};

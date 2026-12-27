@@ -66,7 +66,7 @@ const SEARCH: readonly FieldSpec[] = [
 		label: "Its latitude",
 		kind: "number",
 		half: true,
-		hint: "For the straight line to each home",
+		hint: "Ask your assistant for these two: they give how far each home is",
 	},
 	{ key: "dailyLng", label: "Its longitude", kind: "number", half: true },
 ];

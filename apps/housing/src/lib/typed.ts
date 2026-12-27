@@ -2,6 +2,8 @@
 
 import { parseNumber } from "@lifewright/app/numbers";
 
+import { linksIn } from "#/housing/engine/links";
+
 export type Kind =
 	| "text"
 	| "long"
@@ -29,6 +31,10 @@ export function toText(value: unknown, kind: Kind, feet = false): string {
 	return typeof value === "string" ? value : String(Number(value));
 }
 
+/** "1500 €" in a field in pounds is not 1500 pounds. */
+export const otherCurrency = (text: string, sign: string) =>
+	(text.match(/\p{Sc}/gu) ?? []).some((c) => !sign.includes(c));
+
 /** What a field means: null when it is empty, undefined when it cannot be read. */
 export function fromText(text: string, kind: Kind, feet = false): unknown {
 	const typed = text.trim();
@@ -42,7 +48,7 @@ export function fromText(text: string, kind: Kind, feet = false): unknown {
 		case "yesno":
 			return typed === "yes";
 		case "url":
-			return URL.canParse(typed) && /^https?:/.test(typed) ? typed : undefined;
+			return linksIn(typed)[0];
 		// a point on the map: "48.125" has three decimals, it is not forty eight thousand
 		case "number": {
 			const n = Number(typed.replace(",", "."));

@@ -6,7 +6,8 @@
 //          street, far apart)
 //   same   same surface, same rent, and the same photos, the same text, or the same door and floor, on two
 //          different sites, with nothing unclear between them
-//   maybe  same surface and rent in the same place; or a proof while something is missing or unclear
+//   maybe  same surface and rent in the same place; or a proof while something is missing or unclear.
+//          On two sites, also a rent alone next to one with charges that fits it, or no surface at all
 //
 // One site shows a home once: two adverts of one site are never joined alone, only asked about. New
 // buildings have ten homes alike at one address, with one photo of the building.
@@ -44,13 +45,29 @@ const near = (
 const equal = <T>(a: T | null, b: T | null): Compared =>
 	a === null || b === null ? "unknown" : a === b ? "same" : "other";
 
+const withCharges = (f: Facts) =>
+	f.rentAll ??
+	(f.rent !== null && f.charges !== null ? f.rent + f.charges : null);
 /** Like with like: a rent with charges is never compared with a rent alone. */
 function sameRent(a: Facts, b: Facts): Compared {
-	const all = (f: Facts) =>
-		f.rentAll ??
-		(f.rent !== null && f.charges !== null ? f.rent + f.charges : null);
-	const whole = near(all(a), all(b), RENT_SHARE);
+	const whole = near(withCharges(a), withCharges(b), RENT_SHARE);
 	return whole === "unknown" ? near(a.rent, b.rent, RENT_SHARE) : whole;
+}
+
+/** One site says the rent alone, the other one with charges. Between the two there is room for charges,
+ * and no more: 1150 and 1210 may be one rent, 1150 and 1600 are two. */
+const CHARGES_SHARE = 0.25;
+function rentsFit(a: Facts, b: Facts): Compared {
+	const one = (alone: Facts, whole: Facts): Compared => {
+		const all = withCharges(whole);
+		if (alone.rent === null || withCharges(alone) !== null || all === null)
+			return "unknown";
+		return all >= alone.rent && all <= alone.rent * (1 + CHARGES_SHARE)
+			? "same"
+			: "other";
+	};
+	const said = one(a, b);
+	return said === "unknown" ? one(b, a) : said;
 }
 
 /** "3" and "3rd floor" are one floor. Words that do not say one number say nothing against each other. */
@@ -149,6 +166,12 @@ export function sameAddress(a: string | null, b: string | null): Addresses {
 	return inside(x, y) || inside(y, x) ? "fits" : "unlike";
 }
 
+/** b says all that a says, and more: "12 Quay Road" after "Quay Road". */
+export function saysMore(a: string, b: string) {
+	const [x, y] = [plain(a).split(" "), plain(b).split(" ")];
+	return y.length > x.length && x.every((w) => y.includes(w));
+}
+
 /** "other": both name a place, and not the same one. Two sites may cut a town differently. */
 function samePlace(a: Facts, b: Facts): Compared {
 	const [x, y] = [plain(a.place ?? ""), plain(b.place ?? "")];
@@ -189,10 +212,22 @@ export function sameHome(a: Advert, b: Advert): Sameness {
 	const place = samePlace(f, g);
 	const figures = surface === "same" && rent === "same";
 	const sites = a.site !== null && b.site !== null && a.site !== b.site;
+	// two sites seldom say the same things of one home: worth a question, never a proof
+	const fitting = rent === "unknown" && rentsFit(f, g) === "same";
+	const nearly =
+		sites &&
+		((surface === "same" && fitting) ||
+			// in many countries an advert gives the rooms and never the surface
+			(f.surface === null &&
+				g.surface === null &&
+				rooms === "same" &&
+				(rent === "same" || fitting)));
 	const close = ["same", "fits", "alike"].includes(address);
 	const why = [
 		surface === "same" && "same surface",
 		rent === "same" && "same rent",
+		fitting && "rents that fit, one with charges",
+		surface === "unknown" && rooms === "same" && "as many rooms",
 		address === "same"
 			? "same address"
 			: (close || place === "same") && "same place",
@@ -214,7 +249,7 @@ export function sameHome(a: Advert, b: Advert): Sameness {
 	if (figures && sites && sure && !doubt) return { answer: "same", why };
 	if (
 		proofs.length > 0 ||
-		(figures && (close || place === "same")) ||
+		((figures || nearly) && (close || place === "same")) ||
 		(address === "same" && (surface === "same" || rent === "same"))
 	)
 		return { answer: "maybe", why };

@@ -16,6 +16,15 @@ const SQUARE_FEET = 10.7639;
 export const inSquareFeet = (locale: string) =>
 	new Intl.Locale(locale).maximize().region === "US";
 
+/** What an amount of theirs is written with: "£", "€", "CHF" */
+export const signOf = ({
+	locale,
+	currency,
+}: Pick<Style, "locale" | "currency">) =>
+	new Intl.NumberFormat(locale, { style: "currency", currency })
+		.formatToParts(0)
+		.find((p) => p.type === "currency")?.value ?? currency;
+
 /** "40 min", "1 h 15" */
 export const duration = (minutes: number) =>
 	minutes < 60

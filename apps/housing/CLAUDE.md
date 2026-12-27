@@ -19,7 +19,7 @@ Run them in this folder.
 | `WHY.md` | why the app exists and the truths it is built on. Read it first, and before any change that is more than a repair |
 | `module.json` | who the app is, and the questions asked at setup. The name is written nowhere else |
 | `src/housing/contract.ts` | what the app holds, with its limits, and what a client gives. Start here |
-| `src/housing/engine/` | every rule, pure and without a clock. `same.ts` says whether two adverts are one home, `clashes.ts` whether two visits can both be made, `cost.ts` what is paid each month and on the day of the keys, `fit.ts` how a home stands against what they asked, `steps.ts` how far a contact went, `asked.ts` whether an answer they gave has left, `today.ts` what waits |
+| `src/housing/engine/` | every rule, pure and without a clock. `same.ts` says whether two adverts are one home, `clashes.ts` whether two visits can both be made, `cost.ts` what is paid each month and on the day of the keys, `fit.ts` how a home stands against what they asked, `links.ts` what a pasted text holds, `words.ts` what a text names (an hour, a word looked for), `steps.ts` how far a contact went, `asked.ts` whether an answer they gave has left, `today.ts` what waits |
 | `src/housing/rows.server.ts` | the rows of one person, and the adverts gathered into homes |
 | `src/housing/views.ts` | rows in, what a screen and a tool read out |
 | `src/housing/service.server.ts` | everything the app can do, for one person |
@@ -45,10 +45,12 @@ Run them in this folder.
 
 ## Traps
 - **A row of `homes` is one advert, not one home.** An advert that shows a home already there has `joined_to`. Everything about a home (contact, visit, travel time) may point to any of its adverts: `rootOf` finds the home, `load` has already done it.
-- **"Same" needs proof beyond the figures**: the same photos, text, or door and floor, on two different sites. The same rent and surface alone is a question, "may be there twice". Two adverts of one site are never joined alone: a site shows ten equal flats of one building. Joining two homes is worse than showing one twice, so every doubt asks: an address or a floor written in two ways, and an advert that is as surely two homes (`surelyIs`). A home the rule had joined is taken apart when a later advert puts it in doubt; one that a person joined is not.
+- **"Same" needs proof beyond the figures**: the same photos, text, or door and floor, on two different sites. The same rent and surface alone is a question, "may be there twice". So is a rent alone on one site beside a rent with charges a little higher on the other. Two adverts of one site are never joined alone: a site shows ten equal flats of one building. Joining two homes is worse than showing one twice, so every doubt asks: an address or a floor written in two ways, and an advert that is as surely two homes (`surelyIs`). A home the rule had joined is taken apart when a later advert puts it in doubt; one that a person joined is not.
 - **A home that may be one they wrote for** is not written to without `again`: `maybeSame` says when they wrote.
 - **An answer stays when two homes become one.** The one that was kept or refused stays, and the other becomes its link.
 - **What a person wrote is never overwritten by a site.** `given` says who gave each fact. The worker fills the others, and a fact emptied by hand stays empty.
+- **What is pasted is kept whole**, in `pasted`: `paste` finds its links, keeps the words around them with each one, and makes one home of a message without a link. The app reads nothing in it. The home stays `unread` until a fact is written, by the assistant or by hand, and its words are then shown under "What you pasted". A list carries them only while it is unread. No tool writes `pasted`.
+- **An answer that names an hour is not a visit.** `namesHour` only asks the question: the day and the hour are written by who read them, with the words above the form. A visit offered for a time that has passed is refused: its year was read wrong.
 - **A visit is a row, not a step.** "Visit offered" and "Visited" are read from the visits. With several people written to about one home, a visit goes to the last one something had happened with.
 - **A contact without a step is a message that is ready**, not one that left.
 - **A field a tool leaves out arrives as `undefined`**, and means "do not touch". Null means "not known after all". `named()` in the service drops the first.

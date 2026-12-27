@@ -48,6 +48,7 @@ import {
 	type NewVisit,
 	type NewWay,
 	newVisitSchema,
+	pasteSchema,
 	type PaperPatch,
 	paperPatchSchema,
 	type RequestKind,
@@ -64,7 +65,7 @@ import {
 import { isDone, wishNote } from "./engine/asked";
 import { clockIn, minutesOf } from "./engine/clock";
 import { rentWithCharges } from "./engine/cost";
-import { linkKey, linksIn, siteOf } from "./engine/links";
+import { linkKey, linksIn, siteOf, wordsIn } from "./engine/links";
 import { surelyIs } from "./engine/same";
 import { countSteps, countWeeks } from "./engine/steps";
 import { sayToday, waitsFor } from "./engine/today";
@@ -352,22 +353,37 @@ export function housingOf(
 				),
 			) as FactsPatch;
 			const known = Object.keys(unknown).length > 0;
+			const was = there.removedAt ? ("added" as const) : ("known" as const);
+			// a link that waited to be read: it is read now, and may show a home they have
+			if (there.unread && known) {
+				if (there.removedAt)
+					await db
+						.update(homes)
+						.set({ removedAt: null })
+						.where(and(eq(homes.id, there.id), eq(homes.owner, owner)));
+				const { id, why, before } = await service.updateHome(there.id, unknown);
+				return {
+					id,
+					row: there.id,
+					was,
+					why,
+					before,
+					...(await writtenFor(id)),
+				};
+			}
 			await db
 				.update(homes)
 				.set({
 					...unknown,
 					given: { ...there.given, ...givenBy(unknown, by) },
-					unread: there.unread && !known,
 					removedAt: null,
 				})
 				.where(and(eq(homes.id, there.id), eq(homes.owner, owner)));
-			if (there.unread && known)
-				await noLongerAsked(about([there.id], ["read_link"]));
 			const { row } = await homeRow(there.id);
 			return {
 				id: row.id,
 				row: there.id,
-				was: there.removedAt ? "added" : "known",
+				was,
 				why: null,
 				before: known ? factsBefore(there, unknown) : null,
 				...(await writtenFor(row.id)),
@@ -561,32 +577,51 @@ export function housingOf(
 
 		addHome,
 
-		/** Keeps every link that was pasted, and asks the assistant to read them. */
-		async pasteLinks(text: string) {
-			const urls = linksIn(text);
-			if (!urls.length)
-				throw new UserError(
-					"invalid",
-					"There is no web address in this. It starts with https://",
-				);
-			/** the homes they were in already, and the rows that are new */
+		/**
+		 * Keeps what was pasted: every link, each one a home, or a message without a link, which is one
+		 * home. The words stay with it, whole: the page may be closed to the assistant, and the message is
+		 * often all there is. The assistant is asked to read them.
+		 */
+		async paste(input: string) {
+			const text = pasteSchema.parse(input);
+			const [urls, pasted] = [linksIn(text), wordsIn(text)];
+			if (!urls.length && !pasted)
+				throw new UserError("invalid", "Paste a link or a message.");
+			/** the homes they were in already, the rows that are new, and what new words were added to */
 			const [known, added]: [string[], string[]] = [[], []];
-			for (const url of urls) {
-				const there = await byLink(url);
-				if (there && !there.removedAt) {
-					known.push((await homeRow(there.id)).row.id);
-					continue;
-				}
-				const row = there ?? newRow(url, {}, { unread: true });
-				// one that was removed comes back as it was, and asks again if nobody had read it
-				if (there) await setHomeRemoved(there.id, false);
-				else {
+			const before: FactsBefore[] = [];
+			const facts = pasted ? { pasted } : {};
+			const all = await db.select().from(homes).where(eq(homes.owner, owner));
+			for (const url of urls.length ? urls : [null]) {
+				const key = url && linkKey(url);
+				const there = all.find((h) =>
+					key ? h.urlKey === key : !h.urlKey && h.pasted === pasted,
+				);
+				if (!there) {
+					const row = newRow(url, facts, { unread: true });
 					await db.insert(homes).values(row);
 					await askToRead(row.id);
+					added.push(row.id);
+					continue;
 				}
-				added.push(row.id);
+				// one that was removed comes back as it was, and asks again if nobody had read it
+				if (there.removedAt) {
+					await setHomeRemoved(there.id, false);
+					added.push(there.id);
+				} else known.push((await homeRow(there.id)).row.id);
+				if (!pasted || there.pasted?.includes(pasted)) continue;
+				const words = {
+					pasted: [there.pasted, pasted].filter(Boolean).join("\n\n"),
+				};
+				// both together may be too long: what was there stays
+				if (!factsPatchSchema.safeParse(words).success) continue;
+				before.push(factsBefore(there, words));
+				await db
+					.update(homes)
+					.set({ ...words, given: { ...there.given, pasted: by } })
+					.where(and(eq(homes.id, there.id), eq(homes.owner, owner)));
 			}
-			return { known, added };
+			return { known, added, before };
 		},
 
 		/** Changes what is known of a home. Gives back what was there, for putFactsBack. */
@@ -687,7 +722,10 @@ export function housingOf(
 		 */
 		async separate(id: string, from: string, sure = true) {
 			const rows = new Map((await homeRecords(me)).map((r) => [r.id, r]));
-			const [row, root] = [rows.get(id), rows.get(rootOf(from, rows))];
+			// whichever of the two is named first, the one that comes out is the one that was joined
+			const [out, stays] =
+				rootOf(from, rows) === id ? [from, id] : [id, rootOf(from, rows)];
+			const [row, root] = [rows.get(out), rows.get(stays)];
 			if (!row || !root || row.id === root.id) throw gone("home");
 			const [homeA, homeB] = [row.id, root.id].sort();
 			if (row.joinedTo) await unlink(row.id);
@@ -867,6 +905,18 @@ export function housingOf(
 				offeredOn: offeredOn ?? today,
 			};
 			checkVisit(visit);
+			const offers =
+				visit.day && visit.time
+					? [{ day: visit.day, time: visit.time }]
+					: (visit.slots ?? []);
+			// nobody offers a time that is over: the year, or the month, was read wrong
+			if (visit.status === "offered" && offers.length && offers.every(passed)) {
+				const [{ day }] = offers;
+				throw new UserError(
+					"invalid",
+					`${texts.dayLong(day)} ${day.slice(0, 4)} has passed. Check the date.`,
+				);
+			}
 			const times = (o: Pick<VisitRecord, "day" | "time" | "slots">) =>
 				JSON.stringify([
 					o.day,
@@ -887,9 +937,14 @@ export function housingOf(
 					// two people may each offer theirs
 					(!o.who || !visit.who || plain(o.who) === plain(visit.who)),
 			);
-			if (same) return { id: same.id, known: true };
+			if (same) return { id: same.id, known: true, late: false };
 			await db.insert(visits).values(visit);
-			return { id: visit.id, known: false };
+			return {
+				id: visit.id,
+				known: false,
+				/** agreed, and over: a date read wrong, or a visit they already made */
+				late: visit.status === "accepted" && offers.some(passed),
+			};
 		},
 
 		async updateVisit(id: string, input: VisitPatch) {

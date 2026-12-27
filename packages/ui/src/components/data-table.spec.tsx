@@ -129,6 +129,11 @@ describe("DataTable", () => {
 		expect(names()).toEqual(["Cherry", "Lemon"]);
 	});
 
+	test("has no page buttons when there is one page", () => {
+		render(<DataTable data={FRUITS} columns={COLUMNS} />);
+		expect(screen.queryByRole("button", { name: /next page/i })).toBeNull();
+	});
+
 	test("says when nothing matches", async () => {
 		const user = userEvent.setup();
 		render(<DataTable data={FRUITS} columns={COLUMNS} empty="No fruit." />);
