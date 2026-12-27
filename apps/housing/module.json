@@ -4,7 +4,7 @@
   "name": "Doorstep",
   "tagline": "Every home, message and visit in one place, until you have the keys.",
   "kinds": ["app", "worker"],
-  "status": "draft",
+  "status": "ready",
   "app": { "port": 3305, "accent": 335, "connector": true },
   "worker": {
     "does": "Reads the sites you made a client for, slowly, and sends the homes they show to the app. It writes to nobody.",

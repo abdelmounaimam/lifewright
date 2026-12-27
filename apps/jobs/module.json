@@ -4,7 +4,7 @@
   "name": "Callback",
   "tagline": "The few offers worth an application, and what the search really gives.",
   "kinds": ["app", "worker"],
-  "status": "draft",
+  "status": "ready",
   "app": { "port": 3304, "accent": 118, "connector": true },
   "worker": {
     "does": "Reads the public job boards of the companies you follow, one after the other and slowly, and keeps the offers that pass your own rules. It applies to nothing and writes to nobody.",
