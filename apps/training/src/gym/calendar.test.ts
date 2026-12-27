@@ -8,6 +8,7 @@ import {
 	monthsBetween,
 	monthWeeks,
 	openDay,
+	openOn,
 	WEEK_ROWS,
 } from "./calendar.ts";
 import { NEUTRAL, setMeasure } from "./measure.ts";
@@ -88,4 +89,16 @@ test("the weeks of a month start on the day the person's weeks start on", () => 
 		assert.equal(monthWeeks("2027-04")[0].start, first);
 	}
 	setMeasure(NEUTRAL);
+});
+
+test("a view opens on this week when it was trained, else on the last workout", () => {
+	assert.equal(openOn("2027-03-07", []), "2027-03-07");
+	assert.equal(
+		openOn("2027-03-09", ["2027-03-01", "2027-03-08"]),
+		"2027-03-09",
+	);
+	assert.equal(
+		openOn("2027-03-09", ["2027-02-10", "2027-03-06"]),
+		"2027-03-06",
+	);
 });

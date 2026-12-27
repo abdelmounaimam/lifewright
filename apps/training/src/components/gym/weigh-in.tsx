@@ -11,8 +11,8 @@ import { ScaleIcon } from "lucide-react";
 import { useState } from "react";
 
 import { WEIGHT_IN_FOOD } from "#/gym/body-weight";
-import { fmtKg } from "#/gym/logic";
-import { fmtNum, toKg, unit } from "#/gym/measure";
+import { fmtBody } from "#/gym/logic";
+import { bodyUnit, fmtNum, toKg } from "#/gym/measure";
 import { logBody, today, useBodySource, useBook } from "#/gym/store";
 
 import { CARD } from "./group";
@@ -41,7 +41,7 @@ function WeightFromFood({ className }: { className?: string }) {
 			<div className="flex flex-col gap-1">
 				<p className="font-medium text-sm tabular-nums">
 					{todays
-						? `${fmtKg(todays.weight)} today, from your food app`
+						? `${fmtBody(todays.weight)} today, from your food app`
 						: "No weigh-in in your food app today yet"}
 				</p>
 				<p className="text-muted-foreground text-xs">
@@ -75,9 +75,9 @@ function OwnWeighIn({ className }: { className?: string }) {
 				}),
 			);
 		};
-		const example = `${unit()}, for example ${fmtNum(unit() === "lb" ? 158.4 : 71.8)}`;
+		const example = `${bodyUnit()}, for example ${fmtNum(bodyUnit() === "lb" ? 158.4 : 71.8)}`;
 		if (!val.trim()) return fail(`Type your weight in ${example} first.`);
-		const kg = toKg(n);
+		const kg = toKg(n, bodyUnit());
 		if (!(kg > 30 && kg < 300))
 			return fail(
 				`“${val}” doesn’t look like a body weight. Type it in ${example}.`,
@@ -85,7 +85,7 @@ function OwnWeighIn({ className }: { className?: string }) {
 		setError(null);
 		logBody(t, { weight: kg });
 		setVal("");
-		toast.success(`${fmtKg(kg)} saved for today`);
+		toast.success(`${fmtBody(kg)} saved for today`);
 	};
 	return (
 		<div className={cn(CARD, "flex flex-col gap-3 p-4", className)}>
@@ -97,7 +97,7 @@ function OwnWeighIn({ className }: { className?: string }) {
 				}}
 			>
 				<label className="relative flex-1">
-					<span className="sr-only">Body weight in {unit()}</span>
+					<span className="sr-only">Body weight in {bodyUnit()}</span>
 					<ScaleIcon
 						className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-3.5 size-5 text-muted-foreground"
 						aria-hidden="true"
@@ -113,8 +113,8 @@ function OwnWeighIn({ className }: { className?: string }) {
 						}}
 						placeholder={
 							todays?.weight
-								? `${fmtKg(todays.weight)} today`
-								: `Weight in ${unit()}`
+								? `${fmtBody(todays.weight)} today`
+								: `Weight in ${bodyUnit()}`
 						}
 						className="h-12 w-full rounded-2xl bg-muted pr-4 pl-11 text-base tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:ring-2 aria-invalid:ring-destructive"
 					/>

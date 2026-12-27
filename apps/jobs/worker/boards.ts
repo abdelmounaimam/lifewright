@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 
-import type { Pay, Remote } from "#/jobs/contract";
+import type { Pay, Per, Remote } from "#/jobs/contract";
 import type { Board, BoardKind } from "#/jobs/engine/boards";
 
 /** An offer as a board shows it, in one shape for all. */
@@ -151,35 +151,42 @@ const remoteOf = (said: string | null | undefined): Remote | null => {
 				: null;
 };
 
-// ---- pay, for a year ----
+// ---- pay, as it is written ----
 
-/** How many times a year; a pay by the hour or the day says nothing of a year. */
-const timesAYear = (interval: string | null | undefined): number | null => {
+/** What a board says a pay is for. Two weeks and half a month are for no one: they are counted for a year. */
+const intervalOf = (
+	interval: string | null | undefined,
+): { times: number; per?: Per } | null => {
 	const said = interval?.toLowerCase() ?? "";
-	if (/hour|day|one-?time/.test(said)) return null;
-	if (/year|annual/.test(said)) return 1;
-	if (/two.?week|bi.?week/.test(said)) return 26;
-	if (/half.?month|semi.?month/.test(said)) return 24;
-	if (/month/.test(said)) return 12;
-	if (/week/.test(said)) return 52;
+	if (/one-?time/.test(said)) return null;
+	if (/hour/.test(said)) return { times: 1, per: "hour" };
+	if (/dai?ly|day/.test(said)) return { times: 1, per: "day" };
+	if (/year|annual/.test(said)) return { times: 1 };
+	if (/two.?week|bi.?week/.test(said)) return { times: 26 };
+	if (/half.?month|semi.?month/.test(said)) return { times: 24 };
+	if (/month/.test(said)) return { times: 1, per: "month" };
+	if (/week/.test(said)) return { times: 1, per: "week" };
 	return null;
 };
-export function yearly(
+export function written(
 	min: number | null | undefined,
 	max: number | null | undefined,
 	currency: string | null | undefined,
 	interval: string | null | undefined,
 ): Pay | null {
-	const times = timesAYear(interval);
-	if (!times || !/^[A-Z]{3}$/.test(currency ?? "")) return null;
+	const known = intervalOf(interval);
+	if (!known || !/^[A-Z]{3}$/.test(currency ?? "")) return null;
 	const whole = (n: number | null | undefined) =>
-		typeof n === "number" && n > 0 ? Math.round(n * times) : null;
+		typeof n === "number" && n > 0
+			? Math.round(n * known.times * 100) / 100
+			: null;
 	const [low, high] = [whole(min), whole(max)];
 	if (low === null && high === null) return null;
 	return {
 		min: low !== null && high !== null ? Math.min(low, high) : low,
 		max: low !== null && high !== null ? Math.max(low, high) : high,
 		currency: currency as string,
+		...(known.per && { per: known.per }),
 	};
 }
 
@@ -197,17 +204,28 @@ function payOnPage(html: string): Pay | null {
 		const amounts = [...words.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map(([n]) =>
 			Number(n.replaceAll(",", "")),
 		);
-		const forAYear =
-			/annual|year|salary/i.test(title) &&
-			!/hour|dai?ly|day|week|month/i.test(title);
-		return forAYear && currency && amounts.length
-			? [{ currency, amounts }]
+		const other = /hour|dai?ly|day|week|month/i.exec(title)?.[0];
+		const interval =
+			other ?? (/annual|year|salary/i.test(title) ? "year" : null);
+		return interval && currency && amounts.length
+			? [{ currency, amounts, interval: interval.toLowerCase() }]
 			: [];
 	});
 	const [first] = found;
-	if (!first || found.some((f) => f.currency !== first.currency)) return null;
+	if (
+		!first ||
+		found.some(
+			(f) => f.currency !== first.currency || f.interval !== first.interval,
+		)
+	)
+		return null;
 	const all = found.flatMap((f) => f.amounts);
-	return yearly(Math.min(...all), Math.max(...all), first.currency, "year");
+	return written(
+		Math.min(...all),
+		Math.max(...all),
+		first.currency,
+		first.interval,
+	);
 }
 
 // ---- the boards ----
@@ -387,7 +405,7 @@ const readLever = (answer: string): Posting[] =>
 			countryOf(j.country),
 		]),
 		remote: remoteOf(j.workplaceType),
-		pay: yearly(
+		pay: written(
 			j.salaryRange?.min,
 			j.salaryRange?.max,
 			j.salaryRange?.currency,
@@ -473,7 +491,7 @@ export const READERS: Record<BoardKind, Reader> = {
 							...(j.secondaryLocations ?? []).flatMap(inWords),
 						]),
 						remote: remoteOf(j.workplaceType) ?? (j.isRemote ? "remote" : null),
-						pay: yearly(
+						pay: written(
 							salary?.minValue,
 							salary?.maxValue,
 							salary?.currencyCode,

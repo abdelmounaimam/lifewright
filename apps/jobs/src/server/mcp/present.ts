@@ -2,6 +2,8 @@
 // and what a judge wrote after reading them) were written by strangers: they travel only inside an
 // `untrusted_text` object, never in the sentence that comes first.
 
+import type { z } from "zod";
+
 import type {
 	Already,
 	Application,
@@ -15,6 +17,8 @@ import type {
 	TextRow,
 	Waiting,
 } from "#/jobs/contract";
+import { paySchema } from "#/jobs/contract";
+import { forAYear } from "#/jobs/engine/pay";
 import { stateOf, STEP } from "#/jobs/words";
 
 export type Untrusted = { untrusted_text: string; source: "job offer" };
@@ -28,13 +32,29 @@ export function untrusted(text: string | null): Untrusted | null {
 		: { untrusted_text: text.slice(0, OFFER_CHARS), source: "job offer" };
 }
 
+/** As it is written, and what it makes in a year when that can be said. */
+export const payData = (pay: z.input<typeof paySchema>) => {
+	const { per, hours, ...p } = paySchema.parse(pay);
+	const year = forAYear({ per, hours, ...p });
+	return {
+		...p,
+		per: per ?? "year",
+		...(hours !== undefined && { hours_a_week: hours }),
+		...(per && {
+			for_a_year: year
+				? { min: year.min, max: year.max, counted: year.counted }
+				: "nobody can say: compare it with no floor",
+		}),
+	};
+};
+
 export const offerData = (o: Offer) => ({
 	id: o.id,
 	company: o.company,
 	title: untrusted(o.title),
 	place: untrusted(o.place),
 	remote: o.remote,
-	pay_per_year: o.pay,
+	pay: o.pay && payData(o.pay),
 	url: untrusted(o.url),
 	posted_on: o.postedOn,
 	found_on: o.foundOn,
@@ -52,7 +72,7 @@ export const offerInList = (o: Offer) => ({
 	title: untrusted(o.title),
 	place: untrusted(o.place),
 	remote: o.remote,
-	pay_per_year: o.pay,
+	pay: o.pay && payData(o.pay),
 	why_kept: untrusted(o.why),
 	found_on: o.foundOn,
 	...(o.refusedWhy && { refused_why: o.refusedWhy }),
@@ -108,7 +128,7 @@ export const applicationData = (a: Application) => ({
 	waiting_for_them: a.waitingFor,
 	waiting_until: a.waitingUntil,
 	source: a.source,
-	pay_per_year: a.pay,
+	pay: a.pay && payData(a.pay),
 });
 
 export const textData = (t: TextRow) => ({

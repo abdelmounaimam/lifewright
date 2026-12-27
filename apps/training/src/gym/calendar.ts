@@ -65,6 +65,14 @@ export function inWeek<T>(week: CalendarWeek, days: Map<string, T[]>): T[] {
 	return week.days.flatMap((d) => days.get(d) ?? []);
 }
 
+/** The day a view of one week opens on: today when this week was trained, else the last workout. An empty
+ * week says nothing to someone who trained the week before. */
+export function openOn(today: string, dates: Iterable<string>) {
+	let last = "";
+	for (const date of dates) if (date <= today && date > last) last = date;
+	return !last || last >= weekStart(today) ? today : last;
+}
+
 /**
  * The day a month page opens on: `today` in its own month, else the last day of the month that has
  * something, else the 1st.

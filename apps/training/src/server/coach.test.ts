@@ -49,6 +49,31 @@ async function ask(message: string, sessionId?: string, owner = "alice") {
 	return { events, of, text, done, session: of("session")[0] };
 }
 
+test("both conversations are told the two units of someone who lifts in pounds and weighs in kilos", async () => {
+	const plain = await server.as("alice");
+	const me = {
+		...plain,
+		subject: {
+			...plain.subject,
+			units: { ...plain.subject.units, gym: "lb" as const },
+		},
+	};
+	const both =
+		/lb \(pounds\) for what they lift and in kg \(kilos\) for their own body/;
+	assert.match(await instructionsFor(me), both);
+	assert.match(
+		systemPrompt({
+			coach: null,
+			measure: measureFor(me),
+			answers: {},
+			language: "en",
+			principles: [],
+		}),
+		both,
+	);
+	assert.doesNotMatch(await instructionsFor(plain), /pounds/);
+});
+
 test("without a pack: no coach, no tool of one, and the conversation says so", async () => {
 	assert.equal(await coachOf(await server.as("alice")), null);
 	const { error, text } = await call("alice", "knowledge_exercise", {

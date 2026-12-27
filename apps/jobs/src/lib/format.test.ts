@@ -17,3 +17,14 @@ test("a day of another year is written with its year when it is far", () => {
 	assert.match(f.until("2026-06-09"), /^it was for/);
 	assert.match(f.until("2026-06-11"), /^until/);
 });
+
+test("the hours of a pay are written like its amounts", () => {
+	const pay = { min: 27, max: 31, currency: "CAD", hours: 37.5 };
+	const of = (locale: string) =>
+		formatFor({ locale, currency: "CAD", today: "2026-06-10" }).payInAYear({
+			...pay,
+			per: "hour",
+		});
+	assert.match(of("fr-CA") ?? "", /for 52 weeks of 37,5 hours$/);
+	assert.match(of("en-CA") ?? "", /for 52 weeks of 37\.5 hours$/);
+});

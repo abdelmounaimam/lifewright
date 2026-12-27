@@ -8,8 +8,12 @@
 
 import { wordsIn } from "@lifewright/app/dates";
 
+export type Unit = "kg" | "lb";
 export type Measure = {
-	unit: "kg" | "lb";
+	/** of what they lift */
+	unit: Unit;
+	/** of what they weigh: it may be the other one */
+	body: Unit;
 	length: "cm" | "in";
 	/** 1 is Monday, 7 is Sunday */
 	weekStartsOn: number;
@@ -21,6 +25,7 @@ export type Measure = {
 
 export const NEUTRAL: Measure = {
 	unit: "kg",
+	body: "kg",
 	length: "cm",
 	weekStartsOn: 1,
 	locale: "en-GB",
@@ -32,12 +37,13 @@ let decimal = ".";
 
 /** The person's units and formats, from the frame's Viewer or Subject (they have the same fields). */
 export const measureOf = (p: {
-	units: { weight: "kg" | "lb"; height: "cm" | "ft" };
+	units: { weight: Unit; gym?: Unit; height: "cm" | "ft" };
 	weekStartsOn: number;
 	locale: string;
 	timeZone?: string;
 }): Measure => ({
-	unit: p.units.weight,
+	unit: p.units.gym ?? p.units.weight,
+	body: p.units.weight,
 	length: p.units.height === "ft" ? "in" : "cm",
 	weekStartsOn: p.weekStartsOn,
 	locale: p.locale,
@@ -77,8 +83,10 @@ export function setMeasure(m: Measure) {
 			.find((p) => p.type === "decimal")?.value ?? ".";
 }
 export const measure = () => current;
-/** "kg" or "lb" */
+/** "kg" or "lb", for a weight they lift */
 export const unit = () => current.unit;
+/** "kg" or "lb", for their body: give it to every function below that writes or reads a body weight */
+export const bodyUnit = () => current.body;
 /** "cm" or "in" */
 export const lengthUnit = () => current.length;
 
@@ -88,11 +96,11 @@ const round = (x: number, step: number) => Math.round(x / step) * step;
 
 /** Kilos as the person counts them. Pounds are rounded to 0.05, finer than any plate, so a weight typed
  * in pounds reads the same when it comes back from kilos. */
-export const fromKg = (kg: number) =>
-	current.unit === "lb" ? round(kg / KG_PER_LB, 0.05) : kg;
+export const fromKg = (kg: number, of: Unit = current.unit) =>
+	of === "lb" ? round(kg / KG_PER_LB, 0.05) : kg;
 /** What the person typed, in kilos (to the gram, so the same pounds are always the same kilos). */
-export const toKg = (v: number) =>
-	current.unit === "lb" ? Math.round(v * KG_PER_LB * 1000) / 1000 : v;
+export const toKg = (v: number, of: Unit = current.unit) =>
+	of === "lb" ? Math.round(v * KG_PER_LB * 1000) / 1000 : v;
 /** A computed weight (last time plus a step), snapped to one the person can type. */
 export const snapKg = (kg: number) =>
 	current.unit === "lb" ? toKg(fromKg(kg)) : Math.round(kg * 1000) / 1000;

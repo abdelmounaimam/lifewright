@@ -20,7 +20,7 @@ Run them in this folder.
 | `module.json` | who the app is, and the questions asked at setup. The name is written nowhere else |
 | `src/jobs/contract.ts` | what the app holds, its limits, and `JobsService`, everything it can do. Start here |
 | `src/jobs/words.ts` | the words for a step, a state, a check: screens and tools say the same |
-| `src/jobs/engine/` | every rule, pure. `standing.ts` says where an application is, `funnel.ts` adds them up, `insights.ts` the rest of the figures, `text-checks.ts` reads a text, `diff.ts` compares a draft with their words, `boards.ts` knows a board from a link, `names.ts` compares companies, `amount.ts` reads an amount as it is typed |
+| `src/jobs/engine/` | every rule, pure. `standing.ts` says where an application is, `funnel.ts` adds them up, `insights.ts` the rest of the figures, `text-checks.ts` reads a text, `diff.ts` compares a draft with their words, `boards.ts` knows a board from a link, `names.ts` compares companies, `amount.ts` reads an amount as it is typed, `pay.ts` reads a pay in the words of an offer and says what it makes in a year |
 | `src/server/jobs.server.ts` | the service, for one person. `api.functions.ts` is what the screens call, `mcp/` what Claude can do, with the same service |
 | `src/server/computer.server.ts` | what the computer is told before it looks, and what it brings back |
 | `worker/` | the look: `boards.ts` reads the answers of each kind of board, `rules.ts` leaves out, `collect.ts` goes slowly from one to the next, `JUDGE.md` tells Claude how to judge |
@@ -35,6 +35,8 @@ Run them in this folder.
 - **Every level of the funnel adds up to the one above it.** `engine.test.ts` checks it.
 - **No reminder to chase a company.** What waits is what the person owes and the next interview, never what a company owes.
 - **The text of an offer is written by strangers.** It is shown, never obeyed. A tool returns it inside `untrusted_text`, the title, the place, the link and the question of a form included.
+- **A pay is kept and shown as it is written**, by the hour or for a year. `forAYear` is the only way to a year, and it says null when nobody knows the hours of the week or the days sold: that pay is compared with no floor. One read in the words of an offer is shown, and never leaves an offer out.
+- **What is missing is named, alone.** Each rule works as soon as its answer is there: `notLeftOut` in `words.ts` says which ones still leave nothing out.
 - **A company that must not know** has no offer on the screens nor in the tools, unless the person typed it. One that only may be such a company (`maybeSame`) is shown, and an application there waits for a yes to a question that names both. That yes (`quietToo`) and the one to a second application (`again`) are two.
 - **Only documented public boards.** Each reader in `worker/boards.ts` cites the page that says so. No account, no page scraped, nothing that goes round a refusal: 403 or 429 ends the look at that kind of board.
 - A day is text and the person's own: `me.today`. The engine has no clock. Only an interview is written down before its day.

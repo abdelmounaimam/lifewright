@@ -8,7 +8,7 @@ import type { CollectContext } from "@lifewright/app/worker";
 
 import { BOARD_KINDS } from "#/jobs/engine/boards";
 
-import { type Posting, READERS, textOf, yearly } from "./boards";
+import { type Posting, READERS, textOf, written } from "./boards";
 import { collect } from "./collect";
 import { inReach, mayBeTheWork, type Rules, whyNot } from "./rules";
 
@@ -138,7 +138,12 @@ test("each board is read into one shape", () => {
 	const [lever] = READERS.lever.read(JSON.stringify([posting(1)]));
 	assert.equal(lever.place, "Port Calder, Eastmere, United Kingdom");
 	assert.equal(lever.remote, "hybrid");
-	assert.deepEqual(lever.pay, { min: 36_000, max: 48_000, currency: "GBP" });
+	assert.deepEqual(lever.pay, {
+		min: 3000,
+		max: 4000,
+		currency: "GBP",
+		per: "month",
+	});
 	assert.equal(
 		lever.text,
 		"The work.\n\nYou will\n- Listen\n- Draw\n\nAnd the rest.",
@@ -203,7 +208,12 @@ test("the pay of a Greenhouse page is read when it is for a year", () => {
 	);
 	assert.deepEqual(pay, { min: 70_000, max: 95_500, currency: "USD" });
 	assert.match(text, /\$81,000—\$95,500 USD/);
-	assert.equal(page(range("Hourly Base Pay Range:", "30", "40")).pay, null);
+	assert.deepEqual(page(range("Hourly Base Pay Range:", "30", "40.50")).pay, {
+		min: 30,
+		max: 40.5,
+		currency: "USD",
+		per: "hour",
+	});
 	assert.equal(page(range("Internship", "70,500", "70,500")).pay, null);
 });
 
@@ -262,13 +272,22 @@ test("words and pay out of a page", () => {
 		"You will\n\n- Listen\n- Draw:\n- by hand\n\nThe end",
 		"the dash of a point stays with its words",
 	);
-	assert.equal(yearly(20, 30, "GBP", "per-hour-wage"), null);
-	assert.equal(yearly(20, 30, null, "1 YEAR"), null);
-	assert.deepEqual(yearly(null, 1000, "EUR", "1 MONTH"), {
-		min: null,
-		max: 12_000,
-		currency: "EUR",
+	// as it is written: the hour stays an hour, with its cents
+	assert.deepEqual(written(20.5, 30, "GBP", "per-hour-wage"), {
+		min: 20.5,
+		max: 30,
+		currency: "GBP",
+		per: "hour",
 	});
+	assert.equal(written(20, 30, null, "1 YEAR"), null);
+	assert.equal(written(20, 30, "GBP", "one-time"), null);
+	assert.deepEqual(written(null, 1000, "EUR", "1 MONTH"), {
+		min: null,
+		max: 1000,
+		currency: "EUR",
+		per: "month",
+	});
+	assert.equal(written(500, 600, "EUR", "bi-week-salary")?.max, 15_600);
 });
 
 const RULES: Rules = {
@@ -312,6 +331,17 @@ test("the rules leave out only what is sure", () => {
 	assert.equal(whyNot(offer({ pay: pay(44_000) }), RULES), "pays too little");
 	assert.equal(whyNot(offer({ pay: pay(45_000) }), RULES), null);
 	assert.equal(whyNot(offer({ pay: pay(44_000, "EUR") }), RULES), null);
+	// 20 an hour is under the floor for 37.5 hours a week, and nobody can say it without them
+	const hour = { ...pay(20), per: "hour" as const };
+	assert.equal(whyNot(offer({ pay: hour }), RULES), null);
+	assert.equal(
+		whyNot(offer({ pay: { ...hour, hours: 37.5 } }), RULES),
+		"pays too little",
+	);
+	assert.equal(
+		whyNot(offer({ pay: { ...pay(200), per: "day" } }), RULES),
+		null,
+	);
 
 	const only: Rules = { ...RULES, remote: "only" };
 	assert.ok(!inReach(offer({ remote: "hybrid" }), only));

@@ -6,7 +6,7 @@ The five rules of [SKILL.md](SKILL.md) hold here too. `pnpm lw doctor` says what
 
 1. Read what the profile says and what the app shows now, and ask only about what changes. "I moved" may touch the country, the time zone, and the answers of several apps: say which, they choose.
 2. Write it in `profile/profile.json`, `pnpm lw profile check`, then `pnpm lw stop <id>` and `pnpm lw start <id>` for each app concerned. An app that is online: `pnpm lw deploy <id>`.
-3. **Read it back in the app**, with its tool, or on its screen with them, and say it: "Doorstep now looks in Lyon and Villeurbanne." The latest word wins, over what was set in the app too. An app that still shows the old one is a fault: say so, change it in the app, and never say that it is done.
+3. **Read it back in the app**, with its tool, or on its screen with them (its address, as in section 6), and say it: "Doorstep now looks in Lyon and Villeurbanne." The latest word wins, over what was set in the app too. An app that still shows the old one is a fault: say so, change it in the app, and never say that it is done.
 4. Commit.
 
 ## The questions that wait
@@ -23,6 +23,22 @@ Steps 3 to 7 of the setup, for this app alone. Add it to `modules` of the profil
 - It has a `worker`: it works on this computer, on their own Claude subscription. Read them `worker.does` and get a yes.
 - What they want does not exist: the `first-principles` skill.
 - They looked at the apps before with `docker compose up`: that set is apart, and what they wrote in it does not come along. Say it. If its ports are taken, the command says how to stop it.
+
+## An app they do not want any more
+
+Nothing is erased, and it can come back as it was: say so first. For one person of the home only, take it out of their `uses` and stop there.
+
+1. `pnpm lw backup <id>`: say how much it saved. If it refuses, settle that first.
+2. It worked by itself (it has a `worker`): `pnpm lw work <id> --never`. Then `pnpm lw stop <id>`.
+3. Take `<id>` out of the list `modules` at the end of `profile/profile.json`. **Leave their answers** in `people.<label>.modules.<id>`: they are not asked twice if it comes back. Then `pnpm lw profile check`.
+4. `claude mcp remove <id>`, and the same connector on claude.ai if there is one. Commit.
+5. `pnpm lw doctor` says nothing of it any more. Tell them: "It is closed. What it held is in its backup, and stays on this computer."
+
+It is online: it goes on there, and costs, until its service is removed. After step 1, take it out of `profile/hosting.json`; they remove the service on railway.com themselves, some days later. Never you.
+
+**To bring it back**: `<id>` in `modules` again, `pnpm lw start <id>`, and what it held is there. Then the connector (step 7 of the setup), and `--every` if it worked by itself.
+
+**They want it erased for good**: that is another thing. What it held is in `.data/<id>` (or in Docker), in `backups/`, and in every earlier version that git and their private copy keep. Say these places, and erase only what they name, after a clear yes.
 
 ## Someone else in the home
 

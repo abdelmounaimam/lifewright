@@ -2,7 +2,17 @@
 // weekly volume, PRs, stalls. No React, no storage. Every weight here is in kilos; measure.ts writes it
 // as the person counts.
 
-import { dayAt, fmtNum, fromKg, measure, snapKg, unit } from "./measure";
+import { daysBetween } from "@lifewright/app/dates";
+
+import {
+	bodyUnit,
+	dayAt,
+	fmtNum,
+	fromKg,
+	measure,
+	snapKg,
+	unit,
+} from "./measure";
 import {
 	activePlan,
 	dayById,
@@ -54,6 +64,9 @@ export const fmtW = (w: number | null | undefined) =>
 	w == null ? "–" : fmtNum(fromKg(w));
 /** The same with its unit: "62.5 kg", "135 lb". */
 export const fmtKg = (w: number | null | undefined) => `${fmtW(w)} ${unit()}`;
+/** What they weigh, in the unit of their scale: "71.8 kg". */
+export const fmtBody = (kg: number | null | undefined) =>
+	`${kg == null ? "–" : fmtNum(fromKg(kg, bodyUnit()))} ${bodyUnit()}`;
 
 /** "60 × 8" or "+10 × 6" (added load) or "45 s" */
 export function fmtSet(s: Pick<SetLog, "w" | "reps">, ex?: PlanExercise) {
@@ -348,6 +361,36 @@ export function workoutForDay(list: Workout[], d: PlanDay) {
 }
 
 /**
+ * The last workout before the week starting `start`, when it stands for its day in that week: it was done
+ * nearer to that day than to the same day of its own week. The plan goes on from where it is: Monday's
+ * session done on Saturday is not proposed again on Monday. A plan of one day has nothing else to propose.
+ */
+export function doneAhead(
+	workouts: Workout[],
+	list: PlanDay[],
+	start: string,
+): Workout | undefined {
+	if (list.length < 2) return undefined;
+	const last = workouts
+		.filter((w) => !w.deleted && w.endedAt && w.date < start)
+		.reduce<Workout | undefined>(
+			(a, w) =>
+				a &&
+				(a.date > w.date || (a.date === w.date && a.startedAt > w.startedAt))
+					? a
+					: w,
+			undefined,
+		);
+	const day = last && list.find((d) => d.id === last.dayId);
+	if (!day) return undefined;
+	const slot = addDays(start, weekOffset(day.weekday));
+	return daysBetween(last.date, slot) <
+		daysBetween(addDays(slot, -7), last.date)
+		? last
+		: undefined;
+}
+
+/**
  * The day to train today: today's slot if it is not done yet, else the next one in the week. Null
  * without a plan.
  */
@@ -356,14 +399,18 @@ export function nextDay(
 	todayIso: string,
 ): { day: PlanDay; when: "today" | "next"; date: string } | null {
 	const start = weekStart(todayIso);
+	const all = Object.values(b.workouts);
 	const week = workoutsInWeek(b, start);
-	for (let i = 0; i < 7; i++) {
+	const ahead = doneAhead(all, days(), start);
+	if (ahead) week.push(ahead);
+	const nextWeek = addDays(start, 7);
+	const aheadOfNext = doneAhead(all, days(), nextWeek)?.dayId;
+	for (let i = 0; i < 14; i++) {
 		const date = addDays(todayIso, i);
 		const wd = parse(date).getDay();
 		const day = days().find((d) => d.weekday === wd);
 		if (!day) continue;
-		// a day of a new week is never "done"
-		if (date >= addDays(start, 7) || !workoutForDay(week, day))
+		if (date >= nextWeek ? day.id !== aheadOfNext : !workoutForDay(week, day))
 			return { day, when: i === 0 ? "today" : "next", date };
 	}
 	const first = days()[0];
@@ -635,6 +682,7 @@ export function expectedSoFar(b: Logbook, start: string, todayIso: string) {
 	);
 	if (!firstLogged) return out;
 	const current = b.settings.planId ?? null;
+	const ahead = doneAhead(workouts, days(), start)?.dayId;
 	// each day of the week is owed under the plan in use THAT day: a mid-week switch keeps the
 	// sessions the old plan asked for, and the new plan only counts from its first day
 	for (let i = 0; i < 7; i++) {
@@ -654,7 +702,8 @@ export function expectedSoFar(b: Logbook, start: string, todayIso: string) {
 					: (b.plans?.[owner]?.days ?? []);
 		const wd = parse(date).getDay();
 		const day = planDays.find((d) => d.weekday === wd);
-		if (!day) continue;
+		// done ahead, at the end of the week before: it is not owed again
+		if (!day || day.id === ahead) continue;
 		// today's session only counts once it is done: no "behind" on the morning of a training day
 		if (
 			date === todayIso &&

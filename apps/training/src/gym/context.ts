@@ -11,7 +11,7 @@ import {
 	weekStart,
 	weightTrend,
 } from "./logic";
-import { fmtFixed, fromKg, unit } from "./measure";
+import { bodyUnit, fmtFixed, fromKg } from "./measure";
 import {
 	activePlan,
 	dayById,
@@ -27,7 +27,8 @@ import type { Logbook } from "./types";
 
 const DAY_NAME = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-const kilos = (kg: number) => `${fmtFixed(fromKg(kg))} ${unit()}`;
+const weighed = (kg: number) =>
+	`${fmtFixed(fromKg(kg, bodyUnit()))} ${bodyUnit()}`;
 
 export function coachContext(b: Logbook): string {
 	const t = today();
@@ -89,7 +90,7 @@ export function coachContext(b: Logbook): string {
 	if (trend.length) {
 		const last = trend.at(-1);
 		out.push(
-			`\nBODY WEIGHT: latest ${last ? kilos(last.weight) : ""} on ${last?.date}, 7-day average ${last ? kilos(last.avg) : ""}${trend.length > 7 ? `, average a week before ${kilos(trend.at(-8)?.avg ?? 0)}` : ""}.`,
+			`\nBODY WEIGHT: latest ${last ? weighed(last.weight) : ""} on ${last?.date}, 7-day average ${last ? weighed(last.avg) : ""}${trend.length > 7 ? `, average a week before ${weighed(trend.at(-8)?.avg ?? 0)}` : ""}.`,
 		);
 	}
 	const dl = deloadInfo(t);

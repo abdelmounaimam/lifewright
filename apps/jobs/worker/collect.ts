@@ -14,6 +14,7 @@ import {
 } from "#/jobs/contract";
 import { type BoardKind, BOARD_LABEL, readBoard } from "#/jobs/engine/boards";
 import { nameKey } from "#/jobs/engine/names";
+import { payIn } from "#/jobs/engine/pay";
 
 import { idOf, type Posting, READERS } from "./boards";
 import { closeness, type Rules, whyNot } from "./rules";
@@ -255,7 +256,8 @@ export const collect: Collect = async ({
 				url: p.url,
 				place: p.place?.slice(0, 200) || null,
 				remote: p.remote,
-				pay: p.pay,
+				// read in the text it is shown, and leaves nothing out: only the board itself is that sure
+				pay: p.pay ?? payIn(p.text, null),
 				postedOn: p.postedOn,
 				text: shortened(p.text),
 			});

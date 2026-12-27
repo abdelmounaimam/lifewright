@@ -34,6 +34,7 @@ import {
 	addDays,
 	deloadInfo,
 	firstDeloadOf,
+	fmtBody,
 	fmtKg,
 	fmtSet,
 	nextDay,
@@ -44,6 +45,7 @@ import {
 	workSets,
 } from "#/gym/logic";
 import {
+	bodyUnit,
 	fmtNum,
 	fromCm,
 	lengthUnit,
@@ -1299,7 +1301,7 @@ function buildTools({
 			.sort((a, b) => b.updatedAt - a.updatedAt)[0] as BodyLog | undefined;
 	const bodyLine = (b?: BodyLog) =>
 		b
-			? `${b.date}: ${b.weight != null ? fmtKg(b.weight) : ""}${b.waist != null ? `${b.weight != null ? ", " : ""}waist ${fmtNum(fromCm(b.waist))} ${lengthUnit()}` : ""}`
+			? `${b.date}: ${b.weight != null ? fmtBody(b.weight) : ""}${b.waist != null ? `${b.weight != null ? ", " : ""}waist ${fmtNum(fromCm(b.waist))} ${lengthUnit()}` : ""}`
 			: "nothing";
 
 	const FOOD_DELETE = `${WEIGHT_IN_FOOD} A weigh-in is corrected or deleted there. Nothing was changed here.`;
@@ -1307,7 +1309,7 @@ function buildTools({
 	register(
 		"log_body",
 		{
-			description: `Log a morning weigh-in (${unit()}) and/or waist (${lengthUnit()}) for a date (default: today). One record per date: a second weigh-in the same day replaces the first.`,
+			description: `Log a morning weigh-in (${bodyUnit()}) and/or waist (${lengthUnit()}) for a date (default: today). One record per date: a second weigh-in the same day replaces the first.`,
 			inputSchema: {
 				date: DATE.optional(),
 				weight: z.number().min(25).max(770).optional(),
@@ -1319,18 +1321,18 @@ function buildTools({
 			if (weight == null && waist == null)
 				return fail("Give a weight, a waist, or both.");
 			const d = date ?? today;
-			const kg = weight == null ? undefined : toKg(weight);
+			const kg = weight == null ? undefined : toKg(weight, bodyUnit());
 			const cm = waist == null ? undefined : toCm(waist);
 			// the weight is the food app's: never a second copy here; a waist is still this app's
 			if (fromFood && weight != null) {
 				if (waist == null)
 					return fail(
-						`${WEIGHT_IN_FOOD} Nothing was saved: log ${weight} ${unit()} in the food app, then show_body_weight here shows it.`,
+						`${WEIGHT_IN_FOOD} Nothing was saved: log ${weight} ${bodyUnit()} in the food app, then show_body_weight here shows it.`,
 					);
 				return write(
 					(book, c) => actions.logBody(book, d, { waist: cm }, c),
 					(book, changed) =>
-						`${changed ? "Logged the waist only." : NOTHING} ${bodyLine(bodyOn(book, d, false))}. ${WEIGHT_IN_FOOD} The weight was not saved: log ${weight} ${unit()} in the food app.`,
+						`${changed ? "Logged the waist only." : NOTHING} ${bodyLine(bodyOn(book, d, false))}. ${WEIGHT_IN_FOOD} The weight was not saved: log ${weight} ${bodyUnit()} in the food app.`,
 				);
 			}
 			return write(

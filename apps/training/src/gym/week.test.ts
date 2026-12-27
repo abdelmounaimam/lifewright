@@ -176,3 +176,41 @@ test("a plan taken on a Thursday: Monday and Wednesday were never missed", () =>
 	const w = workout("push", "2027-03-01");
 	assert.equal(startedOn({ ...book, workouts: { [w.id]: w } }), "2027-03-01");
 });
+
+test("the last session of the week before is not proposed again two days later", () => {
+	// Push, done on the Saturday, live or written down afterwards: one record, the same answer
+	const late = workout("push", "2027-02-27");
+	const sunday = view("2027-02-28", [late]);
+	assert.deepEqual(
+		{ id: sunday.next?.day.id, date: sunday.next?.date },
+		{ id: "pull", date: "2027-03-03" },
+	);
+	const monday = view("2027-03-01", [late]);
+	assert.equal(monday.slots[0].done?.id, late.id);
+	assert.deepEqual(
+		{ id: monday.next?.day.id, date: monday.next?.date },
+		{ id: "pull", date: "2027-03-03" },
+	);
+	// the days after: the plan went on, nothing was missed
+	const wednesday = view("2027-03-04", [late, workout("pull", "2027-03-03")]);
+	assert.deepEqual(
+		wednesday.slots.map((s) => s.missed),
+		[false, false, false, false, false],
+	);
+	// done again on its own day: that one is the day's
+	const again = workout("push", "2027-03-01");
+	assert.equal(view("2027-03-01", [late, again]).slots[0].done?.id, again.id);
+});
+
+test("a session done near its own day belongs to its own week", () => {
+	// Push on Wednesday, two days late: next Monday has its Push
+	const v = view("2027-03-01", [workout("push", "2027-02-24")]);
+	assert.equal(v.slots[0].done, undefined);
+	assert.equal(v.next?.day.id, "push");
+	// Friday's session on Friday, then the week starts with Monday's
+	const whole = view("2027-03-01", [
+		workout("push", "2027-02-27"),
+		workout("whole", "2027-02-28"),
+	]);
+	assert.equal(whole.next?.day.id, "push");
+});

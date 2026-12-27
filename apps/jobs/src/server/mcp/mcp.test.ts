@@ -87,7 +87,7 @@ test("a whole application: offer, fact, text, checks, yes, proof, answer, and ev
 				company: "Northwind",
 				title: TRAP,
 				text: TRAP,
-				pay_per_year: { max: 50000, currency: "EUR" },
+				pay: { max: 50000, currency: "EUR" },
 			})
 		).data;
 		await call("remove", { what: "offer", id: offer_id });
@@ -410,6 +410,71 @@ test("what is left out stays, was brings back, and a company that must not know 
 	}
 });
 
+test("only the rule that is missing is said to leave nothing out", async () => {
+	const claude = await claudeOf("dot");
+	try {
+		await claude.call("follow_company", {
+			careers_url: "https://jobs.lever.co/northwind",
+		});
+		await claude.call("change_settings", {
+			work: ["designer"],
+			places: ["Eastmere"],
+		});
+		const { said } = await claude.call("where_am_i");
+		assert.match(said, /Until they say it, no offer is left out for its pay\./);
+		assert.doesNotMatch(said, /kind of work|town/);
+	} finally {
+		await claude.close();
+	}
+});
+
+test("a pay by the hour is kept as it is written, read in the text, and put back", async () => {
+	const claude = await claudeOf("eve");
+	try {
+		const read = await claude.call("add_offer", {
+			company: "Northwind",
+			title: "Analyst",
+			text: "Permanent, 37.5 hours a week, £27 to £31 an hour.",
+		});
+		const hourly = {
+			min: 27,
+			max: 31,
+			currency: "GBP",
+			per: "hour",
+			hours_a_week: 37.5,
+			for_a_year: {
+				min: 52_650,
+				max: 60_450,
+				counted: "52 weeks of 37.5 hours",
+			},
+		};
+		assert.deepEqual(read.data.pay, hourly);
+		const { application_id } = (
+			await claude.call("decide_offer", {
+				offer_id: read.data.id,
+				decision: "apply",
+			})
+		).data;
+		const changed = await claude.call("save_application", {
+			application_id,
+			pay: { min: 200, currency: "GBP", per: "day" },
+		});
+		assert.ok(!changed.error, changed.said);
+		assert.deepEqual(changed.data.was.pay, hourly);
+		// what was there is given back as it came
+		await claude.call("save_application", {
+			application_id,
+			pay: changed.data.was.pay,
+		});
+		const back = await claude.call("read_application", {
+			application: application_id,
+		});
+		assert.deepEqual(back.data.pay, hourly);
+	} finally {
+		await claude.close();
+	}
+});
+
 test("the first days: what was never asked, and how a first look starts", async () => {
 	const claude = await claudeOf("cy");
 	try {
@@ -417,7 +482,10 @@ test("the first days: what was never asked, and how a first look starts", async 
 			careers_url: "https://jobs.lever.co/northwind",
 		});
 		const first = await claude.call("where_am_i");
-		assert.match(first.said, /no rule leaves an offer out/);
+		assert.match(
+			first.said,
+			/no offer is left out for its kind of work, its town or its pay\./,
+		);
 		assert.match(first.said, /Look for offers now/);
 		assert.equal(first.data.missing_rules.length, 3);
 		const changed = await claude.call("change_settings", {

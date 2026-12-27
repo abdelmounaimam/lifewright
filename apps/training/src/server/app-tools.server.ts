@@ -13,6 +13,7 @@ import {
 	addDays,
 	expectedSoFar,
 	firstDeloadOf,
+	fmtBody,
 	fmtKg,
 	fmtSet,
 	fmtW,
@@ -33,7 +34,14 @@ import {
 	workoutsInWeek,
 	workSets,
 } from "#/gym/logic";
-import { dayAt, fromKg, type Measure, toKg, unit } from "#/gym/measure";
+import {
+	bodyUnit,
+	dayAt,
+	fromKg,
+	type Measure,
+	toKg,
+	unit,
+} from "#/gym/measure";
 import {
 	activePlan,
 	dayOfWorkout,
@@ -1201,17 +1209,23 @@ export function appTools({
 								);
 					const last = t.at(-1);
 					return {
-						text: `Shown to the person as a chart. ${t.length} weigh-ins from ${t[0].date} to ${last?.date}: ${t.map((p) => `${p.date} ${fmtKg(p.weight)} (avg ${r1(fromKg(p.avg))})`).join("; ")}. ${rate ? `Weekly rate: ${r1(fromKg(rate.perWeek))} ${unit()} (${rate.pct.toFixed(2)}% of body weight). ${verdict}` : "Not enough weigh-ins for a weekly rate (needs 8 days)."}`,
+						text: `Shown to the person as a chart. ${t.length} weigh-ins from ${t[0].date} to ${last?.date}: ${t.map((p) => `${p.date} ${fmtBody(p.weight)} (avg ${r1(fromKg(p.avg, bodyUnit()))})`).join("; ")}. ${rate ? `Weekly rate: ${r1(fromKg(rate.perWeek, bodyUnit()))} ${bodyUnit()} (${rate.pct.toFixed(2)}% of body weight). ${verdict}` : "Not enough weigh-ins for a weekly rate (needs 8 days)."}`,
 						summary: `${t.length} weigh-in${t.length === 1 ? "" : "s"}`,
 						ui: {
 							kind: "body_chart",
 							title: "Body weight",
-							unit: unit(),
-							raw: t.map((p) => ({ date: p.date, v: fromKg(p.weight) })),
-							avg: t.map((p) => ({ date: p.date, v: r1(fromKg(p.avg)) })),
+							unit: bodyUnit(),
+							raw: t.map((p) => ({
+								date: p.date,
+								v: fromKg(p.weight, bodyUnit()),
+							})),
+							avg: t.map((p) => ({
+								date: p.date,
+								v: r1(fromKg(p.avg, bodyUnit())),
+							})),
 							rate: rate
 								? {
-										perWeek: r1(fromKg(rate.perWeek)),
+										perWeek: r1(fromKg(rate.perWeek, bodyUnit())),
 										pctPerWeek: Math.round(rate.pct * 100) / 100,
 									}
 								: null,
@@ -1476,7 +1490,7 @@ export function appTools({
 					const trend = weightTrend(book).filter((p) => p.date >= from);
 					const bw =
 						trend.length > 1
-							? r1(fromKg((trend.at(-1)?.avg ?? 0) - trend[0].avg))
+							? r1(fromKg((trend.at(-1)?.avg ?? 0) - trend[0].avg, bodyUnit()))
 							: null;
 					const tiles: Extract<UiBlock, { kind: "stats" }>["tiles"] = [
 						{
@@ -1507,12 +1521,12 @@ export function appTools({
 					if (bw != null)
 						tiles.push({
 							label: "Body weight",
-							value: `${bw > 0 ? "+" : ""}${bw} ${unit()}`,
+							value: `${bw > 0 ? "+" : ""}${bw} ${bodyUnit()}`,
 							sub: "7-day average",
 							tone: "flat",
 						});
 					return {
-						text: `Shown to the person as number tiles. Since ${from} (${spanDays} days): ${ws.length} workouts done (about ${plannedCount} planned), ${sets} hard sets, ${prs} personal records, lifts up ${up} / down ${down} over 4 weeks${stallRule().after ? `, stalled: ${stalled.join(", ") || "none"}` : ""}${bw != null ? `, body weight average ${bw > 0 ? "+" : ""}${bw} ${unit()}` : ""}.`,
+						text: `Shown to the person as number tiles. Since ${from} (${spanDays} days): ${ws.length} workouts done (about ${plannedCount} planned), ${sets} hard sets, ${prs} personal records, lifts up ${up} / down ${down} over 4 weeks${stallRule().after ? `, stalled: ${stalled.join(", ") || "none"}` : ""}${bw != null ? `, body weight average ${bw > 0 ? "+" : ""}${bw} ${bodyUnit()}` : ""}.`,
 						summary: `Summary since ${from}`,
 						ui: {
 							kind: "stats",

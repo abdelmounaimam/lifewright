@@ -3,6 +3,7 @@
 
 import type { Search } from "#/jobs/contract";
 import { hasWords, plain } from "#/jobs/engine/names";
+import { forAYear } from "#/jobs/engine/pay";
 
 import type { Posting } from "./boards";
 
@@ -102,11 +103,13 @@ export function inReach(p: Where & { text: string }, rules: Rules): boolean {
 export function whyNot(p: Posting, rules: Rules): Reason | null {
 	if (!mayBeTheWork(p.title, rules.work)) return "another kind of work";
 	if (!inReach(p, rules)) return "too far";
-	const top = p.pay?.max ?? p.pay?.min ?? null;
+	// an hour without the hours of a week says nothing of a year: it leaves nothing out
+	const pay = p.pay && forAYear(p.pay);
+	const top = pay?.max ?? pay?.min ?? null;
 	if (
 		rules.payFloor !== null &&
 		top !== null &&
-		p.pay?.currency === rules.currency &&
+		pay?.currency === rules.currency &&
 		top < rules.payFloor
 	)
 		return "pays too little";

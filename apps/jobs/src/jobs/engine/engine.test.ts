@@ -182,6 +182,32 @@ describe("the figures", () => {
 	});
 	const pay = (max: number, currency = "EUR") => ({ min: null, max, currency });
 
+	test("a pay by the hour is drawn for a year only with the hours that the offer writes", () => {
+		const hour = { ...pay(20), min: 18, per: "hour" as const };
+		const { pay: drawn } = insightsOf(
+			[
+				application("Job site", hour, ["sent", 1]),
+				application("Job site", { ...hour, hours: 40 }, ["sent", 1]),
+				application("Job site", { ...pay(4000), per: "month" }, ["sent", 1]),
+			],
+			[],
+			{
+				today: TODAY,
+				weekStartsOn: 1,
+				currency: "EUR",
+				search: { silenceDays: 28, payFloor: 45_000 },
+			},
+		);
+		assert.deepEqual(
+			drawn.known.map((p) => [p.pay.max, p.year.max, p.under]),
+			[
+				[4000, 48_000, false],
+				[20, 41_600, true],
+			],
+		);
+		assert.deepEqual([drawn.noYear, drawn.unknown], [1, 0]);
+	});
+
 	test("sources, weeks and pay count what was sent, against their own floor", () => {
 		const i = insightsOf(
 			[

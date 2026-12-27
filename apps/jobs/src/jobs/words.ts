@@ -1,7 +1,15 @@
 // The words for what the database keeps as a code, the same on the screens and in the mouth of the
 // assistant.
 
-import type { Axis, Channel, Remote, Standing, StepKind } from "./contract";
+import type {
+	Asked,
+	Axis,
+	Channel,
+	Per,
+	Remote,
+	Standing,
+	StepKind,
+} from "./contract";
 import { nameKey } from "./engine/names";
 
 export const STEP: Record<StepKind, string> = {
@@ -39,6 +47,27 @@ export const REMOTE: Record<Remote, string> = {
 	hybrid: "Partly from home",
 	on_site: "On site",
 };
+
+/** After an amount. */
+export const PER: Record<Per, string> = {
+	hour: "an hour",
+	day: "a day",
+	week: "a week",
+	month: "a month",
+};
+
+const LEAVES_OUT: Record<Asked, string> = {
+	work: "its kind of work",
+	places: "its town",
+	payFloor: "its pay",
+};
+/** What no rule looks at while a question has no answer: "no offer is left out for its town or its pay". Only the
+ * missing ones are named: the others work already. */
+export const notLeftOut = (missing: readonly Asked[]): string =>
+	`no offer is left out for ${missing
+		.map((k) => LEAVES_OUT[k])
+		.join(", ")
+		.replace(/, ([^,]*)$/, " or $1")}`;
 
 export const CHANNEL: Record<Channel, string> = {
 	form: "Form",

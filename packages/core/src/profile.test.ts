@@ -68,6 +68,22 @@ test("a short profile is enough: the rest has a default or stays unsaid", () => 
 	});
 });
 
+test("the weights of the gym have their own unit only when it is said", () => {
+	const units = (said: object) =>
+		profileSchema.parse({
+			...profile(),
+			people: { sam: { ...profile().people.sam, units: said } },
+		}).people.sam.units;
+	assert.equal(units({ weight: "lb" }).gym, undefined);
+	assert.deepEqual(units({ gym: "lb" }), {
+		weight: "kg",
+		gym: "lb",
+		height: "cm",
+		energy: "kcal",
+		distance: "km",
+	});
+});
+
 test("a wrong value is refused, and the place is named", () => {
 	assert.deepEqual(
 		problemsOf((p) => (p.people.sam.timeZone = "Mars/Olympus")),

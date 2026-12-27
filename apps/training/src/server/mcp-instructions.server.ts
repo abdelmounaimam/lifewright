@@ -6,12 +6,12 @@
 import module from "../../module.json" with { type: "json" };
 import { coachOf } from "./coach.server";
 import { type Me, measureFor } from "./person.server";
-import { aboutThem } from "./prompt.server";
+import { aboutThem, unitWords } from "./prompt.server";
 
 export async function instructionsFor(me: Me): Promise<string> {
 	const coach = await coachOf(me);
 	const who = coach?.name ?? "";
-	const { unit } = measureFor(me);
+	const unit = unitWords(measureFor(me));
 	const rules = coach
 		? `# Coaching rules
 - Everything you say about training, nutrition or exercises comes from the knowledge_ tools, on what ${who} said; the person's own numbers come from their log. Never fill gaps with general fitness knowledge. If the tools do not cover it, say so, then label anything you add "Not from your coach directly:".

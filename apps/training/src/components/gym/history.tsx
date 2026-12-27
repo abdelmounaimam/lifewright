@@ -22,6 +22,7 @@ import {
 	monthsBetween,
 	monthWeeks,
 	openDay,
+	openOn,
 } from "#/gym/calendar";
 import { addDays, dayPlan, parse, weekStart } from "#/gym/logic";
 import { measure } from "#/gym/measure";
@@ -46,7 +47,7 @@ function when(date: string, t: string) {
 	return withDay(date);
 }
 
-function weekLabel(start: string, t: string) {
+export function weekLabel(start: string, t: string) {
 	const now = weekStart(t);
 	if (start === now) return "This week";
 	if (start === addDays(now, -7)) return "Last week";
@@ -78,8 +79,13 @@ export function History() {
 	}, [days, t]);
 	const current = Math.max(months.indexOf(monthOf(t)), 0) + 1;
 	// the page of the carousel, from 1, and the day whose week shows below
-	const { page, near, show: turn, carousel } = useCarouselPages(current);
-	const [day, setDay] = useState(t);
+	const [day, setDay] = useState(() => openOn(t, days.keys()));
+	const {
+		page,
+		near,
+		show: turn,
+		carousel,
+	} = useCarouselPages(Math.max(months.indexOf(monthOf(day)), 0) + 1);
 	if (!done.length)
 		return (
 			<p className="px-4 py-6 text-center text-muted-foreground text-sm">

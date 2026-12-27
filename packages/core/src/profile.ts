@@ -38,7 +38,11 @@ export const isLocale = (v: string) => {
 };
 
 export const unitsSchema = z.strictObject({
+	/** what they weigh themselves in */
 	weight: z.enum(["kg", "lb"]).default("kg"),
+	/** what they lift at the gym, when it is not the same: kilos for the body and pounds on the bar is common
+	 * in Canada and in the United Kingdom. Left out: as `weight`. */
+	gym: z.enum(["kg", "lb"]).optional(),
 	height: z.enum(["cm", "ft"]).default("cm"),
 	energy: z.enum(["kcal", "kJ"]).default("kcal"),
 	distance: z.enum(["km", "mi"]).default("km"),

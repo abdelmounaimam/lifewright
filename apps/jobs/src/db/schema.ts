@@ -3,8 +3,8 @@
 
 import type { Caller } from "@lifewright/app/server";
 import {
-	bigint,
 	boolean,
+	doublePrecision,
 	index,
 	integer,
 	jsonb,
@@ -18,6 +18,7 @@ import type {
 	Back,
 	Channel,
 	OfferStatus,
+	Per,
 	Remote,
 	StepKind,
 	TextStatus,
@@ -37,9 +38,12 @@ const common = () => ({
 	removedAt: time("removed_at"),
 });
 const pay = () => ({
-	payMin: bigint("pay_min", { mode: "number" }),
-	payMax: bigint("pay_max", { mode: "number" }),
+	payMin: doublePrecision("pay_min"),
+	payMax: doublePrecision("pay_max"),
 	payCurrency: text("pay_currency"),
+	/** null: for a year */
+	payPer: text("pay_per").$type<Per>(),
+	payHours: doublePrecision("pay_hours"),
 });
 
 export const companies = db.table("companies", {

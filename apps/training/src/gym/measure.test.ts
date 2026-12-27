@@ -4,8 +4,9 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { addDays, fmtKg, weekStart } from "./logic";
+import { addDays, fmtBody, fmtKg, weekStart } from "./logic";
 import {
+	bodyUnit,
 	dayAt,
 	fmtFixed,
 	fmtNum,
@@ -42,6 +43,21 @@ test("kilos stay as they are", () => {
 	assert.equal(toKg(41.25), 41.25);
 	assert.equal(fromKg(41.25), 41.25);
 	assert.match(fmtKg(41.25), /^41\.25\skg$/);
+});
+
+test("pounds on the bar, kilos on the scale", () => {
+	setMeasure(
+		measureOf({
+			units: { weight: "kg", gym: "lb", height: "cm" },
+			weekStartsOn: 7,
+			locale: "en-CA",
+		}),
+	);
+	assert.match(fmtKg(toKg(135)), /^135\slb$/);
+	assert.match(fmtBody(toKg(71.8, bodyUnit())), /^71\.8\skg$/);
+	// a profile that says one unit has it for both, as before
+	setMeasure(POUNDS);
+	assert.match(fmtBody(toKg(158.4, bodyUnit())), /^158\.4\slb$/);
 });
 
 test("numbers are written the person's way", () => {

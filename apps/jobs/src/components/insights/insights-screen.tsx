@@ -246,10 +246,10 @@ function PayCard({
 }) {
 	const { amount } = useFormat();
 	const [all, setAll] = useState(false);
-	const { known, floor, currency, unknown, otherCurrency } = v.pay;
+	const { known, floor, currency, unknown, otherCurrency, noYear } = v.pay;
 	const shown = all ? known : known.slice(0, PAID_SHOWN);
 	const ends = known.flatMap((a) =>
-		[a.pay.min, a.pay.max].filter((n) => n !== null),
+		[a.year.min, a.year.max].filter((n) => n !== null),
 	);
 	if (floor !== null) ends.push(floor);
 	const low = Math.min(...ends) * 0.92;
@@ -259,6 +259,9 @@ function PayCard({
 	const rest = [
 		unknown ? `${unknown} without a pay that was read` : "",
 		otherCurrency ? `${otherCurrency} in another currency` : "",
+		noYear
+			? `${noYear} by the hour or by the day, which no year can be counted from`
+			: "",
 	].filter(Boolean);
 	return (
 		<Card
@@ -313,6 +316,12 @@ function PayCard({
 					{all ? "Show fewer" : `${known.length - PAID_SHOWN} more`}
 				</Button>
 			) : null}
+			{known.some((a) => a.year.counted) ? (
+				<p className="pt-3 text-meta text-muted-foreground">
+					Drawn for a year: 12 months, or 52 weeks of the hours the offer
+					writes.
+				</p>
+			) : null}
 			{rest.length ? (
 				<p className="pt-3 text-meta text-muted-foreground">
 					{rest.join(", ")}.
@@ -334,8 +343,8 @@ function PayRow({
 	onOpen: () => void;
 }) {
 	const { pay } = useFormat();
-	const from = a.pay.min ?? a.pay.max ?? 0;
-	const to = a.pay.max ?? from;
+	const from = a.year.min ?? a.year.max ?? 0;
+	const to = a.year.max ?? from;
 	return (
 		<li className="flex flex-col gap-1.5">
 			<div className="flex items-baseline justify-between gap-3">

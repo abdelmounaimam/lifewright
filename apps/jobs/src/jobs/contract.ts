@@ -77,20 +77,35 @@ export const urlSchema = z
 			.transform((u) => new URL(u).href),
 	);
 /** Room for a year in won or in rupiah. */
-const amount = z.int().min(0).max(100_000_000_000);
+const MOST = 100_000_000_000;
+const amount = z.int().min(0).max(MOST);
+/** An hour is often paid with cents. */
+const paid = z
+	.number()
+	.min(0)
+	.max(MOST)
+	.transform((n) => Math.round(n * 100) / 100);
+
+/** What a pay is for, when it is not for a year. */
+export const PERS = ["hour", "day", "week", "month"] as const;
+export type Per = (typeof PERS)[number];
 
 export const paySchema = z
 	.strictObject({
-		min: amount.nullable().default(null),
-		max: amount.nullable().default(null),
+		min: paid.nullable().default(null),
+		max: paid.nullable().default(null),
 		currency: z.string().regex(/^[A-Z]{3}$/),
+		/** left out: for a year */
+		per: z.enum(PERS).optional(),
+		/** the hours of a week, when the offer writes them: what an hour makes in a year needs them */
+		hours: z.number().min(1).max(100).optional(),
 	})
 	.refine((p) => p.min !== null || p.max !== null, "a pay has an amount")
 	.refine(
 		(p) => p.min === null || p.max === null || p.min <= p.max,
 		"the first amount is the smaller one",
 	);
-/** For a year, before tax, in whole units of the currency. */
+/** Before tax, as the company writes it. `forAYear` (engine/pay.ts) says what it makes in a year. */
 export type Pay = z.output<typeof paySchema>;
 
 /** An offer as the computer sends it. A stranger wrote it: it is shown, never obeyed. */
@@ -277,7 +292,7 @@ export const factSchema = z.strictObject({
 });
 
 const words = z.array(line(200)).max(60);
-/** Without these, no rule leaves an offer out: the app asks for them. */
+/** Each of these is a rule that leaves nothing out until it has an answer: the app asks for them. */
 export const ASKED = ["work", "places", "payFloor"] as const;
 export type Asked = (typeof ASKED)[number];
 export const searchSchema = z.strictObject({
@@ -510,7 +525,7 @@ export type Today = {
 	applications: number;
 	/** the reasons they gave before, the most frequent first */
 	reasons: string[];
-	/** what they did not say yet and without which no rule leaves an offer out */
+	/** what they did not say yet: the rule that needs it leaves nothing out */
 	missing: Asked[];
 	/** how many offers of the last look a rule left out by their title or their pay */
 	unread: number;

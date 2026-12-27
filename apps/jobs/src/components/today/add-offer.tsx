@@ -29,6 +29,7 @@ import {
 	AlreadyNotice,
 	PayFields,
 	payOf,
+	typedPay,
 	QuietNotice,
 	useBefore,
 } from "../applications/application-form";
@@ -173,8 +174,7 @@ const EMPTY = {
 	title: "",
 	url: "",
 	place: "",
-	min: "",
-	max: "",
+	...typedPay(),
 	text: "",
 };
 
@@ -186,10 +186,10 @@ function OfferForm({ onDone }: { onDone: () => void }) {
 		"company" | "title" | "url" | "pay"
 	>();
 	const [form, setForm] = useState(EMPTY);
-	useUnsaved(Object.values(form).some((v) => v.trim() !== ""));
+	useUnsaved(JSON.stringify(form) !== JSON.stringify(EMPTY));
 	const { already, quiet } = useBefore(form.company);
 	const save = async () => {
-		const pay = payOf(form.min, form.max, currency);
+		const pay = payOf(form, currency);
 		const url = linkOf(form.url);
 		if (
 			!check({
@@ -248,8 +248,7 @@ function OfferForm({ onDone }: { onDone: () => void }) {
 			{field("place", "Where")}
 			<PayFields
 				id={id}
-				min={form.min}
-				max={form.max}
+				typed={form}
 				currency={currency}
 				error={errors.pay}
 				onChange={(pay) => {
@@ -260,7 +259,7 @@ function OfferForm({ onDone }: { onDone: () => void }) {
 			<FormField
 				htmlFor={`${id}-text`}
 				label="What they wrote"
-				hint="Paste it: a page of an offer closes one day, and the texts are written from it."
+				hint="Paste it: a page of an offer closes one day, the texts are written from it, and the pay is read in it when you typed none."
 			>
 				<TextareaBase
 					id={`${id}-text`}

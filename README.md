@@ -31,7 +31,7 @@ You need [Claude Code](https://claude.com/claude-code), and nothing else that yo
 
 1. Open Claude Code and say:
    > Clone https://github.com/abdelmounaimam/lifewright into a new folder, read its CLAUDE.md, and set me up.
-2. Answer about ten questions. "I don't know" is a good answer. Then one app opens with something of your own life in it, and the rest waits for the day you want it.
+2. Answer five to nine questions, depending on the app. "I don't know" is a good answer. Then one app opens with something of your own life in it, and the rest waits for the day you want it.
 
 It installs what is missing, starts the first app and connects itself to it. With or without [Docker](https://www.docker.com): it looks at what your computer has, and you can change your mind later. What your apps hold goes with them; Claude, notifications and a bank are then connected again.
 

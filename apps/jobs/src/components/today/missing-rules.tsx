@@ -1,4 +1,4 @@
-// The questions that no rule can work without, asked where the offers come once a company is followed.
+// The questions that a rule cannot work without, asked where the offers come once a company is followed.
 // Nothing is an answer too: it is not asked again.
 
 import { useViewer, useWrite } from "@lifewright/app/screen";
@@ -18,6 +18,7 @@ import { useId } from "react";
 
 import type { Asked } from "#/jobs/contract";
 import { amountOf } from "#/jobs/engine/amount";
+import { notLeftOut } from "#/jobs/words";
 import { useKept } from "#/lib/kept";
 import { setSearch } from "#/server/api.functions";
 
@@ -70,7 +71,7 @@ export function MissingRules({ missing }: { missing: readonly Asked[] }) {
 	return (
 		<Card
 			title="Which offers should come here?"
-			description="Until you say it, no rule leaves an offer out."
+			description={`Until you say it, ${notLeftOut(missing)}.`}
 		>
 			<form
 				ref={formRef}

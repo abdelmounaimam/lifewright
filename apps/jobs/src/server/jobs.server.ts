@@ -64,6 +64,7 @@ import {
 } from "#/jobs/engine/boards";
 import { counted, insightsOf } from "#/jobs/engine/insights";
 import { maybeSame, nameKey, wanted } from "#/jobs/engine/names";
+import { payIn, theirDollar } from "#/jobs/engine/pay";
 import { calledOff, inOrder, standingOf } from "#/jobs/engine/standing";
 import { checksOf, sentencesSent } from "#/jobs/engine/text-checks";
 import { COMPANY_PAGE, quietSays, STEP } from "#/jobs/words";
@@ -92,14 +93,24 @@ const payOf = (row: {
 	payMin: number | null;
 	payMax: number | null;
 	payCurrency: string | null;
+	payPer: Pay["per"] | null;
+	payHours: number | null;
 }): Pay | null =>
 	row.payCurrency && (row.payMin !== null || row.payMax !== null)
-		? { min: row.payMin, max: row.payMax, currency: row.payCurrency }
+		? {
+				min: row.payMin,
+				max: row.payMax,
+				currency: row.payCurrency,
+				...(row.payPer && { per: row.payPer }),
+				...(row.payHours && { hours: row.payHours }),
+			}
 		: null;
 export const payColumns = (pay: Pay | null) => ({
 	payMin: pay?.min ?? null,
 	payMax: pay?.max ?? null,
 	payCurrency: pay?.currency ?? null,
+	payPer: pay?.per ?? null,
+	payHours: pay?.hours ?? null,
 });
 
 const companyOf = (r: typeof companies.$inferSelect): Company => ({
@@ -125,6 +136,8 @@ const { body: offerBody, ...offerColumns } = {
 	payMin: offers.payMin,
 	payMax: offers.payMax,
 	payCurrency: offers.payCurrency,
+	payPer: offers.payPer,
+	payHours: offers.payHours,
 	postedOn: offers.postedOn,
 	foundOn: offers.foundOn,
 	foundBy: offers.foundBy,
@@ -140,13 +153,15 @@ const offerOf = ({
 	payMin,
 	payMax,
 	payCurrency,
+	payPer,
+	payHours,
 	seenAt,
 	...r
 }: Pick<OfferRow, Exclude<keyof typeof offerColumns, "company">> & {
 	company: string;
 }): Offer => ({
 	...r,
-	pay: payOf({ payMin, payMax, payCurrency }),
+	pay: payOf({ payMin, payMax, payCurrency, payPer, payHours }),
 	seen: seenAt !== null,
 });
 
@@ -982,7 +997,10 @@ export function jobsOf(me: Me): JobsService {
 					url,
 					place,
 					remote,
-					...payColumns(pay),
+					// what nobody typed is read in the words of the offer, when it is sure
+					...payColumns(
+						pay ?? payIn(text ?? "", theirDollar(me.subject.currency)),
+					),
 					body: text,
 					foundOn: today,
 				}),

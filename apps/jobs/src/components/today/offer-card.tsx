@@ -76,7 +76,8 @@ export function OfferBody({
 	/** the words of the company in a few lines, the rest one tap away */
 	clamp?: boolean;
 }) {
-	const { day } = useFormat();
+	const { day, pay, payInAYear } = useFormat();
+	const inAYear = o.pay && payInAYear(o.pay);
 	const [all, setAll] = useState(false);
 	return (
 		<div className="flex flex-col gap-4">
@@ -97,6 +98,11 @@ export function OfferBody({
 				</div>
 			) : null}
 			{children}
+			{o.pay && inAYear ? (
+				<p className="text-meta text-muted-foreground">
+					{pay(o.pay)}: {inAYear}.
+				</p>
+			) : null}
 			{o.text ? (
 				<div className="flex flex-col items-start gap-2">
 					{clamp && !all ? (

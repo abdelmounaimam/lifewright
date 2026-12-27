@@ -22,6 +22,7 @@ import { BriefcaseBusinessIcon, PlusIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import type { Application } from "#/jobs/contract";
+import { forAYear, topOf } from "#/jobs/engine/pay";
 import { stateOf } from "#/jobs/words";
 import type { Format } from "#/lib/format";
 import { useFormat } from "#/lib/use-format";
@@ -107,7 +108,11 @@ const columnsOf = ({
 	},
 	{
 		id: "pay",
-		accessorFn: (a) => a.pay?.max ?? a.pay?.min ?? -1,
+		// one order for all: what it makes in a year
+		accessorFn: (a) => {
+			const year = a.pay && forAYear(a.pay);
+			return year ? topOf(year) : -1;
+		},
 		header: ({ column }) => <SortHeader column={column} title="Pay" />,
 		meta: { label: "Pay", className: "hidden xl:table-cell whitespace-nowrap" },
 		cell: ({ row: { original: a } }) =>

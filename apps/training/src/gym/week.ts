@@ -2,7 +2,7 @@
 // is done, what is missed, the next session to train and the day Today opens on. Pure (the plan days
 // and the workouts come in as arguments), so it runs under `node --test`.
 
-import { addDays, parse, weekOffset, weekStart } from "./logic";
+import { addDays, doneAhead, parse, weekOffset, weekStart } from "./logic";
 import { dayAt } from "./measure";
 import type { PlanDay } from "./program";
 import type { Logbook, Workout } from "./types";
@@ -18,6 +18,8 @@ export type WeekSlot = {
 	before: boolean;
 	/** the finished workout that fills this day this week (the latest one when trained twice) */
 	done?: Workout;
+	/** done late this week, it stands for this day next week too (doneAhead) */
+	ahead: boolean;
 	/** the workout in progress is this day */
 	active: boolean;
 	/** a bonus day of the plan (PlanDay.optional) */
@@ -72,17 +74,21 @@ export function weekSlots({
 		.filter((w) => !w.deleted && w.endedAt && w.date >= ws && w.date < end)
 		.sort((a, b) => b.startedAt - a.startedAt);
 	const ids = new Set(days.map((d) => d.id));
+	const before = doneAhead(workouts, days, ws);
+	const next = doneAhead(workouts, days, end)?.dayId;
 	return days.map((d) => {
 		const date = addDays(ws, weekOffset(d.weekday));
-		const w = doneFor(done, d, ids);
+		const w =
+			doneFor(done, d, ids) ?? (before?.dayId === d.id ? before : undefined);
 		const on = active ? active.dayId === d.id : false;
-		const before = Boolean(since && date < since);
+		const early = Boolean(since && date < since);
 		return {
 			day: d,
 			date,
 			today: date === today,
-			missed: date < today && !w && !on && !before,
-			before,
+			missed: date < today && !w && !on && !early,
+			before: early,
+			ahead: next === d.id,
 			done: w,
 			active: on,
 			optional: d.optional === true,
@@ -100,7 +106,7 @@ export type NextSession = {
 
 /**
  * The next session to train, from today on: the first planned day not done nor in progress this
- * week, else the first day of next week. Today counts when it is still to do.
+ * week, else the first day of next week that was not done ahead. Today counts when it is still to do.
  */
 export function nextSession(
 	slots: WeekSlot[],
@@ -113,8 +119,10 @@ export function nextSession(
 		const wd = parse(date).getDay();
 		const s = slots.find((x) => x.day.weekday === wd);
 		if (!s) continue;
-		// a day of next week is never done yet
-		if (date >= end) return { day: s.day, date, nextWeek: true };
+		if (date >= end) {
+			if (s.ahead) continue;
+			return { day: s.day, date, nextWeek: true };
+		}
 		if (!s.done && !s.active) return { day: s.day, date, nextWeek: false };
 	}
 	return null;

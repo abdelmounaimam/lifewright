@@ -5,6 +5,7 @@ import { addDays, daysBetween, weekOf } from "@lifewright/app/dates";
 
 import type { Application, Pay, Search } from "../contract";
 import { type Branch, funnelOf } from "./funnel";
+import { forAYear, topOf, type YearlyPay } from "./pay";
 
 export type SourceCount = {
 	/** null: nobody said where it was found */
@@ -25,6 +26,8 @@ export type PaidApplication = {
 	company: string;
 	title: string;
 	pay: Pay;
+	/** what it makes in a year, to draw it against the floor */
+	year: YearlyPay;
 	/** its top is under the floor */
 	under: boolean;
 };
@@ -53,6 +56,8 @@ export type Insights = {
 		unknown: number;
 		/** in another currency: no line can be drawn against the floor */
 		otherCurrency: number;
+		/** by the hour or by the day: nobody can say what it makes in a year */
+		noYear: number;
 	};
 	/** days from sending to the first answer, their own median; null under five answers */
 	answersIn: { days: number; answers: number } | null;
@@ -151,8 +156,25 @@ export function insightsOf(
 	);
 
 	const paid = sent.filter((a) => a.pay !== null);
-	const comparable = paid.filter((a) => a.pay?.currency === o.currency);
+	const own = paid.filter((a) => a.pay?.currency === o.currency);
 	const { payFloor: floor, silenceDays } = o.search;
+	const known = own
+		.flatMap((a) => {
+			const year = a.pay && forAYear(a.pay);
+			if (!a.pay || !year) return [];
+			const top = year.max ?? year.min;
+			return [
+				{
+					id: a.id,
+					company: a.company,
+					title: a.title,
+					pay: a.pay,
+					year,
+					under: floor !== null && top !== null && top < floor,
+				},
+			];
+		})
+		.sort((a, b) => topOf(b.year) - topOf(a.year));
 
 	const waits = sent.flatMap((a) => {
 		const from = firstDay(a, "sent");
@@ -188,27 +210,10 @@ export function insightsOf(
 		pay: {
 			floor,
 			currency: o.currency,
-			known: comparable
-				.flatMap((a) =>
-					a.pay
-						? [
-								{
-									id: a.id,
-									company: a.company,
-									title: a.title,
-									pay: a.pay,
-									under:
-										floor !== null && (a.pay.max ?? a.pay.min ?? floor) < floor,
-								},
-							]
-						: [],
-				)
-				.sort(
-					(a, b) =>
-						(b.pay.max ?? b.pay.min ?? 0) - (a.pay.max ?? a.pay.min ?? 0),
-				),
+			known,
 			unknown: sent.length - paid.length,
-			otherCurrency: paid.length - comparable.length,
+			otherCurrency: paid.length - own.length,
+			noYear: own.length - known.length,
 		},
 		answersIn:
 			waits.length >= ANSWERS_MIN

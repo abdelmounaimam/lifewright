@@ -7,8 +7,10 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { writeProfileFile } from "@lifewright/core/profile/server";
+import { readRegistry } from "@lifewright/core/registry";
 
 import { doctor, isHealthy, nodeIsRecent } from "./doctor.ts";
+import { timerName } from "./schedule.ts";
 import { secretsFor } from "./secrets.ts";
 import { ROOT } from "./shell.ts";
 import { status } from "./status.ts";
@@ -29,11 +31,30 @@ test("the command: help, an unknown command, a wrong option", () => {
 	assert.match(lw("nope").stdout, /pnpm lw <command>/);
 	assert.equal(lw("nope").status, 1);
 	assert.equal(lw("constructor").status, 1);
-	assert.equal(JSON.parse(lw("modules", "food").stdout).module.id, "food");
+	const food = JSON.parse(lw("modules", "food").stdout);
+	assert.equal(food.module.id, "food");
+	assert.match(food.screens[1].address, /\/foods$/);
 	assert.equal(lw("modules", "nope").status, 1);
 	const wrong = lw("modules", "--nope");
 	assert.equal(wrong.status, 1);
 	assert.doesNotMatch(wrong.stderr, /at .*lw\.ts/);
+});
+
+test("the number of questions the first pages promise is the true one", () => {
+	const words = "zero one two three four five six seven eight nine ten".split(
+		" ",
+	);
+	// the line to confirm, what must be respected, the year to come (the setup skill, section 2)
+	const ABOUT_THEM = 3;
+	const first = readRegistry(ROOT)
+		.entries.filter((e) => e.origin === "apps")
+		.map((e) => e.module.questions.filter((q) => !q.later).length);
+	const said = `${words[ABOUT_THEM + Math.min(...first)]} to ${words[ABOUT_THEM + Math.max(...first)]} questions`;
+	for (const page of ["README.md", ".claude/skills/setup/SKILL.md"])
+		assert.ok(
+			readFileSync(join(ROOT, page), "utf8").toLowerCase().includes(said),
+			`${page} must say "${said}"`,
+		);
 });
 
 test("a fresh copy welcomes the person", async () => {
@@ -105,6 +126,41 @@ test("the questions nobody asked are said, those that wait apart, until they are
 	copy.write("profile/profile.json", before);
 	rmSync(join(copy.root, "apps"), { recursive: true });
 });
+
+test(
+	"an app taken out of the profile that still works by itself is said, with how to stop it",
+	{ skip: process.platform !== "linux" && "where the timers are is another" },
+	async () => {
+		copy.write(
+			"apps/jobs/module.json",
+			readFileSync(join(ROOT, "apps/jobs/module.json"), "utf8"),
+		);
+		const file = join(copy.root, "profile/profile.json");
+		const before = readFileSync(file, "utf8");
+		const left = async () =>
+			(await doctor(copy.root)).find((c) => c.what.includes("not one of"));
+		const config = process.env.XDG_CONFIG_HOME;
+		process.env.XDG_CONFIG_HOME = join(copy.root, "config");
+		try {
+			const profile = JSON.parse(before);
+			profile.modules = [];
+			copy.write("profile/profile.json", JSON.stringify(profile));
+			assert.equal(await left(), undefined, "nothing of it is left");
+			const name = timerName("jobs", copy.root);
+			copy.write(`config/systemd/user/${name}.timer`, "");
+			assert.match((await left())?.fix ?? "", /pnpm lw work jobs --never\./);
+			profile.modules = ["jobs"];
+			copy.write("profile/profile.json", JSON.stringify(profile));
+			assert.equal(await left(), undefined, "it is one of theirs");
+		} finally {
+			if (config === undefined) delete process.env.XDG_CONFIG_HOME;
+			else process.env.XDG_CONFIG_HOME = config;
+			copy.write("profile/profile.json", before);
+			rmSync(join(copy.root, "apps"), { recursive: true });
+			rmSync(join(copy.root, "config"), { recursive: true });
+		}
+	},
+);
 
 test("the repository of the project is not a copy of one's own; privacy is proven, not assumed", async () => {
 	const own = async () =>

@@ -71,7 +71,13 @@ test("only the app and the shared packages leave this computer", () => {
 		assert.match(image, /^ARG APP=extensions\/my_garden$/m);
 		assert.match(image, /^ARG BUILD_SHA=[0-9a-f]{7}$/m);
 		assert.doesNotMatch(image, /--mount/, "Railway refuses a cache of ours");
-		assert.match(image, /^RUN pnpm install --frozen-lockfile/m);
+		assert.match(image, /^RUN \\\n\s+pnpm install --frozen-lockfile/m);
+		// what a step leaves is kept for each app and each version: a gigabyte each time, when it is the packages
+		const steps = image.replaceAll("\\\n", " ").split("\n");
+		assert.match(
+			steps.find((step) => step.includes("pnpm install")) ?? "",
+			/-name node_modules -prune -exec rm/,
+		);
 	} finally {
 		copy.remove();
 	}

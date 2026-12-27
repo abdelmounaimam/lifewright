@@ -100,6 +100,8 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 
 	if (isDeveloper(root)) return checks;
 	const { backupProblem } = await import("./backup.ts");
+	const { runningApps } = await import("./run.ts");
+	const { hasTimer, timerName } = await import("./schedule.ts");
 	try {
 		const profile = readProfileFile(root);
 		checks.push({
@@ -134,6 +136,23 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 							ok: false,
 							fix: `Run: pnpm lw keys ${m.id}. A page opens where the person types it.`,
 						});
+			// taken out of the profile, an app is out of every list: what it still does would go unseen
+			const running = runningApps(root);
+			for (const { module: m } of entries) {
+				if (profile.modules.includes(m.id)) continue;
+				const timed = hasTimer(timerName(m.id, root));
+				if (!timed && !running.includes(m.id)) continue;
+				const stops = [
+					timed && `pnpm lw work ${m.id} --never`,
+					running.includes(m.id) && `pnpm lw stop ${m.id}`,
+				].filter(Boolean);
+				checks.push({
+					what: `${m.name} is not one of their apps, and still ${timed ? "works by itself" : "runs"}`,
+					ok: false,
+					optional: true,
+					fix: `Run: ${stops.join(", then: ")}. What it holds stays.`,
+				});
+			}
 			for (const { person, module: m, first, later } of openQuestions(
 				profile,
 				entries,

@@ -7,6 +7,8 @@
 import { daysBetween, formatDay } from "@lifewright/app/dates";
 
 import type { Pay } from "#/jobs/contract";
+import { forAYear } from "#/jobs/engine/pay";
+import { PER } from "#/jobs/words";
 
 export type Style = {
 	locale: string;
@@ -22,9 +24,21 @@ export function formatFor({ locale, currency, today }: Style) {
 		new Intl.NumberFormat(locale, {
 			style: "currency",
 			currency: of,
-			maximumFractionDigits: 0,
+			// an hour has cents, a year has none
+			minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+			maximumFractionDigits: Number.isInteger(n) ? 0 : 2,
 			numberingSystem: "latn",
 		}).format(n);
+	const range = ({
+		min,
+		max,
+		currency: of,
+	}: Pick<Pay, "min" | "max" | "currency">): string => {
+		if (min !== null && max !== null && min !== max)
+			return `${amount(min, of)} to ${amount(max, of)}`;
+		if (max === null && min !== null) return `from ${amount(min, of)}`;
+		return `${min === null ? "up to " : ""}${amount(max ?? min ?? 0, of)}`;
+	};
 	const year = (day: string) =>
 		day.slice(0, 4) === today.slice(0, 4) ||
 		Math.abs(daysBetween(day, today)) < 180
@@ -47,12 +61,21 @@ export function formatFor({ locale, currency, today }: Style) {
 				style: "percent",
 				maximumFractionDigits: 0,
 			}).format(part),
-		/** "£45,000 to £52,000", "from £45,000", for a year */
-		pay: ({ min, max, currency: of }: Pay): string => {
-			if (min !== null && max !== null && min !== max)
-				return `${amount(min, of)} to ${amount(max, of)}`;
-			if (max === null && min !== null) return `from ${amount(min, of)}`;
-			return `${min === null ? "up to " : ""}${amount(max ?? min ?? 0, of)}`;
+		/** As it is written: "£45,000 to £52,000", "from £45,000", for a year; "£14 to £16 an hour" */
+		pay: (p: Pay): string => `${range(p)}${p.per ? ` ${PER[p.per]}` : ""}`,
+		/** What a pay by the hour or by the month makes in a year, and what was counted: "about £27,300 to £31,200
+		 * a year, for 52 weeks of 37.5 hours". Null: it is for a year already, or nobody can say. */
+		payInAYear: (p: Pay): string | null => {
+			const year = forAYear(p);
+			if (!year?.counted) return null;
+			// the hours as they write a number: "37,5" beside "52 650 $"
+			const counted = p.hours
+				? year.counted.replace(
+						String(p.hours),
+						new Intl.NumberFormat(locale).format(p.hours),
+					)
+				: year.counted;
+			return `about ${range(year)} a year, for ${counted}`;
 		},
 		/** "Thu 9 Apr" */
 		day: long,

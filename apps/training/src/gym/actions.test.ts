@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { actions, activeWorkout, type Clock } from "./actions";
-import { suggestFor } from "./logic";
+import { expectedSoFar, nextDay, suggestFor } from "./logic";
 import { TEST_DAYS, testPlan } from "./plan.test-util";
 import { type StoredPlan, setActivePlan } from "./program";
 import { emptyLogbook, type Logbook } from "./types";
@@ -344,4 +344,40 @@ test("plans: apply stores and uses it, the history keeps the plan before; select
 	const back = actions.selectPlan(freeze(r.book), undefined, 6_000);
 	assert.equal(back.settings.planId, undefined);
 	assert.equal(back.settings.planLog?.at(-1)?.id, null);
+});
+
+test("a session written down the day after moves the plan like one done live", () => {
+	const saturday = "2027-03-06";
+	const done = (book: Logbook, id: string, now: number) => {
+		const [e] = book.workouts[id].entries;
+		const patch = { w: 40, reps: 8, done: true };
+		return actions.finishWorkout(
+			actions.updateSet(book, id, e.id, e.sets[0].id, patch, now),
+			id,
+			now,
+		);
+	};
+	const at = Date.parse(`${saturday}T12:00:00Z`);
+	const live = actions.startWorkout(emptyLogbook(), day.id, {
+		...clock(at),
+		today: saturday,
+	});
+	const after = actions.startWorkout(
+		emptyLogbook(),
+		day.id,
+		clock(at + 86_400_000),
+		{ date: saturday, startedAt: at },
+	);
+	for (const { book, id } of [live, after]) {
+		const b = done(book, id, at + 3_600_000);
+		for (const today of ["2027-03-07", "2027-03-08", "2027-03-09"]) {
+			const next = nextDay(b, today);
+			assert.deepEqual(
+				{ day: next?.day.name, date: next?.date },
+				{ day: "Pull", date: "2027-03-10" },
+			);
+		}
+		// Monday's sets are not owed again either
+		assert.deepEqual(expectedSoFar(b, "2027-03-08", "2027-03-09"), {});
+	}
 });

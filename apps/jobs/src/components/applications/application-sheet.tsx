@@ -216,10 +216,17 @@ function About({
 	show: (id: string) => void;
 	onRemoved: () => void;
 }) {
-	const { day, shortDay, pay, until } = useFormat();
+	const { day, shortDay, pay, payInAYear, until } = useFormat();
 	const { run, busy } = useWrite();
 	const about: [string, React.ReactNode][] = [
-		["Pay for a year", a.pay ? pay(a.pay) : null],
+		[
+			"Pay",
+			a.pay
+				? [`${pay(a.pay)}${a.pay.per ? "" : " a year"}`, payInAYear(a.pay)]
+						.filter(Boolean)
+						.join(", ")
+				: null,
+		],
 		["Where", a.place],
 		["Found at", a.source],
 	];

@@ -27,11 +27,12 @@ import {
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
+import { openOn } from "#/gym/calendar";
 import {
 	addDays,
 	deloadInfo,
 	expectedSoFar,
-	fmtKg,
+	fmtBody,
 	strengthSignal,
 	summaries,
 	weeklySets,
@@ -39,7 +40,7 @@ import {
 	weightRate,
 	weightTrend,
 } from "#/gym/logic";
-import { fmtFixed, fromKg, unit } from "#/gym/measure";
+import { bodyUnit, fmtFixed, fromKg } from "#/gym/measure";
 import {
 	activePlan,
 	days,
@@ -63,7 +64,7 @@ import { Board } from "./board";
 import { LineChart } from "./chart";
 import { short } from "./dates";
 import { CARD, Group, LIST } from "./group";
-import { History } from "./history";
+import { History, weekLabel } from "./history";
 import { MuscleMap } from "./muscle-map";
 import { WeighIn } from "./weigh-in";
 
@@ -212,7 +213,16 @@ function Deload() {
 function Volume() {
 	const book = useBook();
 	const t = today();
-	const [week, setWeek] = useState(() => weekStart(t));
+	const [week, setWeek] = useState(() =>
+		weekStart(
+			openOn(
+				t,
+				liveWorkouts(book)
+					.filter((w) => w.endedAt)
+					.map((w) => w.date),
+			),
+		),
+	);
 	const [info, setInfo] = useState(false);
 	const infoId = useId();
 	const done = weeklySets(book, week);
@@ -243,7 +253,7 @@ function Volume() {
 						className="min-w-22 text-center text-muted-foreground text-xs tabular-nums"
 						aria-live="polite"
 					>
-						{isThis ? "This week" : `Week of ${short(week)}`}
+						{weekLabel(week, t)}
 					</span>
 					<Button
 						variant="ghost"
@@ -486,7 +496,7 @@ function BodyTab() {
 							<div className="flex flex-col gap-1">
 								<p className="flex items-baseline gap-2">
 									<span className="font-semibold text-3xl tabular-nums">
-										{fmtFixed(fromKg(last.avg))} {unit()}
+										{fmtFixed(fromKg(last.avg, bodyUnit()))} {bodyUnit()}
 									</span>
 									<span className="text-muted-foreground text-sm">
 										7-day average
@@ -497,10 +507,10 @@ function BodyTab() {
 										<span className="font-semibold">
 											{rate.perWeek > 0 ? "+" : rate.perWeek < 0 ? "−" : ""}
 											{fmtFixed(
-												Math.abs(fromKg(rate.perWeek)),
+												Math.abs(fromKg(rate.perWeek, bodyUnit())),
 												2,
-											)} {unit()} a
-											week
+											)}{" "}
+											{bodyUnit()} a week
 										</span>{" "}
 										<span className="text-muted-foreground">
 											({fmtFixed(Math.abs(rate.pct))}% of body weight).{" "}
@@ -517,12 +527,15 @@ function BodyTab() {
 								<LineChart
 									points={trend.map((p) => ({
 										x: p.date,
-										y: Number(fromKg(p.avg).toFixed(2)),
-										label: `Weighed ${fmtKg(p.weight)}`,
+										y: Number(fromKg(p.avg, bodyUnit()).toFixed(2)),
+										label: `Weighed ${fmtBody(p.weight)}`,
 									}))}
-									raw={trend.map((p) => ({ x: p.date, y: fromKg(p.weight) }))}
+									raw={trend.map((p) => ({
+										x: p.date,
+										y: fromKg(p.weight, bodyUnit()),
+									}))}
 									dots={false}
-									unit={unit()}
+									unit={bodyUnit()}
 									title="Body weight, 7-day average, with each weigh-in"
 								/>
 							) : (
@@ -568,7 +581,7 @@ function BodyTab() {
 								className="flex min-h-14 items-center gap-3 pr-2 pl-4 text-sm tabular-nums"
 							>
 								<span className="flex-1">{short(b.date)}</span>
-								<span className="font-medium">{fmtKg(b.weight)}</span>
+								<span className="font-medium">{fmtBody(b.weight)}</span>
 								{fromFood ? null : (
 									<Button
 										variant="ghost"

@@ -243,6 +243,10 @@ export function installTimer(t: Timer) {
 	throw new Refusal(`The system refused the timer: ${problem}`);
 }
 
+export const hasTimer = (name: string) =>
+	["linux", "darwin"].includes(process.platform) &&
+	filesOf(name).some((file) => existsSync(file));
+
 /** Removes a timer and everything it left. False: there was none. */
 export function removeTimer(name: string): boolean {
 	const files = filesOf(name).filter((file) => existsSync(file));

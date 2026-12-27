@@ -9,8 +9,12 @@ import type { Coach } from "./coach.server";
 const LANGUAGES = new Intl.DisplayNames("en", { type: "language" });
 const languageName = (tag: string) => LANGUAGES.of(tag) ?? tag;
 
-const unitWord = (m: Measure) =>
-	m.unit === "lb" ? "lb (pounds)" : "kg (kilos)";
+const UNIT = { lb: "lb (pounds)", kg: "kg (kilos)" };
+/** "kg (kilos)", or both when they lift in one and weigh themselves in the other. */
+export const unitWords = (m: Pick<Measure, "unit" | "body">) =>
+	m.unit === m.body
+		? UNIT[m.unit]
+		: `${UNIT[m.unit]} for what they lift and in ${UNIT[m.body]} for their own body`;
 
 /** What someone who speaks for nobody may say: a coach tab without knowledge. */
 const NO_COACH = `You help one person with their own training app: their plan, their log and what it shows. The app holds nothing yet from a coach they trust (they can add one: a "knowledge pack" of what someone really said). So you speak for nobody.
@@ -137,7 +141,7 @@ export function systemPrompt({
 	language: string;
 	principles: readonly string[];
 }): string {
-	const unit = unitWord(measure);
+	const unit = unitWords(measure);
 	const who = coach?.name ?? "";
 	const languages = coach
 		? [

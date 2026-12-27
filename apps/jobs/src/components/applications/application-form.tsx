@@ -2,6 +2,7 @@
 // before the second one is written.
 
 import { dayIn } from "@lifewright/app/dates";
+import { parseNumber } from "@lifewright/app/numbers";
 import { useViewer, useWrite } from "@lifewright/app/screen";
 import { Alert } from "@lifewright/ui/alert";
 import {
@@ -34,8 +35,13 @@ import { Segmented } from "@lifewright/ui/segmented";
 import { TextareaBase } from "@lifewright/ui/textarea";
 import { useEffect, useId, useState } from "react";
 
-import type { Already, ApplicationDetail, Before, Pay } from "#/jobs/contract";
-import { amountOf } from "#/jobs/engine/amount";
+import type {
+	Already,
+	ApplicationDetail,
+	Before,
+	Pay,
+	Per,
+} from "#/jobs/contract";
 import { nameKey } from "#/jobs/engine/names";
 import { PROOFS, quietSays, SOURCES, stateOf } from "#/jobs/words";
 import { useFormat } from "#/lib/use-format";
@@ -146,14 +152,12 @@ export function AlreadyNotice({ already }: { already: readonly Already[] }) {
 	);
 }
 
-type Form = {
+type Form = TypedPay & {
 	company: string;
 	title: string;
 	url: string;
 	source: string;
 	place: string;
-	min: string;
-	max: string;
 	note: string;
 };
 const urlOf = (text: string) => {
@@ -161,63 +165,118 @@ const urlOf = (text: string) => {
 	return !t || /^https?:\/\//i.test(t) ? t : `https://${t}`;
 };
 
+/** What is typed of a pay, as it is typed. */
+export type TypedPay = {
+	min: string;
+	max: string;
+	per: Per | "year";
+	hours: string;
+};
+export const typedPay = (pay?: Pay | null): TypedPay => ({
+	min: pay?.min?.toString() ?? "",
+	max: pay?.max?.toString() ?? "",
+	per: pay?.per ?? "year",
+	hours: pay?.hours?.toString() ?? "",
+});
+
 /** What was typed for the pay, or why it cannot be read. */
 export function payOf(
-	min: string,
-	max: string,
+	{ min, max, per, hours }: TypedPay,
 	currency: string,
 ): { pay: Pay | null } | { wrong: string } {
-	const from = amountOf(min);
-	const to = amountOf(max);
+	const read = (text: string) =>
+		text.trim() ? (parseNumber(text, { decimals: 2 }) ?? Number.NaN) : null;
+	const from = read(min);
+	const to = read(max);
+	const week = per === "hour" ? read(hours) : null;
 	if (Number.isNaN(from) || Number.isNaN(to))
-		return { wrong: "Type an amount for a year, like 45000." };
+		return {
+			wrong: `Type an amount, like ${per === "hour" ? "27.50" : "45000"}.`,
+		};
 	if (from === null && to === null) return { pay: null };
 	if (from !== null && to !== null && from > to)
 		return { wrong: "The first amount is the smaller one." };
-	return { pay: { min: from, max: to, currency } };
+	if (week !== null && !(week >= 1 && week <= 100))
+		return { wrong: "Type the hours of a week, like 37.5." };
+	return {
+		pay: {
+			min: from,
+			max: to,
+			currency,
+			...(per !== "year" && { per }),
+			...(week !== null && { hours: week }),
+		},
+	};
 }
+
+const PER_CHOICES = [
+	{ value: "year", label: "Year" },
+	{ value: "month", label: "Month" },
+	{ value: "week", label: "Week" },
+	{ value: "day", label: "Day" },
+	{ value: "hour", label: "Hour" },
+] as const;
 
 export function PayFields({
 	id,
-	min,
-	max,
+	typed: { min, max, per, hours },
 	currency,
 	error,
 	onChange,
 }: {
 	id: string;
-	min: string;
-	max: string;
+	typed: TypedPay;
 	currency: string;
 	error?: string;
-	onChange: (pay: { min?: string; max?: string }) => void;
+	onChange: (pay: Partial<TypedPay>) => void;
 }) {
 	return (
 		<FormField
 			htmlFor={`${id}-min`}
-			label={`Pay for a year, before tax, in ${currency}`}
+			label={`Pay before tax, in ${currency}`}
+			hint="As they write it."
 			error={error}
 		>
-			<div className="grid grid-cols-2 gap-3">
-				<InputBase
-					id={`${id}-min`}
-					inputMode="decimal"
-					autoComplete="off"
-					placeholder="From"
-					value={min}
-					onChange={(e) => onChange({ min: e.target.value })}
-					className={fieldClass}
-					{...invalidProps(`${id}-min`, error)}
+			<div className="flex flex-col gap-3">
+				<Segmented
+					label="The pay is for"
+					options={PER_CHOICES}
+					value={per}
+					onChange={(value) => onChange({ per: value })}
+					size="sm"
 				/>
-				<InputBase
-					aria-label="Up to"
-					inputMode="decimal"
-					autoComplete="off"
-					placeholder="Up to"
-					value={max}
-					onChange={(e) => onChange({ max: e.target.value })}
-					className={fieldClass}
-				/>
+				<div className="grid grid-cols-2 gap-3">
+					<InputBase
+						id={`${id}-min`}
+						inputMode="decimal"
+						autoComplete="off"
+						placeholder="From"
+						value={min}
+						onChange={(e) => onChange({ min: e.target.value })}
+						className={fieldClass}
+						{...invalidProps(`${id}-min`, error)}
+					/>
+					<InputBase
+						aria-label="Up to"
+						inputMode="decimal"
+						autoComplete="off"
+						placeholder="Up to"
+						value={max}
+						onChange={(e) => onChange({ max: e.target.value })}
+						className={fieldClass}
+					/>
+				</div>
+				{per === "hour" ? (
+					<InputBase
+						aria-label="Hours a week"
+						inputMode="decimal"
+						autoComplete="off"
+						placeholder="Hours a week, if they write them"
+						value={hours}
+						onChange={(e) => onChange({ hours: e.target.value })}
+						className={fieldClass}
+					/>
+				) : null}
 			</div>
 		</FormField>
 	);
@@ -246,8 +305,7 @@ export function ApplicationForm({
 		url: a?.url ?? "",
 		source: a?.source ?? "",
 		place: a?.place ?? "",
-		min: a?.pay?.min?.toString() ?? "",
-		max: a?.pay?.max?.toString() ?? "",
+		...typedPay(a?.pay),
 		note: a?.note ?? "",
 	};
 	const [form, setForm] = useState(start);
@@ -266,7 +324,7 @@ export function ApplicationForm({
 	const set = (change: Partial<Form>) => setForm((f) => ({ ...f, ...change }));
 
 	const save = async (quietToo = false) => {
-		const pay = payOf(form.min, form.max, currency);
+		const pay = payOf(form, currency);
 		const url = urlOf(form.url);
 		if (
 			!check({
@@ -325,8 +383,7 @@ export function ApplicationForm({
 			</FormField>
 			<PayFields
 				id={id}
-				min={form.min}
-				max={form.max}
+				typed={form}
 				currency={currency}
 				error={errors.pay}
 				onChange={(pay) => {

@@ -5,7 +5,12 @@ import { Link } from "@lifewright/ui/link";
 import { PageHeader } from "@lifewright/ui/page-header";
 import { cn } from "@lifewright/ui/utils";
 import { useNavigate } from "@tanstack/react-router";
-import { CheckIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
+import {
+	CheckIcon,
+	ChevronRightIcon,
+	PlayIcon,
+	RotateCcwIcon,
+} from "lucide-react";
 import { useState } from "react";
 
 import { addDays, dayPlan, deloadInfo, fmtKg, suggestFor } from "#/gym/logic";
@@ -18,6 +23,7 @@ import {
 } from "#/gym/program";
 import {
 	activeWorkout,
+	liveWorkouts,
 	setDeload,
 	startWorkout,
 	today,
@@ -82,6 +88,7 @@ export function TodayScreen() {
 							label="Day to show"
 						/>
 					</Group>
+					<LastSession t={t} shown={slot?.done?.id} />
 					{slot ? (
 						<DayCard slot={slot} next={next} active={active} t={t} />
 					) : next ? (
@@ -92,6 +99,25 @@ export function TodayScreen() {
 				</div>
 			)}
 		</>
+	);
+}
+
+/** The last workout, when no other part of the screen says it: one written down for yesterday is found here. */
+function LastSession({ t, shown }: { t: string; shown?: string }) {
+	const last = liveWorkouts(useBook()).find((w) => w.endedAt);
+	if (!last || last.date === t || last.id === shown) return null;
+	return (
+		<Link
+			to="/workout/$id"
+			params={{ id: last.id }}
+			className="-my-2 flex min-h-11 items-center gap-1 px-4 text-muted-foreground text-sm"
+		>
+			<span className="min-w-0 flex-1 truncate">
+				Last: {(dayOfWorkout(last) ?? dayPlan(last.dayId)).name},{" "}
+				{withDay(last.date)}
+			</span>
+			<ChevronRightIcon className="size-4 shrink-0" aria-hidden="true" />
+		</Link>
 	);
 }
 
@@ -203,7 +229,7 @@ function DayCard({
 							<RotateCcwIcon data-icon="inline-start" /> Train again
 						</Button>
 					</div>
-					{doneToday && next ? (
+					{(doneToday || s?.today) && next ? (
 						<p className="text-muted-foreground text-sm">
 							Next: <span className="text-foreground">{next.day.name}</span>,{" "}
 							{withDay(next.date)}

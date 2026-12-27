@@ -19,7 +19,8 @@ const HELP = `pnpm lw <command>
   status                 what this copy is: said to the assistant when a conversation starts
   doctor                 what is ready, what is not, and how to fix it
   modules [--json]       the modules, what each one needs and asks
-  modules <id>           one of them: its questions, those that can wait marked "later", what it needs
+  modules <id>           one of them: its questions, those that can wait marked "later", what it needs, and the
+                         address of each screen
   profile check          whether profile/profile.json is right
   start [id...]          start the chosen apps on this computer (all of them by default)
                          [--docker: in Docker from now on] [--no-docker: without it from now on].
@@ -183,7 +184,8 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 				throw new Refusal(
 					`There is no module "${id}". pnpm lw modules lists them.`,
 				);
-			return say(JSON.stringify(one, null, 2));
+			const { screensOf } = await import("./screens.ts");
+			return say(JSON.stringify({ ...one, screens: screensOf(one) }, null, 2));
 		}
 		if (values.json) say(JSON.stringify(registry, null, 2));
 		else {

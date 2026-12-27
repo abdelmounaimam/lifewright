@@ -38,7 +38,7 @@ export const instructionsFor = (
 - Every write can be taken back: the description of each tool says how.
 
 # The first days
-- where_am_i says what they were never asked (missing_rules). Without the work, the places and the pay floor no rule leaves an offer out: ask for these, one short question each, and keep the answers with change_settings, a floor of null when they want none. Do not say before that the offers pass their rules.
+- where_am_i says what they were never asked (missing_rules), and what is not left out until they say it. Ask for these only, one short question each, and keep the answers with change_settings, a floor of null when they want none. The rules they did answer work already: some offers are left out.
 - Offers come when their computer looks: "Look for offers now", said to you on that computer, starts it (the worker skill), and you can offer to do it each morning.
 
 # Which tool

@@ -17,11 +17,13 @@ import {
 	REMOTES,
 	STEP_KINDS,
 	type TextRow,
+	type Pay,
+	PERS,
 } from "#/jobs/contract";
 import { BOARD_NAMES } from "#/jobs/engine/boards";
 import { flat } from "#/jobs/engine/funnel";
 import { maybeSame, nameKey } from "#/jobs/engine/names";
-import { stateOf } from "#/jobs/words";
+import { notLeftOut, stateOf } from "#/jobs/words";
 
 import {
 	applicationData,
@@ -37,6 +39,7 @@ import {
 	theirWords,
 	untrusted,
 	waitingData,
+	payData,
 } from "./present";
 import { jobsFor } from "./service";
 
@@ -66,11 +69,34 @@ const id = z.string().min(1).max(60);
 const day = z.string().describe("YYYY-MM-DD. Left out: today");
 const pay = z
 	.object({
-		min: z.int().nullable().default(null),
-		max: z.int().nullable().default(null),
+		min: z.number().nullable().default(null),
+		max: z.number().nullable().default(null),
 		currency: z.string().describe("three letters, as in EUR"),
+		per: z
+			.enum(["year", ...PERS])
+			.default("year")
+			.describe("what it is for, as it is written"),
+		hours_a_week: z
+			.number()
+			.optional()
+			.describe("for a pay by the hour, only when the offer writes them"),
 	})
-	.describe("for a year, before tax, in whole units. Only what is written");
+	.describe(
+		"before tax, exactly as the offer writes it: never turn an hour or a month into a year. Only what is written",
+	);
+const payFrom = ({
+	hours_a_week: hours,
+	min = null,
+	max = null,
+	currency,
+	per = "year",
+}: z.input<typeof pay>): Pay => ({
+	min,
+	max,
+	currency,
+	...(per !== "year" && { per }),
+	...(hours !== undefined && { hours }),
+});
 
 const checksLeft = (t: TextRow) =>
 	t.checks.length
@@ -147,7 +173,7 @@ export const TOOLS = [
 				met ? `Interview at ${met.company} on ${met.until}.` : "",
 				t.followed
 					? t.missing.length
-						? `Not asked yet, and without it no rule leaves an offer out: ${t.missing.map((k) => MISSING[k]).join("; ")}.`
+						? `Not asked yet: ${t.missing.map((k) => MISSING[k]).join("; ")}. Until they say it, ${notLeftOut(t.missing)}.`
 						: ""
 					: "They follow no company yet.",
 				t.readable && !look
@@ -468,13 +494,17 @@ export const TOOLS = [
 			url: z.string().optional(),
 			place: z.string().optional(),
 			remote: z.enum(REMOTES).optional(),
-			pay_per_year: pay.optional(),
+			pay: pay
+				.optional()
+				.describe(
+					"left out: the app reads it in the text when it is sure. The answer says what it read",
+				),
 			text: z.string().max(20_000).optional().describe("the text of the offer"),
 		},
 		annotations: WRITE,
-		run: async ({ pay_per_year, ...offer }, me) => {
+		run: async ({ pay: given, ...offer }, me) => {
 			const o = await jobsFor(me).addOffer(
-				{ ...offer, pay: pay_per_year },
+				{ ...offer, pay: given && payFrom(given) },
 				"assistant",
 			);
 			return data(`Added, at ${o.company}.`, offerData(o));
@@ -536,7 +566,7 @@ export const TOOLS = [
 				.describe(
 					"where they found it, in their words: Company page, Job site",
 				),
-			pay_per_year: pay.nullish(),
+			pay: pay.nullish(),
 			note: z.string().nullish(),
 			steps: z
 				.array(
@@ -554,7 +584,7 @@ export const TOOLS = [
 		},
 		annotations: WRITE,
 		run: async (
-			{ application_id, pay_per_year, steps, again, quiet_too, ...rest },
+			{ application_id, pay: given, steps, again, quiet_too, ...rest },
 			me,
 		) => {
 			const jobs = jobsFor(me);
@@ -571,7 +601,7 @@ export const TOOLS = [
 					place: kept(rest.place, now.place),
 					source: kept(rest.source, now.source),
 					note: kept(rest.note, now.note),
-					pay: kept(pay_per_year, now.pay),
+					pay: kept(given && payFrom(given), now.pay),
 					quietToo: quiet_too,
 				});
 				return data("Corrected.", {
@@ -583,7 +613,7 @@ export const TOOLS = [
 						place: theirWords(now, was.place ?? null),
 						source: was.source,
 						note: was.note,
-						pay_per_year: was.pay,
+						pay: was.pay && payData(was.pay),
 						quiet_too: was.quietToo,
 					},
 				});
@@ -597,7 +627,7 @@ export const TOOLS = [
 				...rest,
 				company,
 				title,
-				pay: pay_per_year ?? undefined,
+				pay: given && payFrom(given),
 				steps,
 				again,
 				quietToo: quiet_too,
