@@ -292,17 +292,32 @@ export function createFakeService(opts: FakeOptions = {}) {
 	const today = (): TodayView => ({
 		leftOut: null,
 		source: (opts.isDemo ?? true) ? "demo" : "bank",
-		needsPay: false,
-		written: { count: 0, lastDay: null, never: true, today: [] },
-		told: { payCents: 240_000, homeCents: 76_000 },
+		needsBalance: false,
+		written: {
+			count: 0,
+			lastDay: null,
+			lastWord: null,
+			never: true,
+			today: [],
+		},
+		told: {
+			payCents: 240_000,
+			homeCents: 76_000,
+			livingCents: 0,
+			irregular: false,
+			planned: true,
+		},
 		month: "2026-11",
 		monthStart: "2026-10-30",
 		nextPayday: "2026-11-30",
+		pay: { opensMonth: true, next: "2026-11-30" },
 		daysLeft: 13,
 		safeToSpend: {
 			periodCents: 31200,
 			perDayCents: 2600,
 			weekCents: 13000,
+			weekEnd: "2026-11-22",
+			overPlanCents: 0,
 			paceCents: 1500,
 			status: "good",
 			breakdown: [
@@ -389,6 +404,7 @@ export function createFakeService(opts: FakeOptions = {}) {
 		start: "2026-10-30",
 		end: "2026-11-29",
 		isCurrent: m === "2026-11",
+		byPay: true,
 		daysElapsed: 21,
 		daysTotal: 31,
 		flow: {
@@ -534,6 +550,7 @@ export function createFakeService(opts: FakeOptions = {}) {
 
 	const review = (m = "2026-10"): ReviewView => ({
 		month: m,
+		byPay: true,
 		verdict: { status: "good", sentence: "A good month: 23% set aside." },
 		questions: [],
 		win: "£450 to the First level on payday.",
@@ -582,6 +599,7 @@ export function createFakeService(opts: FakeOptions = {}) {
 			style: STYLE,
 			country: "GB",
 			provider: "mock",
+			weekStartsOn: 1,
 			consent: { status: "active", validUntil: null, aspsp: null },
 			lastSyncAt: null,
 			accounts: st.accounts,
@@ -709,6 +727,8 @@ export function createFakeService(opts: FakeOptions = {}) {
 			Object.assign(findTx(txId), { pocketId: pocketId ?? undefined }),
 		markDebtRepayment: async ({ txId, isDebtRepayment }) =>
 			Object.assign(findTx(txId), { isDebtRepayment }),
+		sayPay: async ({ txId, isPay }) =>
+			Object.assign(findTx(txId), { isSalary: isPay }),
 		setExceptional: async ({ txId, exceptional }) =>
 			Object.assign(findTx(txId), { exceptional }),
 		// as the real service: the version in force for that month as the base, and the change carried
@@ -822,11 +842,22 @@ export function createFakeService(opts: FakeOptions = {}) {
 			read: lines.length,
 			newCount: lines.length,
 			knownCount: 0,
+			known: [],
 			similar: [],
+			shops: [],
 			inCents: 0,
 			outCents: lines.reduce((t, l) => t + Math.max(0, -l.amountCents), 0),
 			from: lines[0]?.day ?? TODAY,
 			to: lines.at(-1)?.day ?? TODAY,
+			balance: null,
+			askBalance: false,
+		}),
+		sayBalance: async ({ cents, day, toLeaveCents, payIn }) => ({
+			cents: cents ?? 0,
+			day: day ?? TODAY,
+			at: `${day ?? TODAY}T12:00:00.000Z`,
+			toLeaveCents: toLeaveCents ?? null,
+			...(payIn !== undefined && { payIn }),
 		}),
 		setGoal: async (input) => {
 			const existing = input.id
@@ -926,6 +957,7 @@ export const SAMPLE_ARGS: Record<string, Record<string, unknown>[]> = {
 			note: "Paid Sam back",
 		},
 		{ transaction_id: "tx-2", pocket: null },
+		{ transaction_id: "tx-2", is_pay: false },
 	],
 	update_plan: [
 		{
@@ -959,6 +991,11 @@ export const SAMPLE_ARGS: Record<string, Record<string, unknown>[]> = {
 			lines: [{ date: "2026-11-10", amount: -12.5, label: "Bakery" }],
 			dry_run: true,
 		},
+	],
+	say_balance: [
+		{ balance: 640, still_to_leave: 310 },
+		{ pay_did_not_come: true },
+		{ pay_in_it: true, home_day: 3 },
 	],
 	edit_line: [
 		{ action: "change", transaction_ids: ["tx-2"], amount: 14 },

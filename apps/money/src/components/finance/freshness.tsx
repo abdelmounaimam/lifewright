@@ -69,13 +69,15 @@ function useNow(every = 60_000) {
 /** The same line for somebody without a bank. */
 export function FromWritten({ written }: { written: TodayView["written"] }) {
 	const { formatWeekday } = useFormat();
+	// an answer kept on the device by an older version has only the last line of the month
+	const last = written.lastWord ?? written.lastDay;
 	return (
 		<span className="inline-flex items-center gap-1.5">
 			<PenLineIcon className="size-3.5" aria-hidden="true" />
 			From what you told and wrote
-			{written.lastDay ? (
+			{last ? (
 				<span className="text-subtle-foreground">
-					· last {formatWeekday(written.lastDay)}
+					· last {formatWeekday(last)}
 				</span>
 			) : null}
 		</span>

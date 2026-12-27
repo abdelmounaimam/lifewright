@@ -36,7 +36,7 @@ export const NOT_SPENDING = (
 
 /** Whether a category means something to this person. */
 export const categoryIsTheirs = (c: CategoryCode, shown: Shown) =>
-	(c !== "ZAKAT" || shown.zakat) && (c !== "DEBT" || shown.loan !== null);
+	(c !== "ZAKAT" || shown.zakat) && (c !== "DEBT" || shown.repays !== null);
 
 /** The picker: one group per envelope (in plan order), then "Not spending". */
 export const categoryGroups = (

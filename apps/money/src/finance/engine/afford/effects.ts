@@ -61,31 +61,34 @@ export function effectsOf(
 	t: Timing,
 ): AffordAnswer["effects"] {
 	const { amount, emergency, envLeft, envReal, label, period } = x;
-	const effects: AffordAnswer["effects"] = x.future
-		? []
-		: [
-				{
-					label: t.later ? "Safe to spend if paid today" : "Safe to spend",
-					kind: "safe_to_spend",
-					beforeCents: period,
-					// a reserved pot's money is already outside safe to spend: only the part beyond it counts
-					afterCents:
-						period -
-						(t.later
-							? x.envReserved
-								? Math.max(0, amount - envLeft)
-								: amount
-							: d.cost),
-				},
-				{
-					// no envelope named: Personal & shopping was checked, and the row says it was a default
-					label: `${label}${x.q.envelope ? "" : " (default)"} left`,
-					kind: "envelope",
-					defaulted: !x.q.envelope,
-					beforeCents: envReal,
-					afterCents: envReal - (t.later || d.viaSurplus ? amount : d.ownTake),
-				},
-			];
+	// a choice says until when the money lasts: "short" would deny that it is there
+	const effects: AffordAnswer["effects"] =
+		x.future || d.verdict === "choice"
+			? []
+			: [
+					{
+						label: t.later ? "Safe to spend if paid today" : "Safe to spend",
+						kind: "safe_to_spend",
+						beforeCents: period,
+						// a reserved pot's money is already outside safe to spend: only the part beyond it counts
+						afterCents:
+							period -
+							(t.later
+								? x.envReserved
+									? Math.max(0, amount - envLeft)
+									: amount
+								: d.cost),
+					},
+					{
+						// no envelope named: Personal & shopping was checked, and the row says it was a default
+						label: `${label}${x.q.envelope ? "" : " (default)"} left`,
+						kind: "envelope",
+						defaulted: !x.q.envelope,
+						beforeCents: envReal,
+						afterCents:
+							envReal - (t.later || d.viaSurplus ? amount : d.ownTake),
+					},
+				];
 	for (const take of d.takes)
 		effects.push({
 			label: `${take.e.label} left`,

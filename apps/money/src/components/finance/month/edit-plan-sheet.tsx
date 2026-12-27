@@ -130,7 +130,7 @@ export function EditPlanSheet({
 	const id = useId();
 	const format = useFormat();
 	const { centsToInput, formatMonthKey, parseAmount, whole } = format;
-	const { loan } = useShown();
+	const { loan, noPay } = useShown();
 	/** "Aug 2025": a version's start month, short enough for one line beside "All versions". */
 	const shortMonth = (m: MonthKey) =>
 		`${formatMonthKey(m, "short")} ${m.slice(0, 4)}`;
@@ -323,7 +323,7 @@ export function EditPlanSheet({
 				<>
 					{/* the pay not given a job yet, as typed (the Month screen shows the engine's figure) */}
 					<p className="flex justify-between text-body" aria-live="polite">
-						{anyTypo ? (
+						{noPay && !anyTypo ? null : anyTypo ? (
 							<>
 								<span className="text-caution">
 									Unallocated: one amount is not a number
@@ -498,14 +498,17 @@ export function EditPlanSheet({
 							error={errors.debt}
 						/>
 					) : null}
-					<AmountRow
-						id={`${id}-net`}
-						label="Expected net pay"
-						hint="Counts for the savings rate until the pay lands."
-						value={net}
-						onChange={(v) => edit("net", v)}
-						error={errors.net}
-					/>
+					{/* no pay to count on: there is none to expect */}
+					{noPay ? null : (
+						<AmountRow
+							id={`${id}-net`}
+							label="Expected net pay"
+							hint="Counts for the savings rate until the pay lands."
+							value={net}
+							onChange={(v) => edit("net", v)}
+							error={errors.net}
+						/>
+					)}
 				</fieldset>
 				<FormField
 					label="Why it changes"

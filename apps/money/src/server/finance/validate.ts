@@ -86,6 +86,8 @@ export const setExceptionalInput = z.object({
 	exceptional: z.boolean(),
 });
 
+export const sayPayInput = z.object({ txId: id, isPay: z.boolean() });
+
 const planLine = z.object({ envelope, amountCents: positiveCents });
 export const updatePlanInput = z.object({
 	fromMonth: month,
@@ -93,6 +95,7 @@ export const updatePlanInput = z.object({
 	savingsTargetCents: positiveCents.optional(),
 	debtTargetCents: positiveCents.optional(),
 	expectedNetCents: positiveCents.optional(),
+	livingCents: positiveCents.min(1).optional(),
 	reason: shortText(300).min(1),
 });
 export const moveBudgetInput = z
@@ -111,7 +114,18 @@ export const manualInput = z.object({
 	label: shortText(120).min(1),
 	envelope: envelope.nullable().default(null),
 	category: category.nullable().optional(),
+	fromCash: z.boolean().optional(),
 	note: shortText(500).nullable().default(null),
+});
+
+const monthDay = z.number().int().min(1).max(31);
+export const sayBalanceInput = z.object({
+	cents: cents.optional(),
+	day: day.optional(),
+	toLeaveCents: positiveCents.nullable().optional(),
+	payIn: z.boolean().optional(),
+	homeDay: monthDay.optional(),
+	notLeft: z.object({ what: shortText(200).min(1), day }).optional(),
 });
 
 export const editLineInput = z.object({
@@ -144,6 +158,8 @@ export const importInput = z.object({
 		.max(MAX_IMPORT_LINES),
 	dryRun: z.boolean().optional(),
 	addSimilar: z.boolean().optional(),
+	addSame: z.boolean().optional(),
+	balance: z.object({ cents, day }).optional(),
 });
 
 export const goalInput = z.object({
@@ -187,12 +203,19 @@ export const keyInput = z.object({ key: z.string().min(1).max(300) });
 // ---- settings ----
 
 const payday = z.object({
-	rule: z.union([
-		z.number().int().min(1).max(31),
-		z.literal("last_business_day"),
-	]),
+	rule: z.union([monthDay, z.literal("last_business_day")]),
 	minSalaryCents: positiveCents,
 	employerHints: z.array(shortText(80)).max(20),
+	notPay: z.array(shortText(80)).max(200).optional(),
+	rhythm: z
+		.object({
+			every: z.enum(["two_weeks", "week", "twice", "month", "changes", "none"]),
+			from: day.nullish(),
+			days: z.tuple([monthDay, monthDay]).nullish(),
+			eachCents: positiveCents.nullish(),
+		})
+		.nullish(),
+	settledDay: day.nullish(),
 });
 const loan = z.object({
 	name: shortText(80),
@@ -200,6 +223,7 @@ const loan = z.object({
 	startDay: day,
 	plan: z.array(z.object({ month, amountCents: positiveCents })).max(120),
 	matchers: z.array(shortText(80)).max(20),
+	monthlyCents: positiveCents.optional(),
 });
 /** in whole units of the currency; null: not given */
 const gramPrice = z.number().positive().max(1_000_000_000).nullable();
@@ -231,6 +255,22 @@ const mealVouchersByMonth = z
 
 export const settingsSchema = z.object({
 	payday,
+	// said with sayBalance only: no patch carries them
+	balances: z
+		.array(
+			z.object({
+				cents,
+				day,
+				at: z.string(),
+				toLeaveCents: positiveCents.nullable(),
+				payIn: z.boolean().optional(),
+				notLeft: z.array(z.object({ what: z.string(), day })).optional(),
+			}),
+		)
+		.optional(),
+	home: z
+		.object({ guessed: z.boolean().optional(), day: monthDay.nullish() })
+		.optional(),
 	writtenSince: day.optional(),
 	bufferCents: positiveCents,
 	mealVouchersMonthlyCents: positiveCents,

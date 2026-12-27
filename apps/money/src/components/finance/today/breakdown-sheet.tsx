@@ -5,6 +5,7 @@
 // month is short there is no daily amount to place: the sheet is the ledger and its total, nothing
 // that repeats it (no balance, no per day, no week line).
 
+import { addDays } from "@lifewright/app/dates";
 import { plural } from "@lifewright/app/numbers";
 import { Disclosure } from "@lifewright/ui/disclosure";
 import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
@@ -18,6 +19,7 @@ import { useShown } from "#/lib/shown";
 import { useFormat } from "#/lib/use-format";
 
 import { Money } from "../ui";
+import { payOf } from "./pay";
 
 /**
  * A breakdown label said in a few words that never wrap, with what it lists (names, amounts) as an
@@ -36,13 +38,42 @@ export function shortLabel(
 		"Exceptional income to move to the pockets": "Extra income to pockets",
 		"Left over from earlier months, to move to the emergency fund":
 			"Leftover to emergency fund",
-		"Set aside and paid back, as written": "Set aside, as written",
+		// without a bank
+		"Money in written since": "In since, as written",
+		"Money out written since": "Out since, as written",
+		"What must still leave it, as you said": "Still to leave, as you said",
+		"Not there before your next pay": "Waits for your next pay",
 	};
 	// without a bank: what comes from the plan says so under its name
-	if (label === "Everyday spending before you started, as in the plan")
+	const told = /^On your account, as you said (on .+)$/.exec(label);
+	if (told)
+		return { label: "On your account", detail: `As you said ${told[1]}` };
+	const cover = /^(.+) \((.+)\), what no pay before covers$/.exec(label);
+	if (cover)
 		return {
-			label: "The days before you started",
-			detail: "Everyday spending, as in the plan",
+			label: shortLabel(cover[1], f, loan).label,
+			detail: `Of ${cover[2]}, what no pay before covers`,
+		};
+	const seen = /^Charges your lines show: (.+)$/.exec(label);
+	if (seen) return { label: "Charges seen before", detail: seen[1] };
+	const due = /^Overdue or due today: (.+)$/.exec(label);
+	if (due) return { label: "Overdue or due today", detail: due[1] };
+	const guess = /^(.+) \(estimate\)$/.exec(label);
+	if (guess) {
+		const days = /^Usual spending of the (\d+) days not written$/.exec(
+			guess[1],
+		);
+		return days
+			? {
+					label: "Usual spending",
+					detail: `${days[1]} days not written, estimate`,
+				}
+			: { label: "Charges not written", detail: "They had to leave, estimate" };
+	}
+	if (label === "For the months after, on your plan")
+		return {
+			label: "For the months after",
+			detail: "Beyond this month’s plan",
 		};
 	if (label === "Kept for family, the unexpected and giving, in the plan")
 		return { label: "Provisions & giving", detail: "In the plan" };
@@ -171,9 +202,11 @@ export function BreakdownSheet({
 	view: TodayView;
 }) {
 	const format = useFormat();
-	const { whole, formatDay } = format;
+	const { whole, formatDay, formatWeekday } = format;
 	const { loan, mealVouchers } = useShown();
 	const s = view.safeToSpend;
+	const { opensMonth: byPay, about } = payOf(view);
+	const last = byPay ? view.nextPayday : addDays(view.nextPayday, -1);
 	const short = s.periodCents < 0;
 	const written = view.source === "written";
 	return (
@@ -213,8 +246,8 @@ export function BreakdownSheet({
 					{short ? null : (
 						<>
 							<Line
-								label={`÷ ${plural(view.daysLeft, "day")} to ${formatDay(view.nextPayday)}`}
-								full={`Divided by ${plural(view.daysLeft, "day")} until payday on ${formatDay(view.nextPayday)}`}
+								label={`÷ ${plural(view.daysLeft, "day")} to ${formatDay(last)}`}
+								full={`Divided by ${plural(view.daysLeft, "day")} until ${byPay ? "payday on" : about ? "about" : "the month ends on"} ${formatDay(last)}`}
 								strong
 							>
 								<Money
@@ -227,7 +260,7 @@ export function BreakdownSheet({
 							</Line>
 							{/* the week only when it says something the total does not */}
 							{s.weekCents !== s.periodCents ? (
-								<Line label="This week, to Sunday">
+								<Line label={`This week, to ${formatWeekday(s.weekEnd)}`}>
 									<Money cents={s.weekCents} className="font-medium" />
 								</Line>
 							) : null}
@@ -244,21 +277,34 @@ export function BreakdownSheet({
 						{written ? (
 							<>
 								<li>
-									From your pay, minus what you wrote since pay day and what
-									your plan keeps for the home, the bills and what you set
-									aside.
+									From the balance you said, with what you wrote since, minus
+									what must still leave your account{" "}
+									{view.told.irregular
+										? "before the month ends"
+										: "before your next pay"}
+									.
 								</li>
 								<li>
-									It counts only what is written: an expense you did not write
-									is still in it.
+									{view.told.irregular
+										? "No pay is expected: it is never more than what your plan has for the month."
+										: "A pay counts once it is on your account. One still to come pays the charges after it, never a purchase of today: what it does not cover is kept already."}
+								</li>
+								<li>
+									Your home, a loan and what your lines have shown are kept. A
+									charge whose day is not known is taken to leave before your
+									next pay.
+								</li>
+								<li>
+									An expense you did not write is still in it, until you say
+									your balance again.
 								</li>
 							</>
 						) : (
 							<>
 								<li>
 									From the real balance of your main account, minus everything
-									already promised before payday (carry-over of provisions
-									included).
+									already promised before {byPay ? "payday" : "the month ends"}{" "}
+									(carry-over of provisions included).
 								</li>
 								<li>
 									The balance is the truth: it stays right even when a

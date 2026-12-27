@@ -60,6 +60,8 @@ const HELP = `pnpm lw <command>
   client <site> doctor   whether every read still works: an empty answer proves nothing without it
   client <site> check | session | forget
                          the rules it must keep; keeps the cookies piped to it; removes them
+  erase --everything     says all that this copy has of the person, and what it cannot reach. Deletes nothing
+                         [--yes <name of this folder>: once they said yes to that list, deletes it for good]
   scan [--history]       nothing private in what would be published
 `;
 
@@ -579,6 +581,45 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		if (!installed()) throw new Refusal("Run first: pnpm install");
 		const { client } = await import("./client.ts");
 		await client(args, say);
+	},
+
+	async erase(args) {
+		const { values } = parseArgs({
+			args,
+			options: { everything: { type: "boolean" }, yes: { type: "string" } },
+		});
+		if (!values.everything)
+			throw new Refusal(
+				"Only: pnpm lw erase --everything. For one app, the setup skill says how (later.md).",
+			);
+		if (!installed())
+			throw new Refusal(
+				"Run first: pnpm install. Without it, nobody can say what runs or what is in Docker.",
+			);
+		const { eraseAll, lookForAll, nameOf } = await import("./erase.ts");
+		const { goes, stays } = lookForAll();
+		if (values.yes === undefined) {
+			say(`In ${ROOT}. Nothing is deleted yet.\n\nThis would go, for good:`);
+			for (const line of goes) say(`- ${line}`);
+			say("\nThis would stay, and this command cannot reach it:");
+			for (const line of stays) say(`- ${line}`);
+			return say(
+				`\nSay both lists to the person, and offer a last backup outside of this folder. Once they said yes to this: pnpm lw erase --everything --yes ${JSON.stringify(nameOf())}`,
+			);
+		}
+		if (values.yes !== nameOf())
+			throw new Refusal(
+				`Nothing was deleted. The yes names the folder: --yes ${JSON.stringify(nameOf())}`,
+			);
+		const failed = await eraseAll();
+		if (failed.length)
+			throw new Refusal(
+				`NOT everything is erased. Still there:\n${failed.map((f) => `- ${f}`).join("\n")}\nWhat went is gone. Fix it, then the same command again.`,
+			);
+		say(
+			`Erased. ${ROOT} is empty, and may be deleted.\nWhat stays, and who deletes it:`,
+		);
+		for (const line of stays) say(`- ${line}`);
 	},
 
 	async scan(args) {

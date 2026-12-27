@@ -5,7 +5,7 @@
 // One service has "profiles": it is on its way, and its data is still where it was.
 //
 // The set has a name of its own, which starts with "lifewright-": nothing here ever touches a container, a
-// volume or an image of another name. No volume is ever removed.
+// volume or an image of another name. No volume is ever removed, but by `lw erase --everything` (removeAll).
 //
 // No secret is in the set: Docker shows it to anyone who asks. What an app is told is a file in the volume of
 // the secrets, written just before the app starts.
@@ -555,3 +555,120 @@ export const databaseCopy = {
 	forget: (root: string) =>
 		void sql(root, "postgres", `DROP DATABASE IF EXISTS ${BEFORE_UPDATE}`),
 };
+
+// ---- the end: lw erase --everything ----
+
+type InDocker = {
+	containers: string[];
+	volumes: string[];
+	networks: string[];
+	images: string[];
+	/** volumes of a set of Lifewright that has no container any more: no one can say from which folder */
+	maybe: string[];
+};
+
+type Inspected = {
+	Id: string;
+	Image: string;
+	Config: { Image: string; Labels: Record<string, string> | null };
+	Mounts: { Type: string; Name?: string }[];
+	NetworkSettings: { Networks: Record<string, object> };
+};
+
+const FOLDER_LABEL = "com.docker.compose.project.working_dir";
+const PROJECT_LABEL = "com.docker.compose.project";
+
+/**
+ * All that Docker has from this folder: the set of `lw start --docker`, and one that `docker compose up` made
+ * here by hand. It starts from the containers that say this folder, never from the name of a project alone:
+ * another folder of the same name has volumes of its own.
+ */
+export function allInDocker(root = ROOT): InDocker {
+	const set = setOf(root);
+	if (set) {
+		refuseIfCopied(root);
+		// what it holds would stay, and nothing would say so any more
+		refuseWithoutDocker();
+	}
+	const lines = (args: string[]) =>
+		(read("docker", args) ?? "").split("\n").filter(Boolean);
+	const ids = [
+		root,
+		join(root, ".local"),
+		...(set?.["x-folder"] ? [join(set["x-folder"], ".local")] : []),
+	].flatMap((folder) =>
+		lines(["ps", "-aq", "--filter", `label=${FOLDER_LABEL}=${folder}`]),
+	);
+	const containers = ids.length
+		? (JSON.parse(
+				must(
+					"Docker did not say what it has",
+					["inspect", "--type", "container", ...new Set(ids)],
+					root,
+				),
+			) as Inspected[])
+		: [];
+	const there = (kind: "volume" | "network", names: string[]) =>
+		[...new Set(names)].filter(
+			(name) => read("docker", [kind, "inspect", name]) !== null,
+		);
+	const built = (image: string, project: string) =>
+		image.startsWith(`${project}-`) || image.startsWith(`${project}_`);
+	const volumes = there("volume", [
+		...containers.flatMap((c) =>
+			c.Mounts.flatMap((m) => (m.Type === "volume" && m.Name) || []),
+		),
+		// the apps may have come out of Docker: their containers are gone, what they held is kept there
+		...(set
+			? Object.keys(set.volumes).map((volume) => `${set.name}_${volume}`)
+			: []),
+	]);
+	const all = lines(["volume", "ls", "-q"]);
+	const left = all
+		.filter((v) => v.endsWith(`_${SECRETS_VOLUME}`))
+		.map((v) => v.slice(0, -SECRETS_VOLUME.length - 1))
+		.filter(
+			(project) =>
+				all.includes(`${project}_${DATABASE}`) &&
+				!volumes.includes(`${project}_${DATABASE}`) &&
+				!lines(["ps", "-aq", "--filter", `label=${PROJECT_LABEL}=${project}`])
+					.length,
+		);
+	return {
+		maybe: left.flatMap((p) => [`${p}_${DATABASE}`, `${p}_${SECRETS_VOLUME}`]),
+		containers: containers.map((c) => c.Id),
+		volumes,
+		networks: there("network", [
+			...containers.flatMap((c) =>
+				Object.keys(c.NetworkSettings.Networks).filter((n) => n !== "bridge"),
+			),
+			...(set ? [`${set.name}_default`] : []),
+		]),
+		images: [
+			...new Set([
+				...containers
+					.filter((c) =>
+						built(c.Config.Image, c.Config.Labels?.[PROJECT_LABEL] ?? "\0"),
+					)
+					.map((c) => c.Config.Image),
+				...(set
+					? lines([
+							...["image", "ls", `${set.name}-*`],
+							...["--format", "{{.Repository}}:{{.Tag}}"],
+						])
+					: []),
+			]),
+		],
+	};
+}
+
+/** Removes it. A volume that something else uses is refused by Docker, and that is said. */
+export function removeAll(all: InDocker, root: string) {
+	const remove = (what: string, args: string[], names: string[]) => {
+		if (names.length) must(`${what} not removed`, [...args, ...names], root);
+	};
+	remove("The containers were", ["rm", "-f"], all.containers);
+	remove("What the apps held in Docker was", ["volume", "rm"], all.volumes);
+	remove("The network was", ["network", "rm"], all.networks);
+	remove("The images were", ["image", "rm", "-f"], all.images);
+}

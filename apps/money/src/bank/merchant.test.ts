@@ -29,6 +29,7 @@ describe("cleanMerchant", () => {
 		["H&M OXFORD STREET", "H&M"],
 		["STEAMGAMES.COM 4259522985", "Steamgames"],
 		["To pocket GBP Savings", "Pocket GBP Savings"],
+		["13. Monatslohn", "13. Monatslohn"],
 	];
 	for (const [raw, want] of cases)
 		it(`${raw} -> ${want}`, () => assert.equal(cleanMerchant(raw), want));

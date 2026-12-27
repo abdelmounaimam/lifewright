@@ -69,7 +69,7 @@ function interestRules(c: Ctx): Nudge[] {
 				key,
 				"alert",
 				"Split payment or credit",
-				`Split payment or credit detected at ${t.merchant} (${c.say.money(-t.amountCents)}). Splitting is rarely free and clashes with the no interest rule. If you keep the purchase, plan the rest in Personal before the next payday.`,
+				`Split payment or credit detected at ${t.merchant} (${c.say.money(-t.amountCents)}). Splitting is rarely free and clashes with the no interest rule. If you keep the purchase, plan the rest in Personal before ${c.nextTurn}.`,
 				[{ label: "See it", href: `/transactions?tx=${t.id}` }],
 				false,
 				[t.merchant],

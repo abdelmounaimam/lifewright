@@ -6,6 +6,7 @@ import { chmodSync, existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { type Answers, type Module, notAsked } from "@lifewright/core/module";
 import { writeProfileFile } from "@lifewright/core/profile/server";
 import { readRegistry } from "@lifewright/core/registry";
 
@@ -41,19 +42,55 @@ test("the command: help, an unknown command, a wrong option", () => {
 });
 
 test("the number of questions the first pages promise is the true one", () => {
-	const words = "zero one two three four five six seven eight nine ten".split(
-		" ",
-	);
+	const words =
+		"zero one two three four five six seven eight nine ten eleven twelve".split(
+			" ",
+		);
 	// the line to confirm, what must be respected, the year to come (the setup skill, section 2)
 	const ABOUT_THEM = 3;
+	/** how many are asked, for each way to answer those that others hang on */
+	const counts = (m: Module, answers: Answers = {}): number[] => {
+		const next = notAsked(m, answers).first[0];
+		if (!next) return [Object.keys(answers).length];
+		const said = m.questions.some((q) => q.onlyIf?.question === next.id)
+			? next.type === "choice"
+				? [null, ...next.options.map((o) => o.value)]
+				: [null, "something"]
+			: [null];
+		return said.flatMap((v) => counts(m, { ...answers, [next.id]: v }));
+	};
 	const first = readRegistry(ROOT)
 		.entries.filter((e) => e.origin === "apps")
-		.map((e) => e.module.questions.filter((q) => !q.later).length);
+		.flatMap((e) => counts(e.module));
 	const said = `${words[ABOUT_THEM + Math.min(...first)]} to ${words[ABOUT_THEM + Math.max(...first)]} questions`;
 	for (const page of ["README.md", ".claude/skills/setup/SKILL.md"])
 		assert.ok(
 			readFileSync(join(ROOT, page), "utf8").toLowerCase().includes(said),
 			`${page} must say "${said}"`,
+		);
+});
+
+test("what an earlier answer makes useless is not asked", () => {
+	const asked = (id: string, answers: Answers) => {
+		const m = readRegistry(ROOT).entries.find((e) => e.module.id === id);
+		assert.ok(m);
+		const { first, later } = notAsked(m.module, answers);
+		return [...first, ...later].map((q) => q.id);
+	};
+	assert.deepEqual(asked("food", { goal: "look" }), ["neverEat", "kitchen"]);
+	for (const goal of ["lose", "keep", "gain", null])
+		assert.ok(asked("food", { goal }).includes("height"), `${goal}`);
+	assert.ok(!asked("wardrobe", { budget: null }).includes("budgetBy"));
+	assert.ok(asked("wardrobe", { budget: 200 }).includes("budgetBy"));
+	assert.ok(asked("money", { housing: 640 }).includes("homeDay"));
+	assert.ok(!asked("money", { housing: 0 }).includes("homeDay"));
+	for (const [payDay, is] of [
+		[null, true],
+		[27, false],
+	])
+		assert.equal(
+			asked("money", { payEvery: "month", payDay }).includes("payInIt"),
+			is,
 		);
 });
 

@@ -223,9 +223,11 @@ export function carryForward(
 
 /** What a version leaves unassigned each month: expected net pay minus the envelopes, the savings
  * and loan targets (the engine's MonthView.unallocatedCents; meal vouchers sit on both sides and cancel).
- * Negative: the plan promises more than the pay. */
+ * Negative: the plan promises more than the pay. No pay in the plan: nothing to share, nothing too much. */
 export const unallocatedOf = (p: PlanVersion) =>
-	p.expectedNetCents -
-	p.lines.reduce((a, l) => a + l.amountCents, 0) -
-	p.savingsTargetCents -
-	p.debtTargetCents;
+	p.expectedNetCents
+		? p.expectedNetCents -
+			p.lines.reduce((a, l) => a + l.amountCents, 0) -
+			p.savingsTargetCents -
+			p.debtTargetCents
+		: 0;

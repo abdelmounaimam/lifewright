@@ -603,6 +603,7 @@ describe("can I afford it", () => {
 		yes: 0,
 		yes_from_envelope: 1,
 		wait: 2,
+		choice: 2,
 		no: 3,
 	};
 	for (const d of DATES)
@@ -640,7 +641,7 @@ describe("can I afford it", () => {
 			assert.equal(sts?.afterCents, (sts?.beforeCents ?? 0) - 500);
 			const wait = engine.canIAfford(s, { amountCents: 300_000 });
 			if (wait.verdict === "wait")
-				assert.ok(wait.waitUntil && wait.waitUntil > s.today);
+				assert.ok(wait.waitMonths || (wait.waitUntil ?? "") > s.today);
 			assertClean(wait);
 		});
 

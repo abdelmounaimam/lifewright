@@ -128,7 +128,7 @@ const PLACE_SUFFIX =
 	/\b(london|manchester|birmingham|edinburgh|dublin|paris(\s*\d{1,2}(e|er|eme)?)?|marseille|bordeaux|berlin|hamburg|munich|münchen|frankfurt|madrid|barcelona|lisbo(n|a)|milano?|rom[ae]|amsterdam|brussels|bruxelles|vienna|wien|zurich|new\s*york|great\s*britain|united\s*kingdom|gbr?|france|fra|germany|deutschland|deu|spain|españa|esp|italy|italia|ita)\b/gi;
 
 const PREFIXES: RegExp[] = [
-	/^(card\s+payment|paiement\s+(par\s+)?carte|achat\s+cb|carte\s+x?\d{4}|cb\s*\*?|apple\s*pay|google\s*pay)\s*[:*-]?\s*/i,
+	/^(card\s+payment|paiement\s+(par\s+)?carte|achat\s+cb|carte\s+x?\d{4}|(?:carte|card)(?=\s+\p{L})|cb\s*\*?|apple\s*pay|google\s*pay)\s*[:*-]?\s*/iu,
 	/^(prlv|prelevement|pr[ée]l[èe]vement)\s+(sepa\s+)?/i,
 	/^(vir(ement)?\s+(sepa\s+)?(inst(antane)?\s+)?(re[cç]u\s+|[ée]mis\s+)?)/i,
 	/^(payment\s+from|transfer\s+(from|to)|to|from|refund\s+from|cash\s+withdrawal\s+at|cash\s+at)\s+/i,
@@ -158,6 +158,14 @@ function titleCase(s: string): string {
 		.join(" ");
 }
 
+/** What a bank writes before or after the name of a shop that pays back. Not the refund of a loan. */
+const REFUND =
+	/\b(refund(ed)?|reimbursement|remboursement|rembt|avoir|credit note|erstattung|gutschrift|reembolso|devolucion|rimborso)\b(?!\s+(du\s+|de\s+)?pret\b)/i;
+
+/** Money that comes back from where it was spent. */
+export const isRefund = (words: string): boolean =>
+	REFUND.test(stripAccents(words));
+
 /** Strips card numbers, dates, references, prefixes and city suffixes, then title cases. */
 export function cleanMerchant(raw: string | null | undefined): string {
 	if (!raw) return "Unknown";
@@ -166,6 +174,15 @@ export function cleanMerchant(raw: string | null | undefined): string {
 	s = s.split(/\s[·|]\s|:\s/)[0] ?? s;
 
 	for (const [re, name] of ALIASES) if (re.test(s)) return name;
+
+	// the shop is the one that was paid: "Refund Simons" and "Simons" are one name
+	if (isRefund(s)) {
+		const shop = stripAccents(s)
+			.replace(REFUND, " ")
+			.replace(/^\s*(from|de|du|von|di)\s+|\s+(from|de)\s*$/i, " ")
+			.trim();
+		if (shop) s = shop;
+	}
 
 	for (let i = 0; i < 3; i++) for (const p of PREFIXES) s = s.replace(p, "");
 
@@ -179,9 +196,9 @@ export function cleanMerchant(raw: string | null | undefined): string {
 		.replace(/\b\d{1,2}[:h]\d{2}\b/gi, " ")
 		// acquirer references after a star: "AMZN Mktp FR*2K3L45"
 		.replace(/\*\s*[a-z0-9]{4,}\b/gi, " ")
-		// postal codes and store numbers
+		// postal codes and store numbers, never a rank: "13. Monatslohn" is the thirteenth pay
 		.replace(/\b\d{5}\b/g, " ")
-		.replace(/\b\d{2,}\b/g, " ")
+		.replace(/\b\d{2,}\b(?!\.\s\p{L})/gu, " ")
 		// domains
 		.replace(/\.(com|fr|eu|net|io|co)\b/gi, " ")
 		.replace(PLACE_SUFFIX, " ")

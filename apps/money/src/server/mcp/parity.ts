@@ -28,10 +28,12 @@ export const SERVICE_METHODS = {
 	updatePlan: "write",
 	moveBudget: "write",
 	recordManual: "write",
+	sayPay: "write",
 	deleteManual: "write",
 	editLine: "write",
 	removeLines: "write",
 	importLines: "write",
+	sayBalance: "write",
 	setGoal: "write",
 	archiveGoal: "write",
 	addExpected: "write",
@@ -56,6 +58,7 @@ export const WRITES: Record<WriteMethod, Parity> = {
 	setPocket: { tool: "categorize" },
 	markDebtRepayment: { tool: "categorize" },
 	setExceptional: { tool: "categorize" },
+	sayPay: { tool: "categorize" },
 	updatePlan: { tool: "update_plan" },
 	moveBudget: { tool: "update_plan" },
 	recordManual: { tool: "record_manual" },
@@ -63,6 +66,7 @@ export const WRITES: Record<WriteMethod, Parity> = {
 	editLine: { tool: "edit_line" },
 	removeLines: { tool: "edit_line" },
 	importLines: { tool: "import_lines" },
+	sayBalance: { tool: "say_balance" },
 	setGoal: { tool: "set_goal" },
 	deleteManual: {
 		appOnly:
@@ -79,8 +83,8 @@ export const WRITES: Record<WriteMethod, Parity> = {
 		appOnly:
 			"one-time setup that decides which balance is the emergency fund: done in Settings with the accounts in view",
 	},
-	// a month's meal vouchers only: payday, buffer, the usual vouchers, hourly pay, the loan and the rules are
-	// set once in Settings (get_plan_and_rules reads them)
+	// a month's meal vouchers, and a pay that did not come (say_balance): payday, buffer, the usual vouchers,
+	// hourly pay, the loan and the rules are set once in Settings (get_plan_and_rules reads them)
 	updateSettings: { tool: "update_plan" },
 	answerReview: {
 		appOnly:

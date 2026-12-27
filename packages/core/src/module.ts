@@ -44,6 +44,17 @@ const questionBase = {
 	/** the app starts well without it: setup leaves it for the day the app is opened. The others are asked
 	 * before, so that the first screen says something true */
 	later: z.boolean().default(false),
+	/** asked only after an answer to an earlier question makes it useful: one of these, or any that says
+	 * something when `is` is left out (not "no", 0, nothing or "I don't know"). null in `is` is "I don't know" */
+	onlyIf: z
+		.strictObject({
+			question: z.string(),
+			is: z
+				.array(z.union([line(60), z.number(), z.boolean(), z.null()]))
+				.min(1)
+				.optional(),
+		})
+		.optional(),
 };
 
 const optionSchema = z.strictObject({
@@ -203,6 +214,28 @@ export const moduleSchema = z
 			seen.add(q.id);
 			if (q.required && q.later)
 				problem(["questions", i, "later"], "a required question cannot wait");
+			if (q.onlyIf) {
+				const of = m.questions
+					.slice(0, i)
+					.find((o) => o.id === q.onlyIf?.question);
+				if (!of)
+					problem(
+						["questions", i, "onlyIf", "question"],
+						"must be the id of an earlier question",
+					);
+				else if (
+					q.onlyIf.is?.some((v) => !answerSchema(of).safeParse(v).success)
+				)
+					problem(
+						["questions", i, "onlyIf", "is"],
+						`holds what is no answer to "${of.id}"`,
+					);
+				if (q.required)
+					problem(
+						["questions", i, "onlyIf"],
+						"a required question is always asked",
+					);
+			}
 			if (q.default === undefined) continue;
 			const answer = answerSchema(q).safeParse(q.default);
 			if (!answer.success)
@@ -270,15 +303,31 @@ export function answerProblems(m: Module, answers: Answers): AnswerProblem[] {
 	return problems;
 }
 
+/** Whether a question makes sense after what was answered: its `onlyIf`, and that of the question it hangs on. */
+export function isUseful(m: Module, q: Question, answers: Answers): boolean {
+	if (!q.onlyIf) return true;
+	const { question, is } = q.onlyIf;
+	const of = m.questions.find((o) => o.id === question);
+	if (!of || !Object.hasOwn(answers, question)) return false;
+	if (!isUseful(m, of, answers)) return false;
+	const said = answers[question];
+	if (is) return is.some((v) => v === said);
+	return Array.isArray(said)
+		? said.length > 0
+		: said !== null && said !== false && said !== 0 && said !== "";
+}
+
 /**
- * The questions nobody asked yet, in their order: no answer at all. null is one, "asked, not known", and is
+ * The questions nobody asked yet, in their order: no answer at all, and useful after what was said. null is one, "asked, not known", and is
  * never asked again by itself. first: those the app wants before it opens. later: those that can wait.
  */
 export function notAsked(
 	m: Module,
 	answers: Answers,
 ): { first: Question[]; later: Question[] } {
-	const open = m.questions.filter((q) => !Object.hasOwn(answers, q.id));
+	const open = m.questions.filter(
+		(q) => !Object.hasOwn(answers, q.id) && isUseful(m, q, answers),
+	);
 	return {
 		first: open.filter((q) => !q.later),
 		later: open.filter((q) => q.later),

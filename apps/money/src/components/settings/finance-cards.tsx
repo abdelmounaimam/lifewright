@@ -37,6 +37,12 @@ import { isDerivedPocket } from "#/bank/pockets";
 import type { Consent } from "#/bank/types";
 import { MoneyInput } from "#/components/finance/form";
 import { EditPlanSheet } from "#/components/finance/month/edit-plan-sheet";
+import {
+	noPayToCome,
+	PayDaysFields,
+	paydayFrom,
+	payDaysOf,
+} from "#/components/finance/pay-fields";
 import type {
 	AccountRole,
 	AccountRow,
@@ -300,8 +306,6 @@ function VersionsSheet({
 
 // ------------------------------------------------------------------ pay and buffers
 
-const DAYS_OF_MONTH = Array.from({ length: 31 }, (_, i) => i + 1);
-
 export function PayCard({
 	settings,
 	currentMonth,
@@ -313,7 +317,10 @@ export function PayCard({
 	const id = useId();
 	const { parseAmount, centsToInput, formatMonthKey } = useFormat();
 	const { run, busy } = useWrite();
-	const [rule, setRule] = useState<string>(String(settings.payday.rule));
+	const [days, setDays] = useState(() => payDaysOf(settings.payday));
+	const [each, setEach] = useState(
+		centsToInput(settings.payday.rhythm?.eachCents ?? undefined),
+	);
 	const [minSalary, setMinSalary] = useState(
 		centsToInput(settings.payday.minSalaryCents),
 	);
@@ -333,7 +340,8 @@ export function PayCard({
 
 	// back to what is saved: when the settings change, and on Discard
 	const reset = () => {
-		setRule(String(settings.payday.rule));
+		setDays(payDaysOf(settings.payday));
+		setEach(centsToInput(settings.payday.rhythm?.eachCents ?? undefined));
 		setMinSalary(centsToInput(settings.payday.minSalaryCents));
 		setMealVouchers(centsToInput(settings.mealVouchersMonthlyCents));
 		setMealVouchersMonth(
@@ -352,7 +360,8 @@ export function PayCard({
 	const monthName = formatMonthKey(currentMonth).split(" ")[0];
 
 	const dirty =
-		rule !== String(settings.payday.rule) ||
+		JSON.stringify(days) !== JSON.stringify(payDaysOf(settings.payday)) ||
+		parseAmount(each) !== (settings.payday.rhythm?.eachCents ?? null) ||
 		parseAmount(minSalary) !== settings.payday.minSalaryCents ||
 		parseAmount(mealVouchers) !== settings.mealVouchersMonthlyCents ||
 		monthChanged ||
@@ -365,8 +374,7 @@ export function PayCard({
 			() =>
 				actions.updateSettings({
 					payday: {
-						rule:
-							rule === "last_business_day" ? "last_business_day" : Number(rule),
+						...paydayFrom(days, parseAmount(each)),
 						minSalaryCents:
 							parseAmount(minSalary) ?? settings.payday.minSalaryCents,
 						employerHints: employers
@@ -399,8 +407,7 @@ export function PayCard({
 
 	return (
 		<SettingsCard title="Pay and buffers">
-			{/* the amounts two by two at every width (short labels); payday and the employer names
-			    take the whole row */}
+			{/* two by two at every width (short labels); the employer names take the whole row */}
 			<form
 				id={`${id}-form`}
 				// items-start: the labels and fields of a pair stay level, a hint hangs under its own field
@@ -410,20 +417,17 @@ export function PayCard({
 					save();
 				}}
 			>
-				<FormField label="Payday" htmlFor={`${id}-rule`} className="col-span-2">
-					<SelectField
-						id={`${id}-rule`}
-						value={rule}
-						onChange={setRule}
-						options={[
-							{ value: "last_business_day", label: "Last business day" },
-							...DAYS_OF_MONTH.map((d) => ({
-								value: String(d),
-								label: `Day ${d} of the month`,
-							})),
-						]}
-					/>
-				</FormField>
+				<PayDaysFields id={id} value={days} onChange={setDays} />
+				{days.every === "month" || noPayToCome(days) ? null : (
+					<FormField
+						label="One pay"
+						htmlFor={`${id}-each`}
+						hint="Left empty, it is worth what the last one was. The month's total is in the plan."
+						className="col-span-2"
+					>
+						<MoneyInput id={`${id}-each`} value={each} onChange={setEach} />
+					</FormField>
+				)}
 				<FormField
 					label="Employer names"
 					htmlFor={`${id}-emp`}
@@ -954,7 +958,7 @@ function NoBankCard({ bundle }: { bundle: SettingsBundle }) {
 	);
 }
 
-/** What they wrote and their bank brought too. Both count: they choose, two real payments can be alike. */
+/** What they wrote and their bank brought too. Both count, a pay once: they choose, two real payments can be alike. */
 export function TwiceCard({ twice }: { twice: TwiceWritten[] }) {
 	const { run, busy } = useWrite();
 	const { money, formatDay } = useFormat();
@@ -967,7 +971,7 @@ export function TwiceCard({ twice }: { twice: TwiceWritten[] }) {
 	return (
 		<SettingsCard
 			title="Written twice"
-			footer="You wrote these, and your bank sent a line of the same amount about the same day. Both count. Remove yours when it is the same payment."
+			footer="You wrote these, and your bank sent a line of the same amount (nearly, for a pay) about the same day. Both count, except for a pay. Remove yours when it is the same payment."
 		>
 			{twice.slice(0, 20).map((p) => (
 				<SettingsRow

@@ -230,7 +230,8 @@ export function CoachHome() {
 									{held
 										? `answers come from what ${name} said and read your logbook`
 										: "answers read your logbook"}
-									. Chats stay on this device.
+									. The list of your chats is on this device only. What you ask,
+									and what is read in your log to answer, goes to Anthropic.
 								</p>
 							) : null
 						}

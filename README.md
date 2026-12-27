@@ -4,7 +4,7 @@
 
 One assistant that knows you, and small apps that hold the facts of your life: what you eat, how you train, where your money goes, the jobs and homes you look for, what you wear. You talk to it, or you tap. Both write in the same place, and the screen moves by itself.
 
-It is yours: it runs on your computer, your data stays with you, and it starts empty. It learns who you are by asking.
+It is yours: it runs on your computer, what your apps hold is kept there, and it starts empty. It learns who you are by asking.
 
 **The screens are in English for now.** Your assistant speaks your language, and what you write stays in yours.
 
@@ -31,7 +31,7 @@ You need [Claude Code](https://claude.com/claude-code), and nothing else that yo
 
 1. Open Claude Code and say:
    > Clone https://github.com/abdelmounaimam/lifewright into a new folder, read its CLAUDE.md, and set me up.
-2. Answer five to nine questions, depending on the app. "I don't know" is a good answer. Then one app opens with something of your own life in it, and the rest waits for the day you want it.
+2. Answer four to twelve questions, depending on the app and on what you say. "I don't know" is a good answer. Then one app opens with something of your own life in it, and the rest waits for the day you want it.
 
 It installs what is missing, starts the first app and connects itself to it. With or without [Docker](https://www.docker.com): it looks at what your computer has, and you can change your mind later. What your apps hold goes with them; Claude, notifications and a bank are then connected again.
 

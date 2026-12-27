@@ -6,6 +6,7 @@ import { addDays, daysBetween } from "@lifewright/app/dates";
 
 import { merchantKey } from "#/bank/merchant";
 import type { BankTransaction } from "#/bank/types";
+import { isPaidInCash, WRITTEN_ACCOUNT } from "#/bank/written";
 
 import type {
 	Cents,
@@ -21,8 +22,17 @@ import type {
 	TxRow,
 } from "../contract";
 import { envelopeOf } from "../envelopes";
-import { type BudgetMonth, type Calendar, isPay } from "./months";
+import { notWritten, settledOn } from "./balance";
+import {
+	type BudgetMonth,
+	type Calendar,
+	isPay,
+	NEAR_PAY_DAYS,
+	readMoneyIn,
+} from "./months";
+import { type MonthPay, PART_OF_PAY, stillExpected } from "./pay";
 import type { Recurring } from "./recurring";
+import { isIrregular, PAYS_A_MONTH, payDays } from "./rhythm";
 import { norm, scaleOf } from "./util";
 
 export interface Entry {
@@ -43,6 +53,8 @@ export interface Entry {
 	loanIn: Cents;
 	expectedId: string | null;
 	interest: boolean;
+	/** no line says it: the balances they told do */
+	notWritten?: true;
 }
 
 const INTEREST_WORD = /\b(interets?|interest|dividends?|return)\b/;
@@ -82,7 +94,7 @@ type LoanTx = Pick<
 	BankTransaction,
 	"description" | "counterparty" | "merchant" | "amountCents"
 > &
-	Partial<Pick<BankTransaction, "mcc" | "internalTransfer">>;
+	Partial<Pick<BankTransaction, "mcc" | "internalTransfer" | "accountId">>;
 
 const TRANSFER_TO =
 	/^(to|from|payment (to|from)|virement( a| de)?|transfer (to|from)) /;
@@ -95,6 +107,12 @@ function namesLender(tx: LoanTx, settings: Pick<Settings, "loan">) {
 	// whole words, in any alphabet (\b only knows the Latin one): norm leaves one space between words
 	const party = ` ${norm(tx.counterparty)} `;
 	const desc = `${norm(tx.description)} `;
+	// what they wrote, or a file with one text a line, has no lender apart: its name counts anywhere
+	if (
+		tx.accountId === WRITTEN_ACCOUNT &&
+		matchers.some((m) => ` ${desc}`.includes(` ${m} `))
+	)
+		return true;
 	return matchers.some(
 		(m) =>
 			party.includes(` ${m} `) ||
@@ -332,6 +350,13 @@ export function matchExpected(
 	return out;
 }
 
+/** Of the notes taken out up to `day`, what no line says was spent. */
+const inHand = (entries: readonly Entry[], day: Day): Cents =>
+	entries.reduce(
+		(t, e) => t + (e.envelope === "cash" && e.day <= day ? e.spend : 0),
+		0,
+	);
+
 function blank(day: Day): Omit<Entry, "tx" | "manual"> {
 	return {
 		day,
@@ -395,6 +420,7 @@ export class Ledger {
 	readonly entries: Entry[];
 	readonly matches: Map<string, Match>;
 	readonly #months = new Map<MonthKey, Totals>();
+	readonly #pays = new Map<MonthKey, MonthPay>();
 	readonly #cal: Calendar;
 
 	constructor(s: Snapshot, cal: Calendar, recurring: Recurring[]) {
@@ -406,7 +432,13 @@ export class Ledger {
 				.map((a) => a.id),
 		);
 		const entries: Entry[] = [];
-		for (const tx of s.transactions) {
+		// notes before what they paid for
+		const lines = s.transactions.some(isPaidInCash)
+			? [...s.transactions].sort(
+					(a, b) => Number(isPaidInCash(a)) - Number(isPaidInCash(b)),
+				)
+			: s.transactions;
+		for (const tx of lines) {
 			const e: Entry = { ...blank(tx.bookingDate), tx, manual: null };
 			const amt = tx.amountCents;
 			const match = this.matches.get(tx.id);
@@ -451,6 +483,18 @@ export class Ledger {
 				} else e.spend = -amt;
 			}
 			entries.push(e);
+			// the notes it was paid with were spent when they were taken out: once is enough
+			if (isPaidInCash(tx) && e.spend > 0) {
+				const back = Math.min(e.spend, inHand(entries, e.day));
+				if (back > 0)
+					entries.push({
+						...blank(e.day),
+						tx: null,
+						manual: null,
+						envelope: "cash",
+						spend: -back,
+					});
+			}
 		}
 		for (const m of s.manual) {
 			const e: Entry = { ...blank(m.day), tx: null, manual: m };
@@ -462,18 +506,20 @@ export class Ledger {
 			else continue; // assets only count in net worth
 			entries.push(e);
 		}
-		// a pay nobody wrote, which the person said lands that day
-		for (const p of cal.paydays) {
-			if (p.cents !== null) continue;
-			const pay = planFor(s.plans, cal.of(p.day).key).expectedNetCents;
+		// what two balances show and nobody wrote: known by its amount only, in no envelope
+		for (const { day, cents } of notWritten(s, (d) => cal.of(d).end))
 			entries.push({
-				...blank(p.day),
+				...blank(day),
 				tx: null,
 				manual: null,
-				income: pay,
-				salary: pay,
+				notWritten: true,
+				income: Math.max(0, cents),
+				spend: Math.max(0, -cents),
 			});
-		}
+		// the balance says what came; only the pays that are not there yet are left to know
+		const now = cal.of(s.today);
+		if (s.provider === "none" || s.settings.payday.rhythm)
+			this.#pays.set(now.key, this.#readPay(s, now, entries));
 		this.entries = entries;
 		for (const e of entries) {
 			const k = cal.of(e.day).key;
@@ -484,6 +530,84 @@ export class Ledger {
 			}
 			addTo(t, e);
 		}
+	}
+
+	/** The month's pay against what was told of it: without a bank, or while the pays of a month still come.
+	 * Null otherwise. */
+	payOf(m: Pick<BudgetMonth, "key">): MonthPay | null {
+		return this.#pays.get(m.key) ?? null;
+	}
+
+	/** Reads the pay of a month against what was told of it, and marks its lines. A pay written in parts, or
+	 * smaller than it was told, is not one more income. */
+	#readPay(s: Snapshot, m: BudgetMonth, entries: readonly Entry[]): MonthPay {
+		const { rhythm } = s.settings.payday;
+		const written = s.provider === "none";
+		// no pay is ever expected of who has none, or one that changes
+		const told =
+			written && isIrregular(rhythm)
+				? 0
+				: planFor(s.plans, m.key).expectedNetCents;
+		// without a bank, the balance they told holds the pays up to that day
+		const settled = written ? settledOn(s) : "";
+		const landed: { day: Day; cents: Cents }[] = [];
+		const guesses: TxRow[] = [];
+		const ask: TxRow[] = [];
+		for (const e of entries) {
+			if (!e.tx || e.income <= 0 || e.expectedId) continue;
+			if (e.day < m.start || e.day > m.end) continue;
+			const reads = readMoneyIn(e.tx, s);
+			if (reads === "other") continue;
+			if (reads === "ask") {
+				ask.push(e.tx);
+				continue;
+			}
+			e.salary = e.income;
+			landed.push({ day: e.day, cents: e.income });
+			if (reads === "guess") guesses.push(e.tx);
+		}
+		const received = landed.reduce((t, x) => t + x.cents, 0);
+		const opened = !rhythm && m.payday !== null;
+		const came =
+			opened ||
+			(!rhythm &&
+				landed.some(
+					(x) =>
+						x.cents >= told * PART_OF_PAY &&
+						daysBetween(m.start, x.day) <= NEAR_PAY_DAYS,
+				));
+		// what came once the pay is there is more money, whoever sent it: no doubt is left
+		const days =
+			rhythm &&
+			payDays(rhythm, m.start, m.end, s.country, this.#cal.landedDays);
+		const paysLeft = days
+			? days.filter((d) => d > settled).length -
+				new Set(landed.map((x) => x.day).filter((d) => d > settled)).size
+			: // once a month, some day of it: this month's may be in the balance already
+				rhythm?.every === "month" && (settled >= m.start || landed.length)
+				? 0
+				: null;
+		const open = !came && (paysLeft === null || paysLeft > 0);
+		const doubt = open ? ask.reduce((t, x) => t + x.amountCents, 0) : 0;
+		return {
+			landed: received,
+			doubt,
+			came,
+			expected: stillExpected({
+				told,
+				received,
+				doubt,
+				came,
+				paysLeft,
+				each:
+					rhythm?.eachCents ??
+					this.#cal.landed.at(-1)?.cents ??
+					told / PAYS_A_MONTH[rhythm?.every ?? "month"],
+			}),
+			ask: [...guesses, ...(open ? ask : [])].sort(
+				(a, b) => b.amountCents - a.amountCents,
+			),
+		};
 	}
 
 	month(m: BudgetMonth | MonthKey): Totals {

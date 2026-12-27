@@ -16,6 +16,8 @@ import {
 	type CategoryOverrides,
 	categorize,
 	internalAfterDecision,
+	isInternalCategory,
+	type Learned,
 } from "#/bank/categorize";
 import { canSyncNow } from "#/bank/enable-banking";
 import { merchantKey } from "#/bank/merchant";
@@ -114,11 +116,13 @@ export function classify(
 		| "merchant"
 		| "counterparty"
 		| "mcc"
-	>,
+	> &
+		Partial<Pick<BankTransaction, "accountId">>,
 	overrides: CategoryOverrides,
 	settings: Settings | null,
+	learned: Learned = {},
 ): Classified {
-	const c = categorize(tx, overrides);
+	const c = categorize(tx, overrides, learned);
 	let category = c.category;
 	let confidence = c.confidence;
 	const userRule = c.reason.startsWith("override:");
@@ -195,17 +199,35 @@ export async function settingsOf({
 }
 
 /** The person's own rules, by merchant. */
-export async function overridesOf({
-	db,
-	owner,
-}: Pick<Me, "db" | "owner">): Promise<CategoryOverrides> {
+export async function overridesOf(
+	{ db, owner }: Pick<Me, "db" | "owner">,
+	source: "person" | "assistant" = "person",
+): Promise<CategoryOverrides> {
 	const rows = await db
 		.select()
 		.from(finMerchantRules)
-		.where(eq(finMerchantRules.owner, owner));
+		.where(
+			and(
+				eq(finMerchantRules.owner, owner),
+				eq(finMerchantRules.source, source),
+			),
+		);
 	return Object.fromEntries(
 		rows.map((r) => [r.merchantKey, r.category as CategoryCode]),
 	);
+}
+
+/** What the assistant said of the shops, for the lines of a bank: whether a move is between their own
+ * accounts stays what the bank says. */
+export async function learnedOf(
+	me: Pick<Me, "db" | "owner">,
+): Promise<Learned> {
+	const said = await overridesOf(me, "assistant");
+	return {
+		said: Object.fromEntries(
+			Object.entries(said).filter(([, c]) => !isInternalCategory(c)),
+		),
+	};
 }
 
 /** Salary and loan flags again, after the payday or the loan changed in the settings. */
@@ -213,18 +235,30 @@ export async function reflag(me: Me, today: string) {
 	const { db, owner } = me;
 	const settings = await settingsOf(me);
 	const overrides = await overridesOf(me);
+	const learned = await learnedOf(me);
+	// the only categories the settings decide: the loan's, and zakat or a gift
+	const bySettings = new Set(["DEBT", "ZAKAT", "DONATIONS"]);
 	const rows = await db
 		.select()
 		.from(finTransactions)
 		.where(eq(finTransactions.owner, owner));
 	for (const r of rows) {
 		if (isDerivedPocket({ id: r.accountId })) continue;
-		const c = classify({ ...r, mcc: r.mcc ?? undefined }, overrides, settings);
+		const c = classify(
+			{ ...r, mcc: r.mcc ?? undefined },
+			overrides,
+			settings,
+			learned,
+		);
 		const set: Partial<typeof finTransactions.$inferInsert> = {};
 		if (c.isSalary !== r.isSalary) set.isSalary = c.isSalary;
 		if (!r.debtUserSet && c.isDebtRepayment !== r.isDebtRepayment)
 			set.isDebtRepayment = c.isDebtRepayment;
-		if (!r.userCategorized && c.category !== r.category) {
+		if (
+			!r.userCategorized &&
+			c.category !== r.category &&
+			(bySettings.has(c.category) || bySettings.has(r.category))
+		) {
 			set.category = c.category;
 			set.confidence = c.confidence;
 		}
@@ -493,6 +527,7 @@ async function doSync(me: Me, opts: SyncOptions): Promise<SyncResult> {
 			const seeded = await ensureSeeded(my, today);
 			const settings = await settingsOf(my);
 			const overrides = await overridesOf(my);
+			const learned = await learnedOf(my);
 
 			// goals of the defaults (or written before the pockets existed) find their pocket
 			const all = await q
@@ -515,6 +550,7 @@ async function doSync(me: Me, opts: SyncOptions): Promise<SyncResult> {
 					from,
 					overrides,
 					settings,
+					learned,
 				);
 				addedTx += r.added;
 				updatedTx += r.updated;
@@ -658,6 +694,7 @@ async function writeTransactions(
 	from: string,
 	overrides: CategoryOverrides,
 	settings: Settings | null,
+	learned: Learned,
 ): Promise<{ added: number; updated: number }> {
 	const byId = new Map<string, BankTransaction>();
 	for (const t of f.txs) byId.set(t.id, t);
@@ -695,7 +732,7 @@ async function writeTransactions(
 			prev.bookingDate !== t.bookingDate
 		)
 			updated++;
-		const c = classify(t, overrides, settings);
+		const c = classify(t, overrides, settings, learned);
 		return {
 			owner,
 			id: t.id,

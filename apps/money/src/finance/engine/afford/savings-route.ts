@@ -2,10 +2,11 @@
 // what the plan leaves unallocated and the expected one-offs on their dates. The emergency fund fills
 // first, then the safety fund; what safe to spend has free today counts, and so does what a provision's
 // pot holds by then (it fills by its plan line each payday). The pot alone wins when it gets there first;
-// beyond a year it is a no.
+// beyond a year it is a no. The savings go to a fund first and pay for other things too: nobody can promise
+// the day, so this route says how many months of setting money aside, never a date.
 
-import type { Cents, Day, Goal } from "../../contract";
-import { addMonths, addMonthsToDay } from "../dates";
+import type { Cents, Day, Goal, MonthKey } from "../../contract";
+import { addMonthsToDay, monthsBetween } from "../dates";
 import { unallocated } from "../month-view";
 import { type EmergencyPath, emergencyPath, reachDay } from "../projection";
 import { safetyGoal } from "../safe-to-spend";
@@ -103,11 +104,9 @@ function saveWithoutBank(x: AffordInputs, d: AffordDraft): void {
 		waitOnPot(x, d, potHit);
 		return;
 	}
-	const plan = x.c.plan(x.nextKey);
-	const aMonth =
-		plan.savingsTargetCents + Math.max(0, unallocated(x.c, x.nextKey));
-	const toSave = x.amount - x.surplus;
-	const months = aMonth > 0 ? Math.ceil(toSave / aMonth) : Infinity;
+	const aMonth = setAsideIn(x, x.nextKey);
+	const months =
+		aMonth > 0 ? Math.ceil((x.amount - x.surplus) / aMonth) : Infinity;
 	const unknown = "What you have saved already is not known here.";
 	if (months > MAX_WAIT_MONTHS) {
 		d.verdict = "no";
@@ -116,12 +115,23 @@ function saveWithoutBank(x: AffordInputs, d: AffordDraft): void {
 		);
 		return;
 	}
+	waitMonths(d, months, aMonth);
+	d.reasons.push(
+		`${monthsText(months)} of setting ${say.money(aMonth)} aside, if it goes there before anything else (estimate). ${unknown}`,
+	);
+}
+
+/** What the plan of a month leaves for later. */
+const setAsideIn = (x: AffordInputs, key: MonthKey): Cents =>
+	x.c.plan(key).savingsTargetCents + Math.max(0, unallocated(x.c, key));
+
+const monthsText = (n: number) =>
+	`About ${n === 1 ? "a month" : `${n} months`}`;
+
+function waitMonths(d: AffordDraft, months: number, aMonthCents: Cents) {
 	d.verdict = "wait";
 	d.estimate = true;
-	d.waitUntil = x.c.cal.byKey(addMonths(x.nextKey, months - 1)).start;
-	d.reasons.push(
-		`${months === 1 ? "The next month" : `${months} months`} of what your plan sets aside (${say.money(aMonth)} a month) would pay for it, around ${say.dayAround(d.waitUntil, x.today)}, if it goes there before anything else (estimate). ${unknown}`,
-	);
+	d.waitMonths = { months, aMonthCents };
 }
 
 /** The path's first point is today with this month's transfer and the money on its way: not a date. */
@@ -154,20 +164,19 @@ function fundsFirstNotes(
 	}
 }
 
-/** The savings transfer goes to the purchase once the funds are full: an estimated date. */
+/** The savings transfer goes to the purchase once the funds are full: how many months that takes. */
 function waitOnSavings(
 	x: AffordInputs,
 	r: SavingsProjection,
 	hitDay: Day,
 	d: AffordDraft,
 ): void {
-	const { c, label, today } = x;
-	d.verdict = "wait";
-	d.estimate = true;
-	d.waitUntil = hitDay;
+	const { c, label } = x;
 	// the plan of the month the purchase would fall in, not next month's
 	const buyKey = c.cal.of(hitDay).key;
 	const buyPlan = c.plan(buyKey);
+	const months = monthsBetween(x.nextKey, buyKey) + 1;
+	waitMonths(d, months, setAsideIn(x, buyKey));
 	const free = Math.max(0, unallocated(c, buyKey));
 	const fromPot = x.provision ? potAt(x, hitDay) : 0;
 	const funds =
@@ -177,7 +186,7 @@ function waitOnSavings(
 				? "emergency fund is"
 				: "safety fund is";
 	d.reasons.push(
-		`${free > 0 ? `About ${x.c.say.money(free)} is free each month after the plan` : "Nothing is free each month after the plan"} (envelopes, ${x.c.say.money(buyPlan.savingsTargetCents)} of savings${buyPlan.debtTargetCents ? ` and ${x.c.say.money(buyPlan.debtTargetCents)} to ${x.c.loan}` : ""}). ${r.gated || r.safetyTarget > 0 ? `Once the ${funds} full, the savings transfer can go to this purchase` : "Putting the savings transfer towards this purchase"}${fromPot > 0 ? `, with the ${x.c.say.money(fromPot)} the ${label} pot holds by then` : ""}: possible around ${x.c.say.dayAround(hitDay, today)} (estimate).`,
+		`${free > 0 ? `About ${x.c.say.money(free)} is free each month after the plan` : "Nothing is free each month after the plan"} (envelopes, ${x.c.say.money(buyPlan.savingsTargetCents)} of savings${buyPlan.debtTargetCents ? ` and ${x.c.say.money(buyPlan.debtTargetCents)} to ${x.c.loan}` : ""}). ${r.gated || r.safetyTarget > 0 ? `Once the ${funds} full, the savings transfer can go to this purchase` : "Putting the savings transfer towards this purchase"}${fromPot > 0 ? `, with the ${x.c.say.money(fromPot)} the ${label} pot holds by then` : ""}: ${monthsText(months).toLowerCase()} from now (estimate).`,
 	);
 	if (fromPot > 0) potGapNote(x, d);
 }

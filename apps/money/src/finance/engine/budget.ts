@@ -14,6 +14,7 @@ import {
 	type StatusLevel,
 } from "../contract";
 import { ENVELOPE_BY_ID } from "../envelopes";
+import { balancesOf, payDayAt, startedOn } from "./balance";
 import type { Ctx } from "./context";
 import { oneOffMoves } from "./ledger";
 import type { BudgetMonth } from "./months";
@@ -80,8 +81,11 @@ export function mealVouchersSpent(c: Ctx, m: BudgetMonth): Cents {
 export function income(c: Ctx, m: BudgetMonth, projected = false): Cents {
 	const t = c.ledger.month(m);
 	let r = t.income + (hasMealVouchers(c, m) ? mealVouchersFor(c, m) : 0);
-	if (projected && !m.payday && m.end >= c.s.today && c.cal.paydays.length)
-		r += c.plan(m.key).expectedNetCents;
+	if (!projected || m.end < c.s.today) return r;
+	const told = c.plan(m.key).expectedNetCents;
+	// without a bank the pay can be in the balance they told, and in no line
+	if (c.written) return !c.byPay || !m.payday?.cents ? Math.max(r, told) : r;
+	if (!m.payday && c.cal.paydays.length) r += told;
 	return r;
 }
 
@@ -112,6 +116,30 @@ export interface Coverage {
 	cents: Cents;
 }
 
+/** Without a bank: does the plan ask this month for savings and pots? Not of the month they started in: it was
+ * already begun, and nobody knows what of it was left. The plan starts with the next pay. */
+export function asksToSetAside(c: Ctx, m: BudgetMonth): boolean {
+	if (c.needsBalance) return false;
+	const started = startedOn(c.s);
+	if (!c.byPay) return m.start > started;
+	if (m.payday?.cents) return m.payday.day >= started;
+	// they started with the pay just in: the whole month is ahead of them
+	const [first] = balancesOf(c.s);
+	if (
+		first &&
+		first.payIn !== false &&
+		m.payday?.day === payDayAt(c.s, started)
+	)
+		return true;
+	// a pay day that passed and brought nothing asks for nothing
+	const no = c.s.settings.payday.settledDay;
+	return (
+		m.start > started &&
+		!(no && no >= m.start) &&
+		(m.payday !== null || m.end >= c.s.today)
+	);
+}
+
 /** Carry-over into `m` for each provision: what was left of the pot at the end of the month before. */
 export function provisionCarry(c: Ctx, m: BudgetMonth): Map<EnvelopeId, Cents> {
 	const key = `carry:${m.key}`;
@@ -136,7 +164,8 @@ export function provisionCarry(c: Ctx, m: BudgetMonth): Map<EnvelopeId, Cents> {
 				.reduce((t, x) => t + x.cents, 0);
 			// no salary, nothing set aside: the pot only pays out. Nor in the months the bank tells of from
 			// before the first plan: nobody was keeping anything then
-			const fed = pm.payday && pm.key >= firstPlan ? planLine(c, pm, e) : 0;
+			const paid = c.written ? asksToSetAside(c, pm) : pm.payday !== null;
+			const fed = paid && pm.key >= firstPlan ? planLine(c, pm, e) : 0;
 			next.set(
 				e,
 				Math.max(0, (carry.get(e) ?? 0) + fed - envSpent(c, pm, e) - drawn),
@@ -222,6 +251,8 @@ export interface MoveContext {
 	/** false when Today does not show the shortfall card (R3 dismissed): the texts then do not point
 	 * to it. Absent: it is shown. */
 	card?: boolean;
+	/** what ends the month (Ctx.turn), "payday" when it is not said */
+	turn?: string;
 }
 
 /** Envelopes a move never takes from: Eating out & fun (protected pleasure) and groceries (food). */
@@ -252,7 +283,7 @@ export function moveRefusal(
 	if (!mayCover(from, to))
 		return `The ${f.label} pot never pays for ${t.label}: it is kept for family, travel and gifts, not everyday spending.`;
 	if (ctx.short && RESERVED_POTS.includes(from))
-		return `The month is short: until payday, ${f.label}'s money goes to closing the gap, not to ${t.label}.`;
+		return `The month is short: until ${ctx.turn ?? "payday"}, ${f.label}'s money goes to closing the gap, not to ${t.label}.`;
 	return null;
 }
 
@@ -529,6 +560,22 @@ export function coverOf(
 	);
 }
 
+/** What the balances they told show and no line says: money out, or in when it is below zero. */
+export const notWrittenIn = (c: Ctx, m: BudgetMonth): Cents =>
+	c.ledger
+		.month(m)
+		.entries.reduce((t, e) => t + (e.notWritten ? e.spend - e.income : 0), 0);
+
+/** What the month spent against its plan, all envelopes together: the total Month shows. */
+export function monthTotal(c: Ctx, m: BudgetMonth) {
+	const envs = envelopeStatuses(c, m);
+	const planned = envs.reduce((t, e) => t + e.planCents, 0);
+	const spent =
+		envs.reduce((t, e) => t + e.spentCents, 0) +
+		Math.max(0, notWrittenIn(c, m));
+	return { planned, spent, over: Math.max(0, spent - planned) };
+}
+
 /** The month's envelopes with their cover notes, the move rule read without a move context (a month that
  * is not short). The Month view reads envelopeStatusesFor with the month's context. */
 export function envelopeStatuses(c: Ctx, m: BudgetMonth): EnvelopeStatus[] {
@@ -583,8 +630,8 @@ export function envelopeStatusesFor(
 						// the figure beside it says how much is over: the note says why it waits
 						const reason = noDonorReason(c.say, env, ctx, coverOf(c, m, ctx));
 						row.note = SHORT_REASON.test(reason)
-							? "While the month is short, money left in other envelopes goes to the shortfall. Moves come back after payday."
-							: `Waits for payday: ${reason}.`;
+							? `While the month is short, money left in other envelopes goes to the shortfall. Moves come back after ${c.turn}.`
+							: `Waits for ${c.turn}: ${reason}.`;
 					}
 					continue;
 				}

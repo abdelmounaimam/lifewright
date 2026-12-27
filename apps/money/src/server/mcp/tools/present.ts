@@ -18,6 +18,7 @@ import {
 	type DebtView,
 	ENVELOPES,
 	type FinanceService,
+	type MoneySource,
 	type MonthKey,
 	type Nudge,
 	type Shown,
@@ -26,6 +27,7 @@ import {
 	type UpcomingCharge,
 } from "#/finance/contract";
 import { plain, textsFor } from "#/finance/engine/text";
+import { envelopeOf } from "#/finance/envelopes";
 import { formatFor, type MoneyStyle, toCents as centsOf } from "#/lib/money";
 
 /** What every tool works with, for one person: their service, their words, what is theirs. */
@@ -37,6 +39,7 @@ export type Kit = Words & {
 	app: string;
 	/** the day it is for them */
 	today: Day;
+	source: MoneySource;
 	/** ISO 4217 */
 	currency: string;
 };
@@ -48,8 +51,11 @@ export const kitOf = (o: {
 	app: string;
 	today: Day;
 	style: MoneyStyle;
+	/** what the figures rest on; left out: what they told and wrote */
+	source?: MoneySource;
 }): Kit => ({
 	svc: o.svc,
+	source: o.source ?? "written",
 	shown: o.shown,
 	app: o.app,
 	today: o.today,
@@ -329,7 +335,69 @@ export function engineText(
 /** A nudge message whole: the longest the engine writes (D3 with its path) stays under it. */
 export const NUDGE_MAX = 600;
 
+/** The changes that answer a question about their own facts. */
+/** What Claude does with their answer: the question alone would leave it to search for the line it is about. */
+function answerWith(n: Nudge): object | null {
+	for (const { mutation: m } of n.actions)
+		switch (m?.type) {
+			case "is_pay":
+				return {
+					tool: "categorize",
+					transaction_id: m.txId,
+					is_pay: "their answer",
+				};
+			case "pay_came":
+				return {
+					if_it_came: {
+						tool: "record_manual",
+						kind: "income",
+						label: "Pay",
+						date: m.day,
+					},
+					if_not: { tool: "say_balance", pay_did_not_come: true },
+				};
+			case "pay_in_balance":
+				return { tool: "say_balance", pay_in_it: "their answer" };
+			case "charge_left":
+				return {
+					if_it_left: {
+						tool: "record_manual",
+						...(m.what === "loan"
+							? { kind: "debt_repayment", label: "Loan" }
+							: {
+									kind: "expense",
+									envelope: m.left && envelopeOf(m.left.category),
+									label:
+										m.what === "home" ? "Home" : "the name in the question",
+								}),
+						date: `${m.day}, or the day they say`,
+						amount: "the one in the question, or theirs",
+					},
+					if_not: {
+						tool: "say_balance",
+						did_not_leave: { charge: m.what, day: m.day },
+					},
+				};
+			case "repays_loan":
+				return {
+					tool: "categorize",
+					transaction_id: m.txId,
+					repays_loan: "their answer",
+				};
+			case "categorize":
+				// P5: a line that may be their rent. Any other rule only offers to sort a line
+				if (n.rule !== "P5") break;
+				return {
+					tool: "categorize",
+					transaction_id: m.txId,
+					category: `${m.category} if it is (with always), else what they say`,
+				};
+		}
+	return null;
+}
+
 export function presentNudge(n: Nudge) {
+	const asked = answerWith(n);
 	const quotes = n.untrusted?.some((u) => u.trim()) ?? false;
 	return {
 		rule: n.rule,
@@ -343,6 +411,7 @@ export function presentNudge(n: Nudge) {
 				}
 			: { title: clean(n.title, 120), message: clean(n.message, NUDGE_MAX) }),
 		actions: n.actions.map((a) => clean(a.label, 60)),
+		...(asked ? { answer_with: asked } : {}),
 		...(n.win ? { win: true } : {}),
 	};
 }

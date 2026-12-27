@@ -35,7 +35,9 @@ export function Privacy({ children }: { children?: React.ReactNode }) {
 			</p>
 			<p>
 				If you connect Claude or another assistant, it reads and writes your
-				data with your permission. Removing your access code cuts it off.
+				data with your permission. What it reads here goes to the company that
+				runs it, as in any conversation with it. Removing your access code cuts
+				it off.
 			</p>
 			{children}
 		</LegalPage>

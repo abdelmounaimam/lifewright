@@ -1,6 +1,6 @@
 // Safe to spend: main balance minus everything already promised before the next payday.
 
-import { addDays, daysBetween } from "@lifewright/app/dates";
+import { addDays, daysBetween, weekOf } from "@lifewright/app/dates";
 
 import type {
 	Cents,
@@ -21,11 +21,11 @@ import {
 	RESERVED_POTS,
 } from "./budget";
 import type { Ctx } from "./context";
-import { weekday } from "./dates";
 import type { BudgetMonth } from "./months";
 import { dueBetween } from "./recurring";
+import { safeWithoutBank } from "./safe-written";
 import { ratio } from "./util";
-import { writtenMonth } from "./written";
+import { dueWithin, planLeft } from "./written";
 
 /** The pots safe to spend keeps whole (its "provisions and giving" line): money taken from them is
  * already outside safe to spend. Defined with the move rule (budget.ts), which they also follow. */
@@ -46,14 +46,21 @@ export interface Routing {
 }
 
 export interface SafeToSpend {
-	safe: TodayView["safeToSpend"];
+	safe: Omit<TodayView["safeToSpend"], "overPlanCents">;
 	daysLeft: number;
 	nextPayday: Day;
 	/** the salary of this month has not landed yet (expected month, no payday): never an R3 alert */
 	salaryPending: boolean;
+	/** the pots it keeps outside: all of RESERVED, or none in the month somebody without a bank starts in */
+	keeps: readonly EnvelopeId[];
+	/** what no charge, pot or one-off told waits for, before the plan of the month limits it */
+	free: Cents;
 	/** remaining per item, for nudges and can-I-afford */
 	parts: Record<
 		| "main"
+		/** on the account, less (without a bank) what leaves it and no pay to come covers: the pots are
+		 * promised out of it */
+		| "there"
 		| "salary"
 		| "expectedIn"
 		| "fixed"
@@ -141,6 +148,8 @@ export function loanScheduledThrough(c: Ctx, key: string): Cents {
  */
 export function loanReserve(c: Ctx): { reserve: Cents; beyondPlan: Cents } {
 	return c.cached("loanReserve", () => {
+		// without a bank it is one of the charges of the account to come (written.ts)
+		if (c.written) return { reserve: 0, beyondPlan: 0 };
 		const m = c.current;
 		const today = c.s.today;
 		const t = c.ledger.monthUpTo(m, today);
@@ -178,6 +187,7 @@ export function flexibleLeft(c: Ctx): Cents {
  * spent by the plan and never asked again for the pockets.
  */
 export function planOverCommitment(c: Ctx, key = c.current.key): Cents {
+	if (c.irregular) return 0;
 	const plan = c.plan(key);
 	const lines = plan.lines.reduce((t, l) => t + l.amountCents, 0);
 	return Math.max(
@@ -262,7 +272,9 @@ export function moveContext(
 	m: Pick<BudgetMonth, "key"> = c.current,
 ): MoveContext {
 	const short = m.key === c.current.key && isShort(safeToSpend(c));
-	return short ? { short, card: shortfallCardShown(c) } : { short };
+	return short
+		? { short, card: shortfallCardShown(c), turn: c.turn }
+		: { short };
 }
 
 /** The gap band R3's key carries: the shortfall rounded to 50, so a card that was dismissed comes back once
@@ -291,8 +303,29 @@ export function shortfallCardShown(c: Ctx): boolean {
 	);
 }
 
+/** The last day of the week they are in, which starts on the day their profile says. */
+export const lastOfWeek = (c: Ctx): Day =>
+	addDays(weekOf(c.s.today, c.s.weekStartsOn), 6);
+
+/** An amount over the days that are left, and over the ones of this week. */
+export function spread(c: Ctx, periodCents: Cents, daysLeft: number) {
+	const perDayCents = Math.round(periodCents / daysLeft);
+	const weekEnd = lastOfWeek(c);
+	const inWeek = Math.min(daysLeft, daysBetween(c.s.today, weekEnd) + 1);
+	return {
+		periodCents,
+		perDayCents,
+		weekCents:
+			periodCents < 0
+				? periodCents
+				: Math.min(perDayCents * inWeek, periodCents),
+		weekEnd,
+	};
+}
+
 export function safeToSpend(c: Ctx): SafeToSpend {
 	return c.cached("sts", () => {
+		if (c.written) return safeWithoutBank(c);
 		const s = c.s;
 		const m = c.current;
 		const today = s.today;
@@ -300,53 +333,56 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 		const t = c.ledger.monthUpTo(m, today);
 		const nextPayday = addDays(m.end, 1);
 		const daysLeft = Math.max(1, daysBetween(today, nextPayday));
-		const salaryPending = !m.payday && m.expected && c.cal.paydays.length > 0;
+		const salaryPending =
+			c.byPay && !m.payday && m.expected && c.cal.paydays.length > 0;
 
-		// without a bank: the month's money, from what was told and written
-		const told = c.written ? writtenMonth(c) : null;
-		const main = told ? told.main : c.balances.mainNow();
+		const main = c.balances.mainNow();
 		const salaryLine = salaryPending && today <= addDays(m.start, 5);
-		const salary = salaryLine ? plan.expectedNetCents : 0;
+		// several pays a month: the balance has the ones that landed, the others are still to come
+		const salary = salaryLine
+			? plan.expectedNetCents
+			: (c.ledger.payOf(m)?.expected ?? 0);
 		// while the pay is awaited, what is due with it this month (paid leave in the last pay) counts too
 		const incoming = salaryLine
 			? pendingExpected(c, m.start, m.end).filter((e) => e.direction === "in")
 			: [];
 		const expectedIn = incoming.reduce((sum, e) => sum + e.amountCents, 0);
-		const fixed = told
-			? told.fixed
-			: dueBetween(c.recurring, m.start, today, m.end)
-					.filter(
-						(x) => x.item.envelope && envelopeKind(x.item.envelope) === "fixed",
-					)
-					.reduce((sum, x) => sum + x.cents, 0);
 		const savings = Math.max(0, plan.savingsTargetCents - t.saved);
-		const { reserve: debt, beyondPlan } = loanReserve(c);
 		// provisions keep their whole pot (carry-over included): it sits in the main account
 		const envs = envelopeStatuses(c, m);
 		const provisions = RESERVED.reduce((sum, id) => {
 			const e = envs.find((x) => x.envelope === id);
 			return e ? sum + Math.max(0, e.availableCents - e.spentCents) : sum;
 		}, 0);
-		// this month's expected expenses, and the overdue ones of earlier months still owed (overdueExpected)
-		const outs = pendingExpected(c, "0000-01-01", m.end).filter(
-			(e) => e.direction === "out",
-		);
+		// this month's expected expenses, and the overdue ones of earlier months still owed (overdueExpected);
+		// when no pay is to come, every one they told: nothing else will pay it
+		const outs = pendingExpected(
+			c,
+			"0000-01-01",
+			c.irregular ? "9999-12-31" : m.end,
+		).filter((e) => e.direction === "out");
 		const late = outs.filter((e) => e.day < today);
 		const due = outs.filter((e) => e.day >= today);
 		const oneOffs = outs.reduce((sum, e) => sum + e.amountCents, 0);
+		const { reserve: debt, beyondPlan } = loanReserve(c);
+		const fixed = dueBetween(c.recurring, m.start, today, m.end)
+			.filter(
+				(x) => x.item.envelope && envelopeKind(x.item.envelope) === "fixed",
+			)
+			.reduce((sum, x) => sum + x.cents, 0);
 		// exceptional income goes to the pockets (E4), the part still in the main account and the part
 		// counted above as expected; the plan's over-commitment the landed part did not cover takes it first
-		const exceptionalIn =
-			unallocatedExceptional(c) +
-			Math.max(
-				0,
-				incoming
-					.filter((e) => e.exceptional)
-					.reduce((sum, e) => sum + e.amountCents, 0) -
-					exceptionalSplit(c).planLeft,
-			);
-		// the cushion stays on an account: without one, the month starts with the pay and nothing under it
-		const buffer = told ? 0 : s.settings.bufferCents;
+		const exceptionalIn = !c.irregular
+			? unallocatedExceptional(c) +
+				Math.max(
+					0,
+					incoming
+						.filter((e) => e.exceptional)
+						.reduce((sum, e) => sum + e.amountCents, 0) -
+						exceptionalSplit(c).planLeft,
+				)
+			: 0;
+		const buffer = s.settings.bufferCents;
 
 		// priority order for money beyond the plan: first level, loan's schedule, safety fund
 		const target = firstLevelTarget(c);
@@ -380,14 +416,12 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 		const exceptional = exceptionalIn - exc.loan;
 
 		const spendingPockets = c.balances.spendingPocketsNow();
-		const breakdown: { label: string; amountCents: Cents }[] = told
-			? [...told.lines]
-			: [
-					{
-						label: "Main account balance (after pending)",
-						amountCents: main - spendingPockets,
-					},
-				];
+		const breakdown: { label: string; amountCents: Cents }[] = [
+			{
+				label: "Main account balance (after pending)",
+				amountCents: main - spendingPockets,
+			},
+		];
 		if (spendingPockets)
 			breakdown.push({
 				label: "Spending pockets (bills paid from the main account)",
@@ -401,15 +435,8 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 				amountCents: expectedIn,
 			});
 		breakdown.push(
-			...(told?.fixedLines ?? [
-				{ label: "Fixed charges still to come", amountCents: -fixed },
-			]),
-			{
-				label: told
-					? "To set aside, in the plan"
-					: "Savings transfer still to make",
-				amountCents: -savings,
-			},
+			{ label: "Fixed charges still to come", amountCents: -fixed },
+			{ label: "Savings transfer still to make", amountCents: -savings },
 			{
 				label: beyondPlan
 					? `Repayment to ${c.loan} still to make (the schedule)`
@@ -417,11 +444,8 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 				amountCents: -debt,
 			},
 			{
-				label: told
-					? "Kept for family, the unexpected and giving, in the plan"
-					: "Provisions and giving kept (carry-over included)",
-				// what the pots brought from earlier months is in neither line: it was never this month's
-				amountCents: (told?.carry ?? 0) - provisions,
+				label: "Provisions and giving kept (carry-over included)",
+				amountCents: -provisions,
 			},
 		);
 		for (const e of late)
@@ -440,7 +464,27 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 				amountCents: -exceptional,
 			});
 		breakdown.push({ label: "Buffer", amountCents: -buffer });
-		const before = breakdown.reduce((sum, b) => sum + b.amountCents, 0);
+		const total = () => breakdown.reduce((sum, b) => sum + b.amountCents, 0);
+		// several pays a month: the ones to come pay the charges to come, never a purchase of today
+		if (!c.byPay && salary) {
+			const early = total() - Math.max(0, main);
+			if (early > 0)
+				breakdown.push({
+					label: "Not there before your next pay",
+					amountCents: -early,
+				});
+		}
+		const free = total();
+		// what is there is not one month's money: the plan of the month limits it
+		if (c.irregular && flexiblePace(c) > 0) {
+			const month = Math.max(0, planLeft(c));
+			if (free > month)
+				breakdown.push({
+					label: "For the months after, on your plan",
+					amountCents: month - free,
+				});
+		}
+		const before = total();
 
 		// Cash left over from earlier months (above the provisions' carry-over and the buffer) fills what the
 		// exceptional income did not, in the same order: the first level, then the loan's schedule (its part is
@@ -485,32 +529,31 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 		}
 		const period = before - toEmergency;
 
-		const perDay = Math.round(period / daysLeft);
-		const toSunday = Math.min(daysLeft, ((7 - weekday(today)) % 7) + 1);
-		const week = period < 0 ? period : Math.min(perDay * toSunday, period);
+		const said = spread(c, period, daysLeft);
 		const pace = flexiblePace(c);
 		let status: StatusLevel = "good";
 		if (period < 0) status = salaryPending ? "watch" : "alert";
 		else if (pace > 0) {
-			const r = ratio(perDay, pace);
+			const r = ratio(said.perDayCents, pace);
 			status = r >= 1 ? "good" : r >= 0.7 ? "watch" : "alert";
 		}
 		return {
 			safe: {
-				periodCents: period,
-				perDayCents: perDay,
-				weekCents: week,
+				...said,
 				paceCents: pace,
 				status,
 				// a line of nothing says nothing ("Savings transfer still to make £0"): the balance
 				// it starts from stays
-				breakdown: breakdown.filter((b, i) => i === 0 || b.amountCents !== 0),
+				breakdown: breakdown.filter((b, i) => b.amountCents !== 0 || i === 0),
 			},
 			daysLeft,
 			nextPayday,
 			salaryPending,
+			keeps: RESERVED,
+			free,
 			parts: {
 				main,
+				there: Math.max(0, main),
 				salary,
 				expectedIn,
 				fixed,
@@ -574,14 +617,17 @@ export function upcoming(
 ): UpcomingCharge[] {
 	const out: UpcomingCharge[] = [];
 	const m = c.current;
-	for (const x of dueBetween(c.recurring, c.cal.of(from).start, from, to))
-		out.push({
-			day: x.day,
-			label: x.item.merchant,
-			amountCents: x.cents,
-			envelope: x.item.envelope,
-			source: "recurring",
-		});
+	// without a bank, the charges the account is walked over (written.ts): one list for both
+	if (c.written) out.push(...dueWithin(c, from, to));
+	else
+		for (const x of dueBetween(c.recurring, c.cal.of(from).start, from, to))
+			out.push({
+				day: x.day,
+				label: x.item.merchant,
+				amountCents: x.cents,
+				envelope: x.item.envelope,
+				source: "recurring",
+			});
 	for (const e of pendingExpected(c, from, to))
 		out.push({
 			day: e.day,
@@ -591,7 +637,8 @@ export function upcoming(
 			source: "expected",
 		});
 	const payday = addDays(m.end, 1);
-	if (payday >= from && payday <= to) {
+	// no pay on that day, and nobody to move the money: without a bank the transfer goes with the pay
+	if (payday >= from && payday <= to && (c.byPay || !c.written)) {
 		const next = c.plan(c.cal.of(payday).key);
 		const left = c.balances.debtLeft(c.s.today);
 		if (next.savingsTargetCents > 0)
@@ -607,7 +654,7 @@ export function upcoming(
 		const scheduled =
 			c.s.settings.loan.plan.find((p) => p.month === nextKey)?.amountCents ?? 0;
 		const repay = Math.min(Math.max(next.debtTargetCents, scheduled), left);
-		if (repay > 0)
+		if (repay > 0 && !c.written)
 			out.push({
 				day: payday,
 				label: `Repayment to ${c.loan} (plan)`,

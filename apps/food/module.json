@@ -21,6 +21,7 @@
     },
     {
       "id": "energyTarget",
+      "onlyIf": { "question": "goal", "is": ["lose", "keep", "gain", null] },
       "ask": "Do you already have a daily energy target? How much?",
       "why": "Today shows what is left of it. Without one, the app still works: it shows what you ate.",
       "later": true,
@@ -31,6 +32,7 @@
     },
     {
       "id": "proteinTarget",
+      "onlyIf": { "question": "goal", "is": ["lose", "keep", "gain", null] },
       "ask": "And a daily protein target, in grams?",
       "why": "It is followed next to the energy. Leave it out if you do not count protein.",
       "later": true,
@@ -41,6 +43,7 @@
     },
     {
       "id": "weight",
+      "onlyIf": { "question": "goal", "is": ["lose", "keep", "gain", null] },
       "ask": "How much do you weigh now, about?",
       "why": "With your height and year of birth it gives a first estimate of a target, that you may use or not. Your weigh-ins then take over.",
       "type": "number",
@@ -50,6 +53,7 @@
     },
     {
       "id": "height",
+      "onlyIf": { "question": "goal", "is": ["lose", "keep", "gain", null] },
       "ask": "How tall are you?",
       "why": "For the same first estimate. It is used for nothing else.",
       "type": "number",
@@ -59,6 +63,7 @@
     },
     {
       "id": "birthYear",
+      "onlyIf": { "question": "goal", "is": ["lose", "keep", "gain", null] },
       "ask": "In which year were you born?",
       "why": "For the same first estimate: the body needs a little less with age.",
       "type": "number",

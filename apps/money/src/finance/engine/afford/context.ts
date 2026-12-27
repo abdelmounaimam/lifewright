@@ -13,6 +13,7 @@ import type {
 	GoalStatus,
 	MonthKey,
 } from "../../contract";
+import { supposedHourly } from "../../defaults";
 import { ENVELOPE_BY_ID } from "../../envelopes";
 import {
 	coverOf,
@@ -28,12 +29,12 @@ import type { BudgetMonth } from "../months";
 import {
 	isShort,
 	firstLevelTarget,
-	RESERVED,
 	type SafeToSpend,
 	safeToSpend,
 } from "../safe-to-spend";
 import { shortfallPlan } from "../shortfall";
 import { round1 } from "../util";
+import { daysAway } from "../written";
 
 export interface AffordQuery {
 	amountCents: Cents;
@@ -84,10 +85,11 @@ export interface AffordInputs {
 	envReserved: boolean;
 	emergency: Cents;
 	hoursOfLife: number;
+	hoursSupposed: boolean;
 	goal: Goal | undefined;
 	gs: GoalStatus | null;
 	firstLevel: Cents;
-	/** next payday, said */
+	/** what ends the month, said: "payday on Mon 30 Nov" */
 	until: string;
 	/** while short: the shortfall plan */
 	gapPlan: ReturnType<typeof shortfallPlan> | null;
@@ -134,14 +136,16 @@ export function affordInputs(c: Ctx, q: AffordQuery): AffordInputs {
 	const target = envs.find((e) => e.envelope === env);
 	const envReal = realLeft(target);
 	const envLeft = target ? spare(target) : 0;
-	const envReserved = RESERVED.includes(env);
+	const envReserved = sts.keeps.includes(env);
 	const emergency = c.balances.emergency(today);
 	const hourly = s.settings.hourlyRateCents;
 	const hoursOfLife = hourly > 0 ? round1(amount / hourly) : 0;
+	const hoursSupposed =
+		c.written && hourly === supposedHourly(c.plan(m.key).expectedNetCents);
 	const goal = q.goalId ? s.goals.find((g) => g.id === q.goalId) : undefined;
 	const gs = goal ? goalStatus(c, goal) : null;
 	const firstLevel = firstLevelTarget(c);
-	const until = c.say.dayAround(sts.nextPayday, today);
+	const until = c.turnOn;
 	// while short, the part of the gap the shortfall plan asks of this pot, and of the savings transfer
 	const gapPlan = short ? shortfallPlan(c) : null;
 	const potExpected = envReserved
@@ -172,16 +176,21 @@ export function affordInputs(c: Ctx, q: AffordQuery): AffordInputs {
 	const gapToSavings = provision
 		? Math.min(potExpected, savingsSpare, envLeft)
 		: 0;
-	const potNow = provision
-		? Math.max(0, envLeft - (potExpected - gapToSavings))
-		: 0;
+	// the month they start in puts nothing in a pot: it begins empty with the next pay
+	const potNow =
+		provision && envReserved
+			? Math.max(0, envLeft - (potExpected - gapToSavings))
+			: 0;
 	const potSteps: PotStep[] = [];
-	if (provision)
+	// nobody knows what is there after days without a word: no day is said from a guess
+	if (provision && !daysAway(c))
 		for (let i = 0, pot = potNow; i <= MAX_WAIT_MONTHS; i++) {
 			const bm = c.cal.byKey(addMonths(nextKey, i));
 			const line = planLine(c, bm, env);
 			pot += line;
-			potSteps.push({ day: i === 0 ? sts.nextPayday : bm.start, pot, line });
+			// several pays share the month: its line is there once they are all in
+			const day = !c.byPay ? bm.end : i === 0 ? sts.nextPayday : bm.start;
+			potSteps.push({ day, pot, line });
 		}
 	const nextEnv = provision
 		? (potSteps[0]?.pot ?? potNow)
@@ -207,6 +216,7 @@ export function affordInputs(c: Ctx, q: AffordQuery): AffordInputs {
 		envReserved,
 		emergency,
 		hoursOfLife,
+		hoursSupposed,
 		goal,
 		gs,
 		firstLevel,
@@ -256,8 +266,12 @@ export function cutFor(x: AffordInputs, pot: Cents): Cents {
 	);
 }
 
-/** Nothing taken from safe to spend (all of it from the reserved pots): it does not move, so it fits. */
+/** Nothing taken from safe to spend (all of it from the reserved pots): it does not move, so it fits. A pot
+ * filled by pays still to come is not money on the account: never more than what is there. Without a bank, less what
+ * must leave before the next pay. */
 export function fits(x: AffordInputs, cost: Cents): boolean {
+	const { c, sts } = x;
+	if ((c.written || !c.byPay) && x.amount > sts.parts.there) return false;
 	return cost === 0 || (x.period >= 0 && x.period - cost >= 0);
 }
 
@@ -281,6 +295,8 @@ export interface AffordDraft {
 	/** what a wait that turns into a dated yes leans on: next month's other envelopes, a savings cut */
 	laterTakes: NonNullable<AffordAnswer["takes"]>;
 	savingsCut: Cents;
+	waitMonths: AffordAnswer["waitMonths"];
+	lasts: AffordAnswer["lasts"] | null;
 }
 
 export function newDraft(x: AffordInputs): AffordDraft {
@@ -297,5 +313,7 @@ export function newDraft(x: AffordInputs): AffordDraft {
 		leftToSavings: 0,
 		laterTakes: [],
 		savingsCut: 0,
+		waitMonths: null,
+		lasts: null,
 	};
 }

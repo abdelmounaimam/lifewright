@@ -50,6 +50,7 @@ So nothing is built, and no app is changed in depth, before the `first-principle
 | to give an app a key (bank, image service) | `pnpm lw keys <id>`: a page opens where they type it. Never ask for a key in the conversation |
 | the apps on their phone, or Claude connected to them everywhere | the `online` skill (`pnpm lw deploy`) |
 | something back that was lost or broken in an app | `pnpm lw restore <id>`: it says which day it would bring back. Not a backup first: it would save the broken state over the good one, and a restore already keeps what the app holds now. Ask before `--yes`: it replaces everything the app holds. Its pictures come back with it, from git if needed |
+| everything erased, for good | `pnpm lw erase --everything` only says what would go and what would stay. Then "Erase all this" in the `setup` skill (later.md): the yes names the folder |
 | a newer Lifewright | the `update` skill (`pnpm lw update`) |
 | something that does not work to work again | `pnpm lw doctor` first: it says what is wrong and how to fix it |
 
@@ -59,7 +60,7 @@ An app is in one place at a time: a folder of `.data/`, Docker, or the internet.
 
 An app that is not on the internet lives on one computer. Someone who wants it on two puts it online: two copies would each go their own way.
 
-Nothing is deleted at the host by you: not a project, not a service, not a database. The same for Docker on this computer: never `docker compose down -v`, `docker volume rm` or a `prune`. Its volume holds what the apps know.
+Nothing is deleted at the host by you: not a project, not a service, not a database. The same for Docker on this computer: never `docker compose down -v`, `docker volume rm` or a `prune`. Its volume holds what the apps know. Only `pnpm lw erase --everything` removes the ones of this copy, after their yes.
 
 ## The code
 | Folder | What it is |

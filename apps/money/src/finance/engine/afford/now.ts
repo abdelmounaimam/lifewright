@@ -2,7 +2,6 @@
 // envelope's plan, or from this month's donors. Never a yes without the cash: safe to spend must stay at
 // zero or above once it is paid (fits).
 
-import { RESERVED } from "../safe-to-spend";
 import { savingsDelay } from "../shortfall";
 import { type AffordDraft, type AffordInputs, fits } from "./context";
 
@@ -68,7 +67,7 @@ function payViaSurplus(x: AffordInputs, d: AffordDraft): void {
 	d.cost = amount;
 	d.viaSurplus = true;
 	d.reasons.push(
-		`${envLeft > 0 ? `${label} has ${x.c.say.money(envLeft)} left; the` : "The"} ${envLeft > 0 ? "rest" : `${x.c.say.money(amount)}`} fits in safe to spend: ${x.c.say.money(surplus)} is free beyond what the envelopes still plan until payday on ${x.until}.`,
+		`${envLeft > 0 ? `${label} has only ${x.c.say.money(envLeft)} left: the rest` : `${label} has nothing left: the ${x.c.say.money(amount)}`} comes out of safe to spend, where ${x.c.say.money(surplus)} is free beyond what the envelopes still plan until ${x.c.turnOn}.`,
 	);
 }
 
@@ -84,7 +83,7 @@ function payFromDonors(x: AffordInputs, d: AffordDraft): void {
 		need -= take;
 	}
 	const fromReserved = d.takes
-		.filter((t) => RESERVED.includes(t.e.envelope))
+		.filter((t) => x.sts.keeps.includes(t.e.envelope))
 		.reduce((t, t2) => t + t2.take, 0);
 	d.cost = amount - fromReserved - (x.envReserved ? envLeft : 0);
 	if (fits(x, d.cost)) {
@@ -113,12 +112,12 @@ function notWithoutCash(x: AffordInputs, d: AffordDraft): void {
 	// short: said by the answer's `shortfall`, not here
 	if (period >= 0 && amount <= envLeft + x.donorsLeft)
 		d.reasons.push(
-			`Safe to spend is ${x.c.say.money(period)} today: paying ${x.c.say.money(amount)} now would leave ${x.c.say.money(period - amount)} before payday on ${x.until}.`,
+			`Safe to spend is ${x.c.say.money(period)} today: paying ${x.c.say.money(amount)} now would leave ${x.c.say.money(period - amount)} before ${x.c.turnOn}.`,
 		);
 	// food is not put off: the envelope has it, the month does not
 	if (x.short && x.env === "groceries" && envLeft > 0)
 		d.reasons.push(
-			`${label} still has ${x.c.say.money(envLeft)} left, but the whole month is short: keep the basket to what the days until payday need.`,
+			`${label} still has ${x.c.say.money(envLeft)} left, but the whole month is short: keep the basket to what the days until ${x.c.turn} need.`,
 		);
 }
 

@@ -6,7 +6,14 @@ import type { Snapshot } from "../contract";
  * (rupees, forints) they grow with it: 1, 10, 100, from the pay the plan expects.
  */
 export function scaleOf(s: Pick<Snapshot, "plans">): number {
-	const pay = Math.max(0, ...s.plans.map((p) => p.expectedNetCents));
+	const pay = Math.max(
+		0,
+		...s.plans.map(
+			// who has no pay told what they live on instead
+			(p) =>
+				p.expectedNetCents || p.lines.reduce((t, l) => t + l.amountCents, 0),
+		),
+	);
 	return pay <= 0
 		? 1
 		: Math.max(1, 10 ** Math.floor(Math.log10(pay / 200_000)));

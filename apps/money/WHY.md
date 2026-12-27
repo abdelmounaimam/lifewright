@@ -36,7 +36,7 @@ Worth looking for with everyone:
 
 ## 5. The loop
 - **In:** the bank's own lines, read only. They type almost nothing: the aim is fewer than five lines a week to sort, and each correction becomes a rule.
-- **In, without a bank** (the first day of nearly everybody, a bank needs the app online): the pay, its day and the home they told, then what they write, say to their assistant, or give as a file their bank lets them download. That is enough for today's figure. What only a bank knows has no figure, and every answer says what it counts.
+- **In, without a bank** (the first day of nearly everybody, a bank needs the app online): what is on their account, as they read it, what their home and a loan cost, and on which day the home leaves. Nobody is asked to work out what must still leave: the app adds it up and says what is in it. Then what they write, say to their assistant, or give as a file their bank lets them download. What can be spent is that balance, less what must leave: the same sum as with a bank, with a balance that is told instead of read. A pay counts when it is there: on its day and the three after, a balance is asked if it holds the pay already. What leaves before the next pay is kept, on its day, as far as the pays before it do not cover it; a day that is not known is taken to be before the next pay. Whoever has no pay to count on says what they live on, and sees until when the money lasts. What only a bank knows has no figure, and every answer says what it counts.
 - **Decision:** at the shop, "can I?". Once a month, five minutes: one thing to change.
 - **What it says:** a fact with its number, one precise move, and until when. "Eating out is at 140 % with nine days left. Nothing delivered until Monday."
 - **Proof:** the transfer of pay day left, and the plan and the account say the same thing.
@@ -53,6 +53,15 @@ Worth looking for with everyone:
 - *A red page all month.* Three messages at most, each with a way to repair. The past is never red.
 - *Ten charts.* Four numbers.
 - *An invented figure beside a real one.* Nobody can trust the rest after that. The demo is only for who looks around, on a copy that belongs to nobody.
+- *A figure built from a pay that was told.* On the first day it is wrong for nearly everybody: the month is half spent, or the pay is late. The figure starts from what is on the account, and with no balance there is no figure.
+- *A charge nobody told.* Bills guessed from the pay are a plan for the month, never money taken off what can be spent. Only what the person told, and what a line has shown.
+- *A yes that spends the rent.* The rent told is kept until a line shows it left, or until they say so: the rent of April, once written, says nothing of the one of March. When its day or its name is not known, the lower figure stands and the app asks.
+- *A sum asked of the person.* "What must still leave your account?" had three answers for one life, and three first screens. They are asked what they know, a rent, its day, a loan, and the app adds.
+- *The first screen says they are short.* The month they arrive in is not theirs to repair: savings and provisions are asked from the next pay on.
+- *An old figure that looks new.* The day of the last word is on the screen. After a week without one it is an estimate, less their usual spending, and the app asks for the balance.
+- *Blame for what was not written.* When the new balance is lower than the lines say, Month shows the difference as "Not written down", one figure and no question.
+- *A date that does not hold.* "Better after 1 April" is said only when whoever follows the plan gets a yes that day. Otherwise it is a number of months. The day the money lasts to does not move while nobody writes and nothing changes.
+- *Two screens that do not agree.* A yes to a purchase while the month is over its plan costs more trust than a no.
 - *One payment counted twice*, written by hand then sent by the bank. The pairs are shown, and they choose.
 - *The bank stopped answering and nobody saw it.* The age of the data is always on the screen.
 - *Transfers between their own accounts counted as spending.* They are matched before anything is added up.

@@ -5,7 +5,7 @@
 import { connectToolList } from "@lifewright/app/testing";
 
 import { shownFor, type Snapshot } from "#/finance/contract";
-import { engine } from "#/finance/engine";
+import { engine, sourceOf } from "#/finance/engine";
 
 import { toolsWith } from "./tools";
 import { createFakeService, STYLE, TODAY } from "./tools/fake-service";
@@ -32,6 +32,7 @@ export const kitFor = (fake: Fake) => {
 		app: APP,
 		today: s?.today ?? TODAY,
 		style: s?.style ?? STYLE,
+		...(s && { source: sourceOf(s) }),
 	});
 };
 

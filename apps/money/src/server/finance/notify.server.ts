@@ -5,12 +5,13 @@
 //   weekly check-in, monthly review: the frame sends at most one of them a day to a person
 // Whether a person wants a kind is asked by the frame (Settings, Notifications).
 
-import { addDays } from "@lifewright/app/dates";
+import { addDays, weekOf } from "@lifewright/app/dates";
 import type { NotificationKind, Notify } from "@lifewright/app/server";
 import { and, eq, isNotNull, isNull, like, sql } from "drizzle-orm";
 
 import { finJobs, finMonthCloses, finNudgeLog } from "#/db/schema";
 import type { Engine, MonthClose, Nudge, Snapshot } from "#/finance/contract";
+import { lastBalance } from "#/finance/engine/balance";
 import { textsFor } from "#/finance/engine/text";
 
 import { type Me, styleOf } from "./me";
@@ -25,7 +26,7 @@ export const NOTIFICATIONS = [
 	{
 		id: "weekly_checkin",
 		label: "Weekly check-in",
-		detail: "Sunday at 19:00, the week ahead",
+		detail: "The last evening of your week, the next one ahead",
 	},
 	{
 		id: "monthly_review",
@@ -227,18 +228,20 @@ export async function maybeMonthlyReview(
 	});
 }
 
-/** The Sunday check-in, 19:00 to 22:00 where the person is, once per Sunday. */
+/** The weekly check-in: the last day of their week, 19:00 to 22:00 where they are, once. */
 export async function maybeWeeklyCheckin(
 	me: Me,
 	s: Snapshot,
 	deps: NotifyDeps,
 	now: Date,
 ): Promise<boolean> {
-	// no bank and no pay told: there is no figure to give
-	if (s.provider === "none" && !s.plans.some((p) => p.expectedNetCents > 0))
-		return false;
+	// no bank and no balance told: there is no figure to give
+	if (s.provider === "none" && !lastBalance(s)) return false;
 	const c = clockIn(me.timeZone, now);
-	if (c.weekday !== 0 || c.hour < 19 || c.hour >= 22) return false;
+	// the evening before their week starts
+	if (weekOf(addDays(c.day, 1), s.weekStartsOn) !== addDays(c.day, 1))
+		return false;
+	if (c.hour < 19 || c.hour >= 22) return false;
 	const tag = `weekly:${c.day}`;
 	return once(me, tag, () => {
 		const w = deps.engine.weekly(s);

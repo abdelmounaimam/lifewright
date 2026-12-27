@@ -1,7 +1,16 @@
 // Shared by the engine's behaviour tests (*.test.ts): the mock snapshot on a day, day ranges, the days
 // the scans visit, and the text helpers. Not imported by the app.
 
-import type { AffordVerdict, Snapshot } from "../contract";
+import { WRITTEN_ACCOUNT } from "#/bank/written";
+
+import type { AffordVerdict, Snapshot, TxRow } from "../contract";
+import {
+	factsOf,
+	startingGoals,
+	startingPlans,
+	startingSettings,
+} from "../defaults";
+import { envelopeOf } from "../envelopes";
 import { alexSettings, mockSnapshot } from "./fixture";
 
 /** The mock snapshot at 10:00 UTC on day `d`. */
@@ -81,3 +90,105 @@ export const DATES = [
 	"2027-02-20",
 	"2027-07-03",
 ];
+
+/** An invented nurse: pay 2,150 on the 27th, home 780, no loan, 1,500 on the account on the first day and
+ * 900 that must still leave it. */
+export const ANSWERS = {
+	monthlyPay: 2_150,
+	payDay: 27,
+	balance: 1_500,
+	stillToLeave: 900,
+	housing: 780,
+	mealVouchers: 0,
+};
+
+/** What an app starts with, from these answers. `stillToLeave` is not one: it is what they said in the sheet of
+ * the first day. */
+export function startOf(
+	answers: Record<string, unknown>,
+	currency: string,
+	since: string,
+): Pick<Snapshot, "plans" | "settings" | "goals"> {
+	const facts = factsOf(answers, currency);
+	const settings = startingSettings(facts, since);
+	const { stillToLeave } = answers;
+	const [first] = settings.balances ?? [];
+	if (first && typeof stillToLeave === "number")
+		first.toLeaveCents = stillToLeave * 100;
+	return {
+		plans: startingPlans(facts, since),
+		settings,
+		goals: startingGoals(facts, since),
+	};
+}
+
+/** What the app of somebody without a bank holds on `today`, started on `since`. */
+export function told(
+	today: string,
+	{
+		since = today,
+		answers = ANSWERS,
+		lines = [],
+		...over
+	}: {
+		since?: string;
+		answers?: Record<string, unknown>;
+		lines?: TxRow[];
+	} & Partial<Snapshot> = {},
+): Snapshot {
+	return {
+		owner: "maya",
+		now: `${today}T10:00:00.000Z`,
+		today,
+		style: { locale: "fr-FR", currency: "EUR" },
+		country: "FR",
+		weekStartsOn: 1,
+		provider: "none",
+		consent: { status: "none", validUntil: null, aspsp: null },
+		lastSyncAt: null,
+		accounts: [],
+		transactions: [...lines].sort((a, b) =>
+			b.bookingDate.localeCompare(a.bookingDate),
+		),
+		foreign: { accounts: [], transactions: [] },
+		dailyBalances: [],
+		...startOf(answers, "EUR", since),
+		manual: [],
+		expected: [],
+		closedMonths: [],
+		reviewAnswers: [],
+		nudgeLog: [],
+		trajectory: [],
+		...over,
+	};
+}
+
+let n = 0;
+/** A line they wrote. */
+export const line = (
+	bookingDate: string,
+	amountCents: number,
+	category: TxRow["category"],
+	merchant = "Corner shop",
+	id = `hand_${++n}`,
+): TxRow => ({
+	id,
+	accountId: WRITTEN_ACCOUNT,
+	bookingDate,
+	valueDate: bookingDate,
+	amountCents,
+	currency: "EUR",
+	description: merchant,
+	counterparty: null,
+	merchant,
+	status: "booked",
+	internalTransfer: false,
+	category,
+	envelope: envelopeOf(category),
+	confidence: 1,
+	userCategorized: true,
+	note: null,
+	exceptional: false,
+	isSalary: false,
+	isDebtRepayment: false,
+});

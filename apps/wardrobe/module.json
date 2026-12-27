@@ -86,6 +86,7 @@
     },
     {
       "id": "budgetBy",
+      "onlyIf": { "question": "budget" },
       "ask": "By when?",
       "why": "It is written next to the budget.",
       "later": true,

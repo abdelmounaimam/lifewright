@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import type { AffordVerdict, EnvelopeId, Snapshot } from "../contract";
 import { planLine } from "./budget";
 import { ctxOf } from "./context";
+import { addMonths } from "./dates";
 import { engine } from "./index";
 import { safeToSpend } from "./safe-to-spend";
 import { shortfallPlan } from "./shortfall";
@@ -433,6 +434,7 @@ describe("verdicts only get stricter as the amount grows, and expected income is
 		yes: 0,
 		yes_from_envelope: 1,
 		wait: 2,
+		choice: 2,
 		no: 3,
 	};
 	it("a £90 shopping purchase on 20 Feb never takes the family pot: payday, on next month's envelopes", () => {
@@ -470,8 +472,8 @@ describe("verdicts only get stricter as the amount grows, and expected income is
 		const a = engine.canIAfford(s, { amountCents: 80_000 });
 		const b = engine.canIAfford(without, { amountCents: 80_000 });
 		assert.equal(a.verdict, "wait");
-		assert.ok(a.waitUntil && a.waitUntil < "2027-04-15");
-		assert.equal(a.waitUntil, b.waitUntil);
+		assert.ok(a.waitMonths && a.waitMonths.months < 4);
+		assert.deepEqual(a.waitMonths, b.waitMonths);
 	});
 	it("says what is free after the savings and debt targets", () => {
 		// the plan of the month of the purchase (without the safety fund, before the loan is repaid)
@@ -515,25 +517,32 @@ describe("surplus, leftover cash and a requested date", () => {
 			a.reasons.some((r) => /full around Fri 29 Jan/.test(r)),
 			a.reasons.join(" / "),
 		);
-		assert.equal(a.waitIsEstimate, true);
 	});
 	it("a date on or after the wait date is a yes for that date, before it a wait", () => {
-		const s = at("2027-01-02");
-		const w = engine.canIAfford(s, { amountCents: 80_000 });
+		const s = at("2027-02-20");
+		const w = engine.canIAfford(s, { amountCents: 9_000 });
 		assert.equal(w.verdict, "wait");
-		const on = engine.canIAfford(s, {
-			amountCents: 80_000,
-			day: w.waitUntil ?? undefined,
-		});
-		assert.equal(on.verdict, "yes");
 		const day = w.waitUntil ?? "";
-		const before = new Date(`${day}T12:00:00Z`);
-		before.setUTCDate(before.getUTCDate() - 3);
+		assert.equal(
+			engine.canIAfford(s, { amountCents: 9_000, day }).verdict,
+			"yes",
+		);
 		const early = engine.canIAfford(s, {
-			amountCents: 80_000,
-			day: before.toISOString().slice(0, 10),
+			amountCents: 9_000,
+			day: "2027-02-25",
 		});
 		assert.equal(early.verdict, "wait");
+	});
+	it("saving for it says months, never a day: the funds come first, and nobody can promise one", () => {
+		for (const d of days("2026-11-17", "2027-08-01", 21))
+			for (const amountCents of [30_000, 80_000, 150_000]) {
+				const a = engine.canIAfford(at(d), { amountCents });
+				if (!a.reasons.some((r) => /aside|savings transfer/.test(r))) continue;
+				if (a.verdict !== "wait") continue;
+				assert.equal(a.waitUntil, null, `${d} ${amountCents}`);
+				assert.ok((a.waitMonths?.months ?? 0) >= 1);
+				assert.ok(!/possible around/.test(a.reasons.join(" ")));
+			}
 	});
 });
 
@@ -659,7 +668,7 @@ describe("the wait date counts what the family pot holds", () => {
 				assert.notEqual(a.verdict, "no", `${day} ${amountCents}`);
 				if (a.verdict === "wait")
 					assert.ok(
-						a.waitUntil !== null && a.waitUntil <= full,
+						a.waitUntil ? a.waitUntil <= full : a.waitMonths,
 						`${day} ${amountCents}: ${a.waitUntil} after ${full}`,
 					);
 			}
@@ -710,11 +719,7 @@ describe("the safety fund is never spent silently", () => {
 			envelope: "personal",
 		});
 		assert.equal(a.verdict, "wait");
-		assert.equal(a.waitIsEstimate, true);
-		const full = engine
-			.goals(s)
-			.goals.find((x) => x.goal.id === "goal-safety-fund")?.projectedDay;
-		assert.ok(full && a.waitUntil && a.waitUntil > full, `${a.waitUntil}`);
+		assert.ok((a.waitMonths?.months ?? 0) > 1);
 		const why = a.reasons.join(" / ");
 		assert.match(
 			why,
@@ -733,7 +738,7 @@ describe("the safety fund is never spent silently", () => {
 		});
 		assert.notEqual(a.verdict, "yes");
 	});
-	it("a wait taken from the projection is an estimate even when it lands on payday", () => {
+	it("a wait taken from the projection has no day, even when it would land on payday", () => {
 		// without the safety fund, £800 waits for the 30 Jun savings transfer: a projection, not an envelope
 		const base = at("2027-06-20");
 		const goals = base.goals.map((g) =>
@@ -744,8 +749,8 @@ describe("the safety fund is never spent silently", () => {
 			{ amountCents: 80_000, envelope: "personal" },
 		);
 		assert.equal(x.verdict, "wait");
-		assert.equal(x.waitUntil, "2027-06-30");
-		assert.equal(x.waitIsEstimate, true);
+		assert.equal(x.waitUntil, null);
+		assert.equal(x.waitMonths?.months, 1);
 	});
 	it("the emergency fund never shows below zero, the envelope its real end", () => {
 		const no = engine.canIAfford(at("2026-11-17"), { amountCents: 2_000_000 });
@@ -783,13 +788,12 @@ describe("the safety fund counts while the first level still fills", () => {
 			const full = engine
 				.goals(s)
 				.goals.find((x) => x.goal.id === "goal-safety-fund")?.projectedDay;
-			assert.ok(
-				full && a.waitUntil && a.waitUntil >= full,
-				`${a.waitUntil} ${full}`,
-			);
-			// the plan named is the plan of the month of the purchase
 			const c = ctxOf(s);
-			const plan = c.plan(c.cal.of(a.waitUntil).key);
+			const months = a.waitMonths?.months ?? 0;
+			const key = addMonths(c.current.key, months);
+			assert.ok(full && c.cal.byKey(key).end >= full, `${months} ${full}`);
+			// the plan named is the plan of the month of the purchase
+			const plan = c.plan(key);
 			const savings = /envelopes, £([\d,]+) of savings/.exec(why)?.[1];
 			assert.equal(
 				Number(savings?.replace(/,/g, "")),

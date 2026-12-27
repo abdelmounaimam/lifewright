@@ -7,7 +7,7 @@
 //   sync      when no run started in the last 6 hours (4 a day: the PSD2 budget of unattended access)
 //   after it  close finished months, push urgent nudges
 //   review    "month ready" push within 3 days after payday
-//   weekly    Sunday check-in push between 19:00 and 22:00 where they are
+//   weekly    check-in push, the last day of their week, between 19:00 and 22:00 where they are
 
 import type { Job, JobContext } from "@lifewright/app/server";
 

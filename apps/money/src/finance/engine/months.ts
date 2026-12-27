@@ -7,22 +7,19 @@ import { addDays, daysBetween } from "@lifewright/app/dates";
 import { isWritten } from "#/bank/written";
 
 import type { Day, MonthKey, Settings, Snapshot, TxRow } from "../contract";
+import { lastBalance, payDayAt, settledOn, startedOn } from "./balance";
 import {
 	addMonths,
 	dom,
 	firstDay,
 	lastDay,
 	monthsBetween,
+	payDayOf,
 	paydayIn,
 	ymOf,
 } from "./dates";
-import { norm } from "./util";
-
-/** What arrives beside a pay: profit share, leave paid out, a bonus, expenses, a refund, interest. */
-const NOT_SALARY =
-	/interessement|participation|indemnite|conges payes|prime|bonus|refund|remboursement|reimbursement|expenses|profit share|severance|holiday pay|cashback|interest|interets/;
-const SALARY_WORD =
-	/salaire|salary|payroll|\bpaie\b|\bwages?\b|\bgehalt\b|\blohn\b|\bnomina\b|\bstipendio\b/;
+import { isMoneyIn, PART_OF_PAY, saysPay } from "./pay";
+import { payDays, unpaidDays } from "./rhythm";
 
 /** Salary: flagged, or income at or above minSalaryCents that calls itself a salary or comes from one of
  * the employers named in Settings (from anyone when none is named). */
@@ -35,24 +32,98 @@ export function detectSalary(
 		| "counterparty"
 		| "merchant"
 		| "internalTransfer"
-	> & { isSalary?: boolean },
+	> & { id?: string; isSalary?: boolean },
 	settings: Pick<Settings, "payday">,
 ): boolean {
 	if (tx.isSalary) return true;
-	if (tx.category !== "INCOME" || tx.internalTransfer) return false;
+	if (!isMoneyIn(tx)) return false;
 	if (tx.amountCents < settings.payday.minSalaryCents) return false;
-	const hay = norm(`${tx.counterparty ?? ""} ${tx.description} ${tx.merchant}`);
-	// the line says so itself, a new employer's too
-	if (SALARY_WORD.test(hay)) return true;
-	if (NOT_SALARY.test(hay)) return false;
-	const hints = settings.payday.employerHints.map(norm).filter(Boolean);
-	return hints.length === 0 || hints.some((h) => hay.includes(h));
+	const says = saysPay(tx, settings);
+	return says
+		? says === "pay"
+		: !settings.payday.employerHints.some((h) => h.trim());
 }
 
 export interface Payday {
 	day: Day;
 	/** null: no line shows it, the person said it lands that day (toldPaydays) */
 	cents: number | null;
+}
+
+/** A pay later than this is one that did not come. */
+const LATE_PAY_DAYS = 27;
+
+/** How far from its day a pay is still that pay. */
+export const NEAR_PAY_DAYS = 7;
+
+/** The day a pay was expected that `day` is close to, null when it is close to none. */
+function payDayNear(
+	day: Day,
+	s: Pick<Snapshot, "settings" | "country">,
+): Day | null {
+	const { rule, rhythm } = s.settings.payday;
+	const near = rhythm
+		? (payDays(rhythm, addDays(day, -3), addDays(day, 3), s.country) ?? [])
+		: [-1, 0, 1].map((n) => paydayIn(addMonths(ymOf(day), n), rule, s.country));
+	return (
+		near.find((d) => Math.abs(daysBetween(day, d)) <= NEAR_PAY_DAYS) ?? null
+	);
+}
+
+/** What a line of money in is to somebody whose pay is only told: their pay; taken for it, by its size and
+ * its day, until they say; surely something else; or nothing tells. */
+export type Reading = "pay" | "guess" | "other" | "ask";
+
+export function readMoneyIn(
+	t: TxRow,
+	s: Pick<Snapshot, "settings" | "country" | "plans">,
+): Reading {
+	if (!isMoneyIn(t) || t.exceptional) return "other";
+	const says = saysPay(t, s.settings);
+	if (says) return says;
+	const { rhythm, minSalaryCents } = s.settings.payday;
+	const told = Math.max(0, ...s.plans.map((p) => p.expectedNetCents));
+	const enough = rhythm ? minSalaryCents : told * PART_OF_PAY;
+	return t.amountCents >= enough && payDayNear(t.bookingDate, s)
+		? "guess"
+		: "ask";
+}
+
+/** Without a bank: two pays in a row on another day of the month than the one they told, or when they told none,
+ * and the pay comes on that day now. The snapshot read with it; nothing is written in their settings. */
+export function withPayDay(s: Snapshot): Snapshot {
+	const { rule, rhythm } = s.settings.payday;
+	const told = Math.max(0, ...s.plans.map((p) => p.expectedNetCents));
+	const unknown = rhythm?.every === "month";
+	if (s.provider !== "none" || !told) return s;
+	if (rhythm ? !unknown : rule === "last_business_day") return s;
+	const [a, b] = s.transactions
+		.filter(
+			(t) =>
+				isMoneyIn(t) &&
+				!t.exceptional &&
+				saysPay(t, s.settings) !== "other" &&
+				t.amountCents >= told * PART_OF_PAY,
+		)
+		.map((t) => t.bookingDate)
+		.sort()
+		.slice(-2);
+	if (!a || !b || payDayNear(a, s) || payDayNear(b, s)) return s;
+	const month = daysBetween(a, b);
+	if (month < 26 || month > 35) return s;
+	// a balance said around the day they told speaks of the pay of that day
+	const said = lastBalance(s);
+	if (said && payDayAt(s, said.day)) return s;
+	const day = payDayOf([a, b], s.country) ?? (unknown ? dom(b) : null);
+	return day
+		? {
+				...s,
+				settings: {
+					...s.settings,
+					payday: { ...s.settings.payday, rule: day, rhythm: null },
+				},
+			}
+		: s;
 }
 
 /** detectSalary, and for a line that was written a little more. One of a bank comes from an employer; one
@@ -62,31 +133,25 @@ export function isPay(
 	t: TxRow,
 	s: Pick<Snapshot, "settings" | "country">,
 ): boolean {
-	if (!detectSalary(t, s.settings)) return false;
-	if (!isWritten(t)) return true;
-	if (SALARY_WORD.test(norm(`${t.description} ${t.merchant}`))) return true;
-	const ym = ymOf(t.bookingDate);
-	return [-1, 0, 1].some(
-		(n) =>
-			Math.abs(
-				daysBetween(
-					t.bookingDate,
-					paydayIn(addMonths(ym, n), s.settings.payday.rule, s.country),
-				),
-			) <= 7,
+	// the flag was read from the words of the line: here the day counts too
+	if (!isWritten(t)) return detectSalary(t, s.settings);
+	if (!detectSalary({ ...t, isSalary: false }, s.settings)) return false;
+	return (
+		saysPay(t, s.settings) === "pay" || payDayNear(t.bookingDate, s) !== null
 	);
 }
 
-/** Without a bank: the pay days since the month the person started in, as they told them, where no line
- * they wrote says otherwise. */
+/** Without a bank: the pay days nobody waits for and no line shows. The last one before the app started,
+ * and those the balance they told since already holds. The next ones are expected, as with a bank. */
 function toldPaydays(s: Snapshot, seen: readonly Payday[]): Payday[] {
 	if (s.provider !== "none" || !s.plans.some((p) => p.expectedNetCents > 0))
 		return [];
-	const since = s.settings.writtenSince ?? s.settings.loan.startDay;
+	const since = startedOn(s);
+	const settled = settledOn(s);
 	const days: Day[] = [];
 	for (let ym = addMonths(ymOf(since), -1); ; ym = addMonths(ym, 1)) {
 		const day = paydayIn(ym, s.settings.payday.rule, s.country);
-		if (day > s.today) break;
+		if (day > settled) break;
 		// the month they started in began with the last one before it
 		if (day <= since) days.length = 0;
 		days.push(day);
@@ -125,6 +190,40 @@ export interface BudgetMonth {
 	calendar: boolean;
 }
 
+/** The months of a pay that does not come once a month: from the 1st to the last day. `payday` says there is
+ * a pay in it: told, or with a bank what landed. */
+function calendarMonths(s: Snapshot, from: Day, seen: Payday[]): BudgetMonth[] {
+	const told =
+		s.provider === "none" && s.plans.some((p) => p.expectedNetCents > 0)
+			? ymOf(startedOn(s))
+			: null;
+	const out: BudgetMonth[] = [];
+	const last = addMonths(ymOf(s.today), 30);
+	for (let k = ymOf(from); k <= last; k = addMonths(k, 1)) {
+		const start = firstDay(k);
+		const pays = seen.filter((p) => ymOf(p.day) === k);
+		const [first] = pays;
+		const payday =
+			told !== null && k >= told && start <= s.today
+				? { day: start, cents: null }
+				: first
+					? {
+							day: first.day,
+							cents: pays.reduce((t, p) => t + (p.cents ?? 0), 0),
+						}
+					: null;
+		out.push({
+			key: k,
+			start,
+			end: lastDay(k),
+			payday,
+			expected: !payday && lastDay(k) >= s.today,
+			calendar: false,
+		});
+	}
+	return out;
+}
+
 type PayRule = Settings["payday"]["rule"];
 
 /** A month that starts on this day of the month, or before, is named after the month it starts in: most
@@ -140,6 +239,21 @@ function firstKey(start: Day, rule: PayRule, country: string): MonthKey {
 		.find((m) => Math.abs(daysBetween(start, paydayIn(m, rule, country))) <= 7);
 	const day = !near ? dom(start) : rule === "last_business_day" ? 31 : rule;
 	return addMonths(near ?? ym, day <= NAMED_AFTER_ITS_START ? 0 : 1);
+}
+
+/** The first budget month a plan made `today` is for: the one already begun, which some days before the pay
+ * can still bear the name of the month before. Never later than the calendar month: the pay may be late. */
+export function monthOfStart(
+	today: Day,
+	{ rule, rhythm }: Pick<Settings["payday"], "rule" | "rhythm">,
+): MonthKey {
+	const ym = ymOf(today);
+	if (rhythm) return ym;
+	const start = [ym, addMonths(ym, -1)]
+		.map((k) => paydayIn(k, rule))
+		.find((d) => d <= today);
+	const key = start ? firstKey(start, rule, "") : ym;
+	return key < ym ? key : ym;
 }
 
 /** The month each pay opens. The first pay names its month, each next one opens the month after, or
@@ -185,13 +299,49 @@ function nextPayMonth(day: Day, rule: PayRule, country: string): MonthKey {
 export class Calendar {
 	readonly months: BudgetMonth[];
 	readonly paydays: Payday[];
+	/** the true day of the next pay; null when it is not known */
+	readonly nextPay: Day | null;
+	/** the last pays that landed, newest last: they say what the next one is worth */
+	readonly landed: readonly Payday[];
+	readonly landedDays: readonly Day[];
 	readonly #byKey = new Map<MonthKey, BudgetMonth>();
 
 	constructor(s: Snapshot) {
-		this.paydays = detectPaydays(s);
 		let firstTx = s.today;
 		for (const t of s.transactions)
 			if (t.bookingDate < firstTx) firstTx = t.bookingDate;
+		const { rhythm } = s.settings.payday;
+		if (rhythm) {
+			const pays = s.transactions
+				.filter((t) =>
+					isWritten(t)
+						? ["pay", "guess"].includes(readMoneyIn(t, s))
+						: detectSalary(t, s.settings),
+				)
+				.map((t) => ({ day: t.bookingDate, cents: t.amountCents }))
+				.sort((a, b) => a.day.localeCompare(b.day));
+			const since = startedOn(s);
+			this.landed = pays;
+			this.months = calendarMonths(
+				s,
+				s.provider === "none" && since < firstTx ? since : firstTx,
+				pays,
+			);
+			this.paydays = this.months.flatMap((m) => m.payday ?? []);
+			this.landedDays = pays.map((p) => p.day);
+			// today's is still to come until it is there
+			this.nextPay =
+				this.unpaid(s, addDays(s.today, 45), "").find((d) => d >= s.today) ??
+				null;
+			for (const m of this.months) this.#byKey.set(m.key, m);
+			return;
+		}
+		this.paydays = detectPaydays(s);
+		this.landed = this.paydays;
+		this.landedDays = this.landed.map((p) => p.day);
+		// the month they are in began with the last pay, before anything was written of it
+		const firstPay = this.paydays[0]?.day;
+		if (firstPay && firstPay < firstTx) firstTx = firstPay;
 		const rule = s.settings.payday.rule;
 		const actual = monthsOfPays(this.paydays, rule, s.country);
 		const lastActual = [...actual].at(-1) ?? null;
@@ -255,6 +405,21 @@ export class Calendar {
 			return { ...m, end: end < m.start ? m.start : end };
 		});
 		for (const m of this.months) this.#byKey.set(m.key, m);
+		this.nextPay = this.paydays.length
+			? addDays(this.of(s.today).end, 1)
+			: null;
+	}
+
+	/** Paid otherwise than once a month: the pay days after `settled` and up to `to` that no pay came for. */
+	unpaid(s: Snapshot, to: Day, settled = settledOn(s)): Day[] {
+		const { rhythm } = s.settings.payday;
+		if (!rhythm) return [];
+		const since = addDays(s.today, -LATE_PAY_DAYS);
+		const from = settled >= since ? addDays(settled, 1) : since;
+		return unpaidDays(
+			payDays(rhythm, from, to, s.country, this.landedDays) ?? [],
+			this.landedDays.filter((d) => d >= from),
+		);
 	}
 
 	/** The budget month containing `day` (calendar month before the first known one). */

@@ -10,6 +10,7 @@ import type { Shown } from "#/finance/contract";
 /** Before the answer, or without a connection on a first visit: only what everyone has. */
 export const NOTHING_SHOWN: Shown = {
 	loan: null,
+	repays: null,
 	zakat: false,
 	interestFree: false,
 	mealVouchers: false,

@@ -2,7 +2,7 @@
 // in no tool, argument nor sentence. To add one: write it in tools/ (one file per family) as a function
 // of the Kit and put it in toolsWith. mcp.test.ts checks names, count and descriptions; parity.ts maps
 // every write of the FinanceService to its tool (or says why it stays in the app). Few tools, high level:
-// the model chooses better among 16 than among 40.
+// the model chooses better among 17 than among 40.
 //
 // sync_now is left out on purpose: a call from Claude is not the person in front of the bank (no PSU
 // headers), so it would spend one of the 4 unattended PSD2 accesses a day the background sync already
@@ -15,6 +15,7 @@ import { financeOf } from "#/server/finance/service.server";
 
 import module from "../../../module.json" with { type: "json" };
 import { fail, type MoneyTool } from "./define";
+import { sayBalance } from "./tools/balance";
 import { editLine, importLines } from "./tools/lines";
 import { getMonth, searchTransactions } from "./tools/month";
 import { canIAfford, getOverview, sourceLine } from "./tools/overview";
@@ -80,6 +81,7 @@ export const toolsWith = (k: Kit): MoneyTool[] =>
 		recordManual(k),
 		importLines(k),
 		editLine(k),
+		...(k.source === "written" ? [sayBalance(k)] : []),
 		setGoal(k),
 		// connection check
 		getStatus(k),
@@ -97,6 +99,7 @@ export async function toolsFor(me: Me): Promise<MoneyTool[]> {
 			app: module.name,
 			today: me.today,
 			style: styleOf(me),
+			source: sourceOf(await svc.snapshot()),
 		}),
 	);
 }

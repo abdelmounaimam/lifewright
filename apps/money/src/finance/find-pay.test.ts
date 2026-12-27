@@ -35,7 +35,7 @@ test("the amount that comes back each month from one sender, and its usual day",
 			],
 			TODAY,
 		),
-		{ cents: 193_000, day: 12 },
+		{ cents: 193_000, day: 12, rhythm: null },
 	);
 });
 
@@ -44,7 +44,7 @@ test("a pay of the last days of the month has no day of its own", () => {
 		[income("2026-02-27", 1_900), income("2026-03-31", 1_900)],
 		TODAY,
 	);
-	assert.deepEqual(found, { cents: 190_000, day: null });
+	assert.deepEqual(found, { cents: 190_000, day: null, rhythm: null });
 });
 
 test("two amounts of a month from one sender are one pay", () => {
@@ -57,7 +57,7 @@ test("two amounts of a month from one sender are one pay", () => {
 		],
 		TODAY,
 	);
-	assert.deepEqual(found, { cents: 190_000, day: 10 });
+	assert.deepEqual(found, { cents: 190_000, day: 10, rhythm: null });
 });
 
 test("nothing is a pay when it came once, stopped, is old, or is not income", () => {
@@ -80,4 +80,38 @@ test("nothing is a pay when it came once, stopped, is old, or is not income", ()
 	assert.equal(findPay(twice({ internalTransfer: true }), TODAY), null);
 	assert.equal(findPay(twice({ status: "pending" }), TODAY), null);
 	assert.equal(findPay(twice({ category: "SAVINGS" }), TODAY), null);
+});
+
+test("how it comes, when it is clearly not once a month", () => {
+	const days = (list: string[]) => list.map((d) => income(d, 640));
+	const every = (found: ReturnType<typeof findPay>) => found?.rhythm;
+	assert.deepEqual(
+		findPay(
+			days(["2026-03-05", "2026-03-19", "2026-04-02", "2026-04-16"]),
+			TODAY,
+		),
+		{
+			cents: 128_000,
+			day: null,
+			rhythm: {
+				every: "two_weeks",
+				from: "2026-04-16",
+				days: null,
+				eachCents: 64_000,
+			},
+		},
+	);
+	const weekly = days(["2026-03-26", "2026-04-02", "2026-04-09", "2026-04-16"]);
+	assert.equal(every(findPay(weekly, TODAY))?.every, "week");
+	const fixed = days([
+		"2026-01-30",
+		"2026-02-13",
+		"2026-02-27",
+		"2026-03-13",
+		"2026-03-31",
+		"2026-04-15",
+	]);
+	assert.deepEqual(every(findPay(fixed, TODAY))?.days, [15, 31]);
+	const loose = days(["2026-02-03", "2026-02-24", "2026-03-04", "2026-04-15"]);
+	assert.equal(every(findPay(loose, TODAY)), null);
 });

@@ -140,8 +140,43 @@ describe("a loan", () => {
 		assert.equal(goal?.targetDay, "2026-07-31");
 	});
 
-	test("with no name, or nothing left, is no loan at all", () => {
+	test("a payment without what is left of it is still a loan", () => {
+		const some = facts({
+			monthlyPay: 3_000,
+			loanTo: "Robin",
+			loanMonthly: 300,
+		});
+		assert.deepEqual(some.loan, {
+			name: "Robin",
+			leftCents: 0,
+			monthlyCents: 30_000,
+		});
+		const [plan] = startingPlans(some, TODAY);
+		assert.equal(promised(plan), 300_000);
+	});
+
+	test("its payment alone is told first: it leaves every month, whoever it goes to", () => {
+		const some = facts({ monthlyPay: 3_000, loanMonthly: 300 });
+		assert.deepEqual(some.loan, {
+			name: "",
+			leftCents: 0,
+			monthlyCents: 30_000,
+		});
+		const { loan } = startingSettings(some, TODAY);
+		assert.deepEqual([loan.matchers, loan.monthlyCents], [[], 30_000]);
+		assert.deepEqual(
+			startingGoals(some, TODAY).map((g) => g.id),
+			startingGoals(facts({ monthlyPay: 3_000 }), TODAY).map((g) => g.id),
+		);
+	});
+
+	test("nothing left, or nothing a month, is no loan at all", () => {
 		assert.equal(facts({ loanLeft: 1_000 }).loan, null);
+		assert.equal(facts({ loanMonthly: 0 }).loan, null);
+		assert.equal(
+			facts({ loanTo: "Robin", loanLeft: 0, loanMonthly: 300 }).loan,
+			null,
+		);
 		assert.equal(facts({ loanTo: "Robin" }).loan, null);
 		const none = startingSettings(facts({ monthlyPay: 3_000 }), TODAY).loan;
 		assert.deepEqual([none.name, none.initialCents, none.plan], ["", 0, []]);
@@ -190,6 +225,68 @@ describe("the start of who said nothing", () => {
 			[odd.payCents, odd.housingCents, odd.loan],
 			[null, null, null],
 		);
+	});
+});
+
+describe("the account, and a pay that is not once a month", () => {
+	test("the balance of the first day is kept, a told 0 too; nobody was asked what must leave it", () => {
+		const said = startingSettings(facts({ balance: 0 }), TODAY);
+		assert.deepEqual(said.balances, [
+			{
+				cents: 0,
+				day: TODAY,
+				at: `${TODAY}T00:00:00.000Z`,
+				toLeaveCents: null,
+			},
+		]);
+		const below = startingSettings(facts({ balance: -120.5 }), TODAY);
+		assert.equal(below.balances?.[0]?.cents, -12_050);
+		assert.equal(startingSettings(facts({}), TODAY).balances, undefined);
+	});
+
+	test("is the pay in it: kept only for who does not know its day", () => {
+		const of = (answers: object) =>
+			startingSettings(facts({ balance: 800, ...answers }), TODAY).balances?.[0]
+				?.payIn;
+		assert.equal(of({ payDay: null, payInIt: true }), true);
+		assert.equal(of({ payDay: null, payInIt: false }), false);
+		assert.equal(of({ payDay: null, payInIt: null }), undefined);
+		// answered before they found the day: the day says it
+		assert.equal(of({ payDay: 12, payInIt: true }), undefined);
+	});
+
+	test("the day of the home is kept, whether its amount is told or not", () => {
+		const of = (answers: object) =>
+			startingSettings(facts({ monthlyPay: 2_000, ...answers }), TODAY).home;
+		assert.deepEqual(of({ housing: 700, homeDay: 5 }), {
+			guessed: false,
+			day: 5,
+		});
+		assert.deepEqual(of({ homeDay: 5 }), { guessed: true, day: 5 });
+		assert.equal(of({ housing: 700 }), undefined);
+	});
+
+	test("a pay whose day nobody told is expected some day of the month", () => {
+		const f = facts({ payDay: null, monthlyPay: 2_000 });
+		assert.equal(f.rhythm?.every, "month");
+		assert.equal(f.payCents, 200_000);
+	});
+
+	test("no pay to count on: the plan is what they live on, with nothing set aside", () => {
+		for (const payEvery of ["changes", "none"]) {
+			const f = facts({
+				payEvery,
+				liveOn: 1_200,
+				housing: 500,
+				monthlyPay: 9_000,
+			});
+			assert.equal(f.payCents, null, "a pay is never expected");
+			const [plan] = startingPlans(f, TODAY);
+			assert.equal(promised(plan), 120_000);
+			assert.equal(lineOf(plan, "housing"), 50_000);
+			assert.equal(plan?.savingsTargetCents, 0);
+			assert.equal(plan?.expectedNetCents, 0);
+		}
 	});
 });
 

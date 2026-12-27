@@ -25,7 +25,7 @@ const NAV = [
 		to: "/month",
 		label: "Month",
 		icon: ChartPieIcon,
-		description: "Your envelopes, payday to payday",
+		description: "Your envelopes, month by month",
 	},
 	{
 		to: "/transactions",

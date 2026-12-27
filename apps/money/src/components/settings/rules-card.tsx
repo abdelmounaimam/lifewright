@@ -37,7 +37,7 @@ export function RulesCard({
 	const { run, busy } = useWrite();
 	const [open, setOpen] = useState(false);
 	const { loan, rules } = settings;
-	const has = loan.name.trim() !== "" && loan.initialCents > 0;
+	const followed = loan.name.trim() !== "" && loan.initialCents > 0;
 	const rule = (key: keyof Settings["rules"], name: string) => (
 		<SwitchControl
 			id={`${id}-${key}`}
@@ -57,11 +57,17 @@ export function RulesCard({
 					icon={HandshakeIcon}
 					label="Loan to pay back"
 					detail={
-						has ? (
+						followed ? (
 							<>
 								{loan.name} ·{" "}
 								<span className="amount">{whole(loan.initialCents)}</span> at
 								the start
+							</>
+						) : loan.monthlyCents ? (
+							<>
+								{loan.name || "To someone"} ·{" "}
+								<span className="amount">{whole(loan.monthlyCents)}</span> a
+								month
 							</>
 						) : (
 							"None"
@@ -88,7 +94,7 @@ export function RulesCard({
 				open={open}
 				onOpenChange={setOpen}
 				loan={loan}
-				has={has}
+				has={followed || Boolean(loan.monthlyCents)}
 				currentMonth={currentMonth}
 			/>
 		</div>
@@ -117,7 +123,11 @@ function LoanSheet({
 		name: loan.name,
 		amount: loan.initialCents ? centsToInput(loan.initialCents) : "",
 		since: has ? loan.startDay : today,
-		monthly: loan.plan.length ? centsToInput(monthlyOf(loan.plan)) : "",
+		monthly: loan.plan.length
+			? centsToInput(monthlyOf(loan.plan))
+			: loan.monthlyCents
+				? centsToInput(loan.monthlyCents)
+				: "",
 		bank: loan.matchers.join(", "),
 	};
 	const [form, setForm] = useState(saved);
@@ -157,7 +167,11 @@ function LoanSheet({
 		if (
 			!check({
 				name: !form.name.trim() && "Say to whom, like “Sam” or “the car loan”.",
-				amount: !cents && "Type the amount, like 1200.",
+				// what is left is not always known: what is paid back each month is enough
+				amount:
+					!cents &&
+					(form.amount.trim() || !monthly) &&
+					"Type the amount, like 1200.",
 				since: !form.since && "Pick the day it started.",
 				monthly:
 					monthly === null
@@ -167,15 +181,18 @@ function LoanSheet({
 			})
 		)
 			return;
-		if (!cents || !plan) return;
+		if (!plan) return;
 		const done = await run(
 			() =>
 				actions.updateSettings({
 					loan: {
 						name: form.name.trim(),
-						initialCents: cents,
+						initialCents: cents ?? 0,
 						startDay: form.since,
 						plan,
+						...((loan.monthlyCents || !cents) && {
+							monthlyCents: monthly ?? 0,
+						}),
 						matchers: form.bank
 							.split(",")
 							.map((s) => s.trim())
@@ -190,7 +207,13 @@ function LoanSheet({
 		const done = await run(
 			() =>
 				actions.updateSettings({
-					loan: { name: "", initialCents: 0, plan: [], matchers: [] },
+					loan: {
+						name: "",
+						initialCents: 0,
+						plan: [],
+						matchers: [],
+						...(loan.monthlyCents && { monthlyCents: 0 }),
+					},
 				}),
 			{
 				success: "Loan removed",

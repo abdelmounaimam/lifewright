@@ -7,6 +7,7 @@
 // back, X closes. "How to close it" swaps the sheet's content for Today's shortfall nudge in place,
 // titled with the gap after the purchase ("£201 short"), with "‹ Can I afford it?" back to the answer.
 
+import { plural } from "@lifewright/app/numbers";
 import { errorText } from "@lifewright/app/screen";
 import { Button } from "@lifewright/ui/button";
 import { FormField, HiddenSubmit, useFieldErrors } from "@lifewright/ui/form";
@@ -94,6 +95,10 @@ function shortfall(a: AffordAnswer): number {
 	return a.shortfall ? Math.max(0, a.shortfallCents ?? 0) : 0;
 }
 
+/** No envelope was named: the engine checked its own. */
+const defaulted = (a: AffordAnswer) =>
+	a.effects.some((e) => e.kind === "envelope" && e.defaulted);
+
 function verdictText(a: AffordAnswer, f: MoneyFormat) {
 	const short = shortfall(a);
 	const but = short ? `, but you are ${f.whole(short)} short this month` : "";
@@ -101,7 +106,12 @@ function verdictText(a: AffordAnswer, f: MoneyFormat) {
 		case "yes":
 			return short
 				? { title: `Yes${but}`, status: "watch" as const }
-				: { title: "Yes, it fits", status: "good" as const };
+				: a.overEnvelopeCents && a.envelope && !defaulted(a)
+					? {
+							title: `Yes, but ${envelopeLabel(a.envelope)} ends ${f.whole(a.overEnvelopeCents)} over`,
+							status: "watch" as const,
+						}
+					: { title: "Yes, it fits", status: "good" as const };
 		case "yes_from_envelope": {
 			// every envelope it takes from (an older answer names only the first)
 			const from = a.takes?.length
@@ -120,7 +130,17 @@ function verdictText(a: AffordAnswer, f: MoneyFormat) {
 			return {
 				title: a.waitUntil
 					? `Better after ${f.formatDay(a.waitUntil)}`
-					: "Better to wait",
+					: a.waitMonths?.aMonthCents
+						? `Better to save for it: about ${plural(a.waitMonths.months, "month")}`
+						: "Better to wait",
+				status: "watch" as const,
+			};
+		case "choice":
+			return {
+				title:
+					a.lasts?.after && a.lasts.after !== a.lasts.before
+						? `Up to you: it then lasts until ${f.formatDay(a.lasts.after)}`
+						: "Up to you: the money is there",
 				status: "watch" as const,
 			};
 		default:
@@ -211,9 +231,11 @@ export function AffordVerdict({
 							</dd>
 						</div>
 					))}
-					{hoursInReasons ? null : (
+					{hoursInReasons || !answer.hoursOfLife ? null : (
 						<div className="flex min-h-11 items-center justify-between gap-3 py-2 text-body">
-							<dt className="text-muted-foreground">Work time</dt>
+							<dt className="text-muted-foreground">
+								Work time{answer.hoursSupposed ? " (estimate)" : ""}
+							</dt>
 							<dd className="amount shrink-0 font-semibold">
 								{format.formatHours(answer.hoursOfLife)}
 							</dd>

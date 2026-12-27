@@ -70,7 +70,7 @@ export const categorize = (k: Kit) => {
 	return defineTool({
 		name: "categorize",
 		title: "Fix a transaction",
-		description: `Corrects one transaction (its id comes from search_transactions or get_month): its category or envelope, optionally as a rule for every future transaction from the same merchant (always), ${shown.loan ? `whether it repays the loan (${shown.loan}), ` : ""}whether it is exceptional (kept out of the running savings rate: paid leave, a bonus, a planned big purchase), their note, and which pocket a move came from when the bank line does not say (pocket: "not known" in search_transactions).${shown.loan ? " Category DEBT on money sent also counts it as a repayment of the loan." : ""} ${CONFIRM}`,
+		description: `Corrects one transaction (its id comes from search_transactions or get_month): its category or envelope, optionally as a rule for every future transaction from the same merchant (always), ${shown.repays ? `whether it repays the loan (${shown.repays}), ` : ""}whether it is exceptional (kept out of the running savings rate: paid leave, a bonus, a planned big purchase), their note, and which pocket a move came from when the bank line does not say (pocket: "not known" in search_transactions).${shown.repays ? " Category DEBT on money sent also counts it as a repayment of the loan." : ""} ${CONFIRM}`,
 		inputSchema: without(
 			{
 				transaction_id: z.string().min(1).max(200),
@@ -91,6 +91,12 @@ export const categorize = (k: Kit) => {
 					),
 				repays_loan: z.boolean().optional(),
 				exceptional: z.boolean().optional(),
+				is_pay: z
+					.boolean()
+					.optional()
+					.describe(
+						"money in, when get_overview asks if it is their pay: true, it is; false, it is something else and counts on top of the pay. Holds for this sender from now on",
+					),
 				note: z
 					.string()
 					.max(200)
@@ -107,7 +113,7 @@ export const categorize = (k: Kit) => {
 						"the pocket's name in get_plan_and_rules, for a move whose pocket the bank does not name: the pocket's balance then counts it. null: not known",
 					),
 			},
-			{ repays_loan: !shown.loan },
+			{ repays_loan: !shown.repays },
 		),
 		annotations: WRITE,
 		run: async (args) => {
@@ -124,11 +130,12 @@ export const categorize = (k: Kit) => {
 				!code &&
 				repays === undefined &&
 				args.exceptional === undefined &&
+				args.is_pay === undefined &&
 				args.note === undefined &&
 				args.pocket === undefined
 			)
 				return fail(
-					`Nothing to change: give a category or envelope, ${shown.loan ? "repays_loan, " : ""}exceptional, note or pocket.`,
+					`Nothing to change: give a category or envelope, ${shown.repays ? "repays_loan, " : ""}exceptional, is_pay, note or pocket.`,
 				);
 			let pocket: AccountRow | null = null;
 			// the pocket's role decides the category: both at once would undo one another
@@ -165,7 +172,7 @@ export const categorize = (k: Kit) => {
 					);
 					// the service counts money sent under DEBT as a repayment of the loan
 					if (
-						shown.loan &&
+						shown.repays &&
 						code === "DEBT" &&
 						tx.isDebtRepayment &&
 						repays === undefined
@@ -189,6 +196,14 @@ export const categorize = (k: Kit) => {
 						args.exceptional
 							? "marked exceptional (kept out of the running savings rate)"
 							: "no longer exceptional",
+					);
+				}
+				if (args.is_pay !== undefined) {
+					tx = await svc.sayPay({ txId, isPay: args.is_pay });
+					done.push(
+						args.is_pay
+							? "counted as their pay, like every next one from this sender"
+							: "not their pay: it counts on top of it, like every next one from this sender",
 					);
 				}
 				if (args.note !== undefined) {
@@ -257,6 +272,9 @@ export const updatePlan = (k: Kit) => {
 					`${currency} a month to repay the loan`,
 				),
 				expected_net_pay: PLAIN_AMOUNT.optional(),
+				living_a_month: AMOUNT.optional().describe(
+					"only for who has no pay to count on (it changes, or none at the moment): what an ordinary month costs them, their home included. The whole plan is shared out again from it",
+				),
 				move: z
 					.strictObject({
 						from: z.enum(ENVELOPE_IDS),
@@ -298,6 +316,7 @@ export const updatePlan = (k: Kit) => {
 			const targets =
 				args.savings_target !== undefined ||
 				args.loan_target !== undefined ||
+				args.living_a_month !== undefined ||
 				args.expected_net_pay !== undefined;
 			const vouchersAsked = args.meal_vouchers;
 			if (!lines.length && !targets && !args.move && !vouchersAsked)
@@ -463,6 +482,10 @@ export const updatePlan = (k: Kit) => {
 							args.expected_net_pay === undefined
 								? undefined
 								: toCents(args.expected_net_pay),
+						livingCents:
+							args.living_a_month === undefined
+								? undefined
+								: toCents(args.living_a_month),
 						reason: reason ?? "",
 					});
 					// groceries: the main account's line, the meal vouchers on top (get_month adds them)
@@ -493,6 +516,10 @@ export const updatePlan = (k: Kit) => {
 					if (args.loan_target !== undefined)
 						changed.push(
 							`loan ${money(base?.debtTargetCents ?? 0)} → ${money(toCents(args.loan_target))}`,
+						);
+					if (args.living_a_month !== undefined)
+						changed.push(
+							`the whole of it, shared out from ${money(toCents(args.living_a_month))} a month`,
 						);
 					if (args.expected_net_pay !== undefined)
 						changed.push(
@@ -622,7 +649,8 @@ export const updatePlan = (k: Kit) => {
 				(w, x) => (!w || x.cents < w.cents ? x : w),
 				null,
 			);
-			if (after && worst)
+			// with no pay in the plan there is nothing to share out
+			if (after && worst && versions.some((x) => x.net > 0))
 				parts.push(
 					first && worst.cents < 0
 						? `Warning: ${first.month === from ? "the plan now promises" : `from ${monthText(first.month)} the plan promises`} ${money(-first.cents)} more than the expected net pay of ${money(first.net)}${worst.month !== first.month && worst.cents < first.cents ? ` (up to ${money(-worst.cents)} from ${monthText(worst.month)})` : ""}.`
@@ -664,6 +692,7 @@ export const updatePlan = (k: Kit) => {
 
 const MANUAL_KINDS = [
 	"debt_repayment",
+	"savings",
 	"asset",
 	"income",
 	"expense",
@@ -677,10 +706,10 @@ export const recordManual = (k: Kit) => {
 	return defineTool({
 		name: "record_manual",
 		title: "Write down money in or out",
-		description: `Writes one thing down. income or expense: a line like the bank's, seen in Activity and in the month (edit_line corrects or removes it). With a bank connected, only what the bank does not see (cash already withdrawn is already counted: do not record its spending again); without one, every payment they tell you. Several lines, or a file from their bank: import_lines. ${shown.loan ? "debt_repayment: they repaid the loan outside the bank (cash). " : ""}asset: money or gold held outside the bank. expected_income or expected_expense: a one-off coming later (paid leave, a tax bill, a trip), so safe to spend and the plan see it coming; it is matched to the bank line that pays it once that line lands (the answer gives matched_transaction when it is already there). An expected item paid in cash or cancelled never gets a bank line: they clear it in the app (Settings › Bank › expected one-offs), so say that instead of waiting for the bank. Amount in ${currency}. ${CONFIRM}`,
+		description: `Writes one thing down. income or expense: a line like the bank's, seen in Activity and in the month (edit_line corrects or removes it). savings: money they moved to their own savings, which is not spent. With a bank connected, only what the bank does not see (cash already withdrawn is already counted: do not record its spending again); without one, every payment they tell you, with from_cash when it was paid with cash whose withdrawal is written. Several lines, or a file from their bank: import_lines. ${shown.repays ? `debt_repayment: they paid the loan back${shown.written ? "" : " outside the bank (cash)"}. ` : ""}asset: money or gold held outside the bank. expected_income or expected_expense: a one-off coming later (paid leave, a tax bill, a trip), so safe to spend and the plan see it coming; it is matched to the bank line that pays it once that line lands (the answer gives matched_transaction when it is already there). An expected item paid in cash or cancelled never gets a bank line: they clear it in the app (Settings › Bank › expected one-offs), so say that instead of waiting for the bank. Amount in ${currency}. ${CONFIRM}`,
 		inputSchema: {
 			kind: z.enum(
-				shown.loan
+				shown.repays
 					? MANUAL_KINDS
 					: // the same kinds, without the loan's
 						(MANUAL_KINDS.filter(
@@ -702,6 +731,12 @@ export const recordManual = (k: Kit) => {
 				.optional()
 				.describe(
 					"expense only: the envelope it belongs to, when they say it or it is clear",
+				),
+			from_cash: z
+				.boolean()
+				.optional()
+				.describe(
+					"expense only: paid with cash they took out before, a withdrawal already written here: the money left the account once",
 				),
 			note: z.string().max(300).optional(),
 			exceptional: z
@@ -767,28 +802,43 @@ export const recordManual = (k: Kit) => {
 					return fail(
 						"That date is in the future: record_manual records what happened. For something coming, use expected_income or expected_expense.",
 					);
+				const saved = args.kind === "savings";
 				const m = await svc.recordManual({
-					kind: args.kind,
+					kind: args.kind === "savings" ? "expense" : args.kind,
 					day,
 					amountCents: cents,
 					label,
+					...(saved && { category: "SAVINGS" as const }),
+					...(args.kind === "expense" && args.from_cash && { fromCash: true }),
 					envelope: args.kind === "expense" ? (args.envelope ?? null) : null,
 					note: args.note?.trim() || null,
 				});
 				const what: Record<typeof m.kind, string> = {
-					debt_repayment: `${money(cents)} repaid on the loan outside the bank`,
+					debt_repayment: `${money(cents)} repaid on the loan${shown.written ? "" : " outside the bank"}`,
 					asset: `${money(cents)} held outside the bank`,
 					income: `${money(cents)} received`,
-					expense: `${money(cents)} spent${m.envelope ? ` in ${envelopeLabel(m.envelope)}` : ""}`,
+					expense: saved
+						? `${money(cents)} moved to savings, not spent`
+						: `${money(cents)} spent${m.envelope ? ` in ${envelopeLabel(m.envelope)}` : ""}`,
 				};
 				let tail = "";
 				if (m.kind === "debt_repayment") {
 					const d = (await svc.goals()).debt;
-					tail =
-						!d || d.leftCents <= 0
-							? " The loan is fully repaid."
-							: ` ${money(d.leftCents)} left to repay.`;
+					// nobody said what is left of it: only its payment is known
+					if (d || shown.loan)
+						tail =
+							!d || d.leftCents <= 0
+								? " The loan is fully repaid."
+								: ` ${money(d.leftCents)} left to repay.`;
 				}
+				if (
+					m.kind === "income" &&
+					shown.askPayIn?.day === m.day &&
+					cents >= shown.askPayIn.from &&
+					(await svc.today()).balance?.payInDoubt
+				)
+					tail =
+						" They said what is on the account that same day: ask if this money was in it, then say_balance with pay_in_it. Until then it counts as in it.";
 				return data(
 					`Recorded: ${what[m.kind]} ${onDay(m.day)} ("${label}").${tail}`,
 					{

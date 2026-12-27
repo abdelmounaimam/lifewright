@@ -162,6 +162,37 @@ test('a question that can wait is told apart, and "I don\'t know" is an answer',
 	]);
 });
 
+test("a question that hangs on another is asked only when it is useful", () => {
+	const [goal, height, avoid] = food.questions;
+	const with_ = (a: object, b: object) => ({
+		questions: [goal, { ...height, ...a }, { ...avoid, ...b }],
+	});
+	const m = moduleSchema.parse({
+		...food,
+		...with_(
+			{ onlyIf: { question: "goal", is: ["lose", null] } },
+			{ onlyIf: { question: "heightCm" } },
+		),
+	});
+	const ids = (answers: object) =>
+		notAsked(m, { ...answers }).first.map((q) => q.id);
+	assert.deepEqual(ids({}), ["goal"]);
+	assert.deepEqual(ids({ goal: "lose" }), ["heightCm"]);
+	assert.deepEqual(ids({ goal: null }), ["heightCm"]);
+	assert.deepEqual(ids({ goal: "keep" }), []);
+	assert.deepEqual(ids({ goal: "lose", heightCm: 170 }), ["avoid"]);
+	assert.deepEqual(ids({ goal: "lose", heightCm: null }), []);
+	assert.deepEqual(ids({ goal: "keep", heightCm: 170 }), []);
+
+	assert.deepEqual(invalid(with_({ onlyIf: { question: "avoid" } }, {})), [
+		"questions.1.onlyIf.question",
+	]);
+	assert.deepEqual(
+		invalid(with_({ onlyIf: { question: "goal", is: ["nope"] } }, {})),
+		["questions.1.onlyIf.is"],
+	);
+});
+
 test("what was said is told apart from a default and from a mistake", () => {
 	const m = moduleSchema.parse(food);
 	assert.deepEqual(givenAnswers(m, { heightCm: 900 }), {

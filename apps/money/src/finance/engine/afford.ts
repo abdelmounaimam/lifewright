@@ -17,9 +17,10 @@ import {
 	takesOf,
 	timingOf,
 } from "./afford/effects";
+import { chooseOnWhatIsThere } from "./afford/lasts";
 import { buyNow, goalPays, payFromGoal, shortCaveat } from "./afford/now";
 import { saveForIt } from "./afford/savings-route";
-import { datedYes, paydayCovers, waitForPayday } from "./afford/wait";
+import { datedYes, nextMonthCovers, waitForPayday } from "./afford/wait";
 import type { Ctx } from "./context";
 import { basisOf, sourceOf } from "./written";
 
@@ -35,8 +36,12 @@ export function canIAfford(c: Ctx, q: AffordQuery): AffordAnswer {
 	const d = newDraft(x);
 	if (goalPays(x)) payFromGoal(x, d);
 	else if (!x.future) buyNow(x, d);
+	if (d.verdict === null && c.irregular) {
+		d.reasons.length = 0;
+		chooseOnWhatIsThere(x, d);
+	}
 	if (d.verdict === null) {
-		if (paydayCovers(x)) waitForPayday(x, d);
+		if (nextMonthCovers(x)) waitForPayday(x, d);
 		else saveForIt(x, d);
 		datedYes(x, d);
 	}
@@ -59,9 +64,12 @@ export function canIAfford(c: Ctx, q: AffordQuery): AffordAnswer {
 		envelope: x.env,
 		fromEnvelope: d.fromEnvelope,
 		waitUntil: d.waitUntil,
+		waitMonths: d.verdict === "wait" ? d.waitMonths : null,
+		...(d.lasts && { lasts: d.lasts }),
 		waitIsEstimate:
 			d.waitUntil !== null && (d.estimate || d.waitUntil !== x.sts.nextPayday),
 		hoursOfLife: x.hoursOfLife,
+		...(x.hoursSupposed && { hoursSupposed: true }),
 		effects,
 		takes: takesOf(x, d, t),
 		reasons: d.reasons,
@@ -71,6 +79,7 @@ export function canIAfford(c: Ctx, q: AffordQuery): AffordAnswer {
 		waitSavingsCutCents: d.verdict === "wait" ? d.savingsCut : 0,
 		savingsCutCents: t.savingsCutCents,
 		savingsCutDelays: t.delays,
+		overEnvelopeCents: d.viaSurplus ? Math.max(0, x.amount - x.envReal) : 0,
 		forNow: !x.future,
 		basis: basisOf(c),
 		source: sourceOf(c.s),

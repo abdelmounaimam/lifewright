@@ -42,7 +42,9 @@ export function shortfallPlan(c: Ctx): {
 	// (spending less does not, safe to spend counts no flexible spending), and only the ones that can
 	const envs = envelopeStatuses(c, m);
 	const pot = (id: string) => {
-		const e = envs.find((x) => x.envelope === id);
+		const e = envs.find(
+			(x) => x.envelope === id && sts.keeps.includes(x.envelope),
+		);
 		return e ? Math.max(0, donorLeft(e)) : 0;
 	};
 	const lender = c.loan;
@@ -75,7 +77,7 @@ export function shortfallPlan(c: Ctx): {
 				const covered = from.reduce((t, y) => t + y.loanCents, 0);
 				if (from.length && covered >= x)
 					return `pay ${c.say.money(x)} of ${lender}'s catch up from ${from.map((y) => `${y.event.label} (${c.say.money(y.event.amountCents)} expected ${c.say.dayAround(y.event.day, c.s.today)})`).join(" and ")} instead of from the account (the schedule asks ${c.say.money(sts.routing.loanBeyondPlan)} more than the plan)`;
-				return `pay ${c.say.money(x)} of ${lender}'s catch up after payday (the schedule asks ${c.say.money(sts.routing.loanBeyondPlan)} more than the plan)`;
+				return `pay ${c.say.money(x)} of ${lender}'s catch up after ${c.turn} (the schedule asks ${c.say.money(sts.routing.loanBeyondPlan)} more than the plan)`;
 			},
 		},
 		{
@@ -125,7 +127,7 @@ export function shortfallPlan(c: Ctx): {
 		option:
 			need <= 0
 				? `No single one covers it; together: ${combo.join(", ")}.`
-				: `${combo.length ? `Even together (${combo.join(", ")}), ${c.say.money(need)} is still missing` : `Nothing promised can be given up`}: unless a payment can wait until after payday, it comes out of ${emergencyName(c)}. Pick which one this week.`,
+				: `${combo.length ? `Even together (${combo.join(", ")}), ${c.say.money(need)} is still missing` : `Nothing promised can be given up`}: unless a payment can wait until after ${c.turn}, it comes out of ${emergencyName(c)}. Pick which one this week.`,
 	};
 }
 

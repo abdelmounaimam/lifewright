@@ -18,6 +18,7 @@ export const actions = {
 	setPocket: (data: Input<typeof api.setPocket>) => api.setPocket({ data }),
 	markDebtRepayment: (data: Input<typeof api.markDebtRepayment>) =>
 		api.markDebtRepayment({ data }),
+	sayPay: (data: Input<typeof api.sayPay>) => api.sayPay({ data }),
 	setExceptional: (data: Input<typeof api.setExceptional>) =>
 		api.setExceptional({ data }),
 	updatePlan: (data: Input<typeof api.updatePlan>) => api.updatePlan({ data }),
@@ -27,6 +28,7 @@ export const actions = {
 	editLine: (data: Input<typeof api.editLine>) => api.editLine({ data }),
 	removeLines: (ids: string[]) => api.removeLines({ data: { ids } }),
 	deleteManual: (id: string) => api.deleteManual({ data: { id } }),
+	sayBalance: (data: Input<typeof api.sayBalance>) => api.sayBalance({ data }),
 	setGoal: (data: Input<typeof api.setGoal>) => api.setGoal({ data }),
 	archiveGoal: (id: string) => api.archiveGoal({ data: { id } }),
 	addExpected: (data: Input<typeof api.addExpected>) =>

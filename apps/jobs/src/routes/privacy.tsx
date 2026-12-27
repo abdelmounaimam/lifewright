@@ -3,5 +3,12 @@ import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/privacy")({
 	head: pageHead("Privacy"),
-	component: Privacy,
+	component: () => (
+		<Privacy>
+			<p>
+				Your own computer reads the offers, and your own Claude there sorts
+				them: the offers, and the rules you gave, go to Anthropic for that.
+			</p>
+		</Privacy>
+	),
 });

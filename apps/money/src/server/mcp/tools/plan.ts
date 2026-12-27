@@ -10,6 +10,7 @@ import type {
 	Shown,
 } from "#/finance/contract";
 import { oneOffMoves, plannedLines, mealVouchersOf } from "#/finance/engine";
+import { PAY_COMES } from "#/finance/engine/rhythm";
 import { unallocatedOf } from "#/server/finance/plans";
 import { planAt } from "#/server/finance/rows";
 
@@ -175,8 +176,10 @@ export const getPlanAndRules = (k: Kit) => {
 					envelopes_total: units(envelopesTotal(p)),
 					savings_target: units(p.savingsTargetCents),
 					...(shown.loan ? { loan_target: units(p.debtTargetCents) } : {}),
-					expected_net_pay: units(p.expectedNetCents),
-					unallocated: units(unallocatedOf(p)),
+					...(!shown.noPay && {
+						expected_net_pay: units(p.expectedNetCents),
+						unallocated: units(unallocatedOf(p)),
+					}),
 					reason: clean(p.reason, 300),
 					created_at: p.createdAt,
 				};
@@ -225,10 +228,12 @@ export const getPlanAndRules = (k: Kit) => {
 				parts.push(
 					`${unset === 1 ? "1 pocket" : `${unset} pockets`} seen in the main account's moves ${unset === 1 ? "has" : "have"} no role yet: they set it in Settings (emergency fund, a goal, or spending), until then ${unset === 1 ? "it counts" : "they count"} as neither savings nor spending.`,
 				);
-			const payday =
-				settings.payday.rule === "last_business_day"
+			const { rule, rhythm } = settings.payday;
+			const payday = rhythm
+				? PAY_COMES[rhythm.every]
+				: rule === "last_business_day"
 					? "last business day of the month"
-					: `day ${settings.payday.rule} of the month`;
+					: `day ${rule} of the month`;
 			return data(parts.join(" "), {
 				current_month: now.month,
 				plan_in_force: current ? line(current, movedNow, now.month) : null,
@@ -243,6 +248,7 @@ export const getPlanAndRules = (k: Kit) => {
 				})),
 				settings: {
 					payday,
+					...(rhythm?.eachCents ? { one_pay: units(rhythm.eachCents) } : {}),
 					min_salary_for_payday: units(settings.payday.minSalaryCents),
 					buffer_kept_out_of_safe_to_spend: units(settings.bufferCents),
 					...(shown.mealVouchers

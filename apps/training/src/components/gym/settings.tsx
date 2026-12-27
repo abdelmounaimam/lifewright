@@ -37,7 +37,7 @@ import { planOf } from "#/gym/types";
 import { useCoach } from "#/lib/coach";
 
 function syncText(sync: SyncState, localOk: boolean) {
-	if (!localOk) return "Not saved on this phone";
+	if (!localOk) return "Not saved on this device";
 	switch (sync) {
 		case "auth":
 			return "Signed out";
@@ -46,7 +46,7 @@ function syncText(sync: SyncState, localOk: boolean) {
 		case "saved":
 			return "Up to date";
 		case "offline":
-			return "Offline, saved on this phone";
+			return "Offline, saved on this device";
 		case "error":
 			return "Not uploaded yet";
 		default:
@@ -91,7 +91,7 @@ function SyncCard() {
 	return (
 		<SettingsCard
 			title="Sync"
-			footer="Every set is saved on this phone first, then copied to the server, so the gym’s signal never loses one."
+			footer="Every set is saved on this device first, then in the app, so a bad signal at the gym never loses one."
 		>
 			<SettingsRow
 				icon={CloudIcon}
@@ -131,7 +131,7 @@ function CoachCard() {
 				title="Coach"
 				footer={
 					held
-						? `Answers come only from what the app holds of ${name}. They have no part in this app. It can make mistakes, and is not medical advice. Your chats stay on this phone.`
+						? `Answers come only from what the app holds of ${name}. They have no part in this app. It can make mistakes, and is not medical advice.`
 						: "The app holds nobody’s words yet, so no advice is said to come from someone."
 				}
 			>

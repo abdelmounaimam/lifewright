@@ -15,6 +15,8 @@ import type {
 } from "#/bank/types";
 import type { MoneyStyle } from "#/lib/money";
 
+import { isIrregular } from "./engine/rhythm";
+
 export type Cents = number;
 export type Day = string; // YYYY-MM-DD
 /** A budget month, payday to the day before the next payday, named after the calendar month most of
@@ -159,6 +161,11 @@ export interface TxRow extends BankTransaction {
 	isSalary: boolean;
 	/** money sent to repay the loan (matched by settings.loan.matchers or set by hand) */
 	isDebtRepayment: boolean;
+	/** they said themselves whether it repays the loan */
+	debtUserSet?: boolean;
+	/** when a line that came from no bank was written: what was said to be on the account that day may hold
+	 * it already */
+	writtenAt?: string;
 }
 
 export interface DailyBalance {
@@ -192,16 +199,53 @@ export interface PlanVersion {
 
 export type NisabBasis = "silver" | "gold";
 
+/** Without a bank: what they said was on the account they pay from. The figures start from the latest. */
+export interface ToldBalance {
+	cents: Cents;
+	/** the day it was on the account, and when they said it */
+	day: Day;
+	at: string;
+	/** what had still to leave it before the next pay (no pay to come: before the month ends); null: they do
+	 * not know */
+	toLeaveCents: Cents | null;
+	/** said on a pay day or just after it: was that pay in it? Absent: nobody said, and it is taken as in it,
+	 * the lower figure */
+	payIn?: boolean;
+	/** charges that did not leave on their day since, as they said when they were asked (charges.ts) */
+	notLeft?: { what: string; day: Day }[];
+}
+
 export interface Settings {
+	/** the first one is the day the app started to count for them */
+	balances?: ToldBalance[];
+	/** What the plan does not say of their home. `guessed`: its amount is an estimate of ours, nobody told it.
+	 * `day`: the day of the month it leaves, when they said it; a line that was written says it better. */
+	home?: { guessed?: boolean; day?: number | null };
 	payday: {
 		/** day of month (1..31) or the last business day */
 		rule: number | "last_business_day";
+		/** A pay that does not come once a month. The month then starts on the 1st, and `rule` says nothing.
+		 * Absent: once a month, on `rule`, and that day opens the month. */
+		rhythm?: {
+			/** month: once a month, the day is not known. changes: neither the day nor the amount.
+			 * none: no pay at the moment */
+			every: "two_weeks" | "week" | "twice" | "month" | "changes" | "none";
+			/** two_weeks, week: a day it came, the others are counted from it */
+			from?: Day | null;
+			/** twice: its two days of the month (31: the last one) */
+			days?: [number, number] | null;
+			/** what one pay brings, for who told it that way */
+			eachCents?: Cents | null;
+		} | null;
 		/** salary below this is not a payday (avoids refunds starting a month) */
 		minSalaryCents: Cents;
 		employerHints: string[]; // who pays, as the bank writes it. Empty: any regular pay large enough
+		/** who sent money that is not their pay, as they said when they were asked (merchantKey) */
+		notPay?: string[];
+		/** no pay is waited for up to this day: they said the last one did not come, or changed its day */
+		settledDay?: Day | null;
 	};
-	/** the day the app started to count for them: without a bank, a month begun before it is not all theirs
-	 * to spend */
+	/** the day the app started to count for them */
 	writtenSince?: Day;
 	bufferCents: Cents; // kept out of safe-to-spend, default 10000
 	mealVouchersMonthlyCents: Cents; // meal vouchers, counted in income and in groceries (spent on the separate card)
@@ -219,6 +263,8 @@ export interface Settings {
 		/** the schedule agreed, month by month */
 		plan: { month: MonthKey; amountCents: Cents }[];
 		matchers: string[]; // names or IBAN fragments that identify a repayment transfer
+		/** what goes back each month while nobody knows what is left of it (it is then paid from the bills line) */
+		monthlyCents?: Cents;
 	};
 	/** The person's own rules, off for someone who did not ask for them. */
 	rules: {
@@ -301,7 +347,8 @@ export interface ImportInput {
 		/** signed, as on the bank's statement: negative is money out */
 		amountCents: Cents;
 		label: string;
-		/** left out: the app sorts the line as it sorts the bank's */
+		/** as the assistant knows the shop: above the app's own guess, under the person's rules, and kept
+		 * for the next file. Left out: the app sorts the line as it sorts the bank's */
 		category?: CategoryCode | null;
 		note?: string | null;
 	}[];
@@ -309,6 +356,45 @@ export interface ImportInput {
 	dryRun?: boolean;
 	/** write the ones that look like a line already here too */
 	addSimilar?: boolean;
+	/** write the lines given even when the very same day, amount and words are here: another payment */
+	addSame?: boolean;
+	/** the balance the file ends with, and its day: said as they would say it */
+	balance?: { cents: Cents; day: Day };
+}
+
+/** What is on the account they pay from, as they say it. */
+export interface SayBalanceInput {
+	/** below zero when it is. Left out: the last one they told, to say more about it */
+	cents?: Cents;
+	/** today when left out */
+	day?: Day;
+	/** what must still leave before the next pay, for who says it; null: worked out from what they told and
+	 * wrote. Left out: what they said before, less what left since */
+	toLeaveCents?: Cents | null;
+	/** the pay of that day or the days just before: in it, or still to come */
+	payIn?: boolean;
+	/** the day of the month their home leaves */
+	homeDay?: number;
+	/** a charge that did not leave on its day, since the last balance: it is no longer taken off */
+	notLeft?: { what: string; day: Day };
+}
+
+/** Who said the category of a shop: a rule of the person, the assistant now or in an earlier file, the
+ * app's own guess, or nobody. */
+export type SortedBy =
+	| "person"
+	| "assistant"
+	| "remembered"
+	| "guess"
+	| "nobody";
+
+export interface SortedShop {
+	merchant: string;
+	count: number;
+	/** signed */
+	cents: Cents;
+	category: CategoryCode;
+	by: SortedBy;
 }
 
 /** A line of the file with the amount and the days of another one: likely the same payment. */
@@ -326,12 +412,20 @@ export interface ImportResult {
 	newCount: number;
 	/** the very same line, from the same file read before */
 	knownCount: number;
+	/** those: two equal payments of one day look like one file read twice */
+	known: SimilarLine[];
 	similar: SimilarLine[];
+	/** the new ones by shop and category, those nobody sorted first */
+	shops: SortedShop[];
 	/** of the new ones */
 	inCents: Cents;
 	outCents: Cents;
 	from: Day;
 	to: Day;
+	/** the balance of the file that counts from now on */
+	balance: ToldBalance | null;
+	/** lines of the day they said their balance: taken as already in it, so the balance is asked again */
+	askBalance: boolean;
 }
 
 /** One payment the person wrote and their bank brought too. */
@@ -388,6 +482,8 @@ export interface Snapshot {
 	style: MoneyStyle;
 	/** ISO 3166: which days are bank holidays, when a payday falls on one */
 	country: string;
+	/** the first day of their week: 1 is Monday, 7 Sunday */
+	weekStartsOn: number;
 	/** none: no bank, only what the person told and wrote */
 	provider: ProviderKind;
 	consent: Consent;
@@ -433,7 +529,30 @@ export interface NudgeAction {
 	/** or a mutation the UI can run directly */
 	mutation?:
 		| { type: "dismiss"; key: string }
-		| { type: "categorize"; txId: string; category: CategoryCode }
+		/** always: every next line of who was paid too */
+		| {
+				type: "categorize";
+				txId: string;
+				category: CategoryCode;
+				always?: boolean;
+		  }
+		| { type: "repays_loan"; txId: string; repays: boolean }
+		| { type: "is_pay"; txId: string; isPay: boolean }
+		/** the pay told for that day: written, or no longer waited for */
+		| { type: "pay_came"; day: Day; amountCents: Cents; came: boolean }
+		/** the pay of these days, against the last balance they told */
+		| { type: "pay_in_balance"; payIn: boolean }
+		/** a charge of that day: written, or null, it did not leave */
+		| {
+				type: "charge_left";
+				what: string;
+				day: Day;
+				left: {
+					amountCents: Cents;
+					label: string;
+					category: CategoryCode;
+				} | null;
+		  }
 		| {
 				type: "move_budget";
 				from: EnvelopeId;
@@ -471,20 +590,55 @@ export type MoneySource = "bank" | "demo" | "written";
 export interface TodayView {
 	month: MonthKey;
 	monthStart: Day;
+	/** the day the next month starts: the next pay day, or the 1st for who is not paid once a month */
 	nextPayday: Day;
+	/** the pay opens the month. `next`: the true day of the next pay, null when nobody said it. `about`: then,
+	 * the day the money has to last to when it is not the end of the month, about a month after the last pay */
+	pay: { opensMonth: boolean; next: Day | null; about?: Day };
 	daysLeft: number; // until next payday, today included
 	safeToSpend: {
 		periodCents: Cents;
 		perDayCents: Cents;
-		weekCents: Cents; // until Sunday
+		weekCents: Cents; // until weekEnd
+		/** the last day of the week, as their profile starts it */
+		weekEnd: Day;
 		paceCents: Cents; // planned flexible per day
+		/** never "good" while the month is over its plan (overPlanCents) */
 		status: StatusLevel;
+		/** how much more than its plan the month has spent, as Month says it in red; 0 when under */
+		overPlanCents: Cents;
 		/** the arithmetic, for "how is this computed?" */
 		breakdown: { label: string; amountCents: Cents }[];
 		/** the month is short: below zero while the month's pay is not awaited (engine isShort). The move
 		 * rule reads it (no reserved pot pays for another envelope). Always set by the engine. */
 		short?: boolean;
+		/** without a bank: a charge they told had to leave the account and no line says it. It is taken off, and
+		 * the figure is an estimate until a balance is said */
+		estimate?: boolean;
+		/** nobody wrote for this many days (more than a week): their usual spending is taken off */
+		daysAway?: number;
+		/** they did not say what must still leave the account: the charges they told stand for it */
+		chargesGuessed?: boolean;
 	};
+	/** without a bank: what the sheet that says the balance starts from */
+	balance?: {
+		/** what is on the account now, by their word and what was written since */
+		thereCents: Cents;
+		/** what must still leave before the next pay: as they said, less what left since, or what they told and
+		 * their lines show */
+		toLeaveCents: Cents;
+		/** where that comes from: "700 said on 3 March, nothing written since", or which charges it is */
+		toLeaveFrom: string;
+		/** they said it, for before the next pay */
+		toLeaveSaid: boolean;
+		/** the pay day a balance said today may hold or not, and no line says; null: nothing to ask */
+		payDay: Day | null;
+		/** the last balance was said without that answer: the pay is taken as in it */
+		payInDoubt: boolean;
+	};
+	/** no pay to come: the day the money there lasts to on this plan, null when it is years away. Absent for
+	 * who has a pay, and while nothing says what they live on */
+	lastsUntil?: Day | null;
 	/** savings_rate (projected), emergency_months, debt_left or net_worth; without a bank only what is known */
 	stars: Metric[];
 	nudges: Nudge[]; // at most 3, by severity, wins included when no alert
@@ -493,13 +647,16 @@ export interface TodayView {
 	/** the demo bank: nobody's real money */
 	isDemo: boolean;
 	source: MoneySource;
-	/** without a bank and without a pay there is no figure to give: the breakdown is then empty */
-	needsPay: boolean;
+	/** without a bank, and until they say what is on the account, there is no figure to give: the breakdown is
+	 * then empty */
+	needsBalance: boolean;
 	/** what the person wrote or gave from a file this month: how many lines, the last day of one, and those
 	 * of today */
 	written: {
 		count: number;
 		lastDay: Day | null;
+		/** the last day they said a balance or wrote a line, of any month */
+		lastWord: Day | null;
 		/** nothing was ever written, this month or before */
 		never: boolean;
 		today: Pick<
@@ -512,8 +669,15 @@ export interface TodayView {
 			| "category"
 		>[];
 	};
-	/** what the plan of the month starts from: 0 when it was never said */
-	told: { payCents: Cents; homeCents: Cents };
+	/** what the plan of the month starts from: 0 when it was never said. irregular: money comes when it comes,
+	 * no pay is expected, and living is what they live on in a month. planned: a pay, or that, is known */
+	told: {
+		payCents: Cents;
+		homeCents: Cents;
+		livingCents: Cents;
+		irregular: boolean;
+		planned: boolean;
+	};
 	/** money in other currencies this month, in no figure here: a sentence, null when there is none */
 	leftOut: string | null;
 }
@@ -565,6 +729,8 @@ export interface MonthView {
 	start: Day;
 	end: Day; // day before next payday (expected)
 	isCurrent: boolean;
+	/** it goes from one pay day to the next; false: from the 1st to its last day */
+	byPay: boolean;
 	/** the current month is short (safe to spend below zero): the move rule then lets no reserved pot
 	 * (Unexpected, the family pot, Giving) pay for another envelope, and the envelopes' coverFrom already
 	 * follows it. Always false for another month. Always set by the engine. */
@@ -595,6 +761,9 @@ export interface MonthView {
 	/** merchant names (bank text, untrusted) quoted in `explanation`. Always set by the engine. */
 	explanationUntrusted?: string[];
 	toReview: number; // uncategorised or low-confidence transactions
+	/** without a bank: what two balances they told show and no line says. Money out, or in when below zero;
+	 * it is in `flow` too. Absent when there is none. */
+	notWrittenCents?: Cents;
 	/** money in other currencies this month, in no figure here: a sentence, null when there is none */
 	leftOut: string | null;
 	plan: PlanVersion;
@@ -708,6 +877,8 @@ export interface HistoryPoint {
 
 export interface ReviewView {
 	month: MonthKey; // the month being reviewed (last closed, or current if asked)
+	/** the months go from one pay day to the next */
+	byPay: boolean;
 	/** without a bank, nothing was written of this month: there is nothing to look back on */
 	unwritten?: boolean;
 	verdict: { status: StatusLevel; sentence: string };
@@ -753,7 +924,8 @@ export interface WeeklyCheckin {
 export type AffordVerdict =
 	| "yes"
 	| "yes_from_envelope" // fits if it comes out of another envelope
-	| "wait" // fits after a date (payday, goal reached)
+	| "wait" // fits after a date (payday, goal reached), or after some months of saving when none is sure
+	| "choice" // no pay to come: the money is there, over the month's plan, and it then lasts less long
 	| "no"; // only by touching the emergency fund
 
 export interface AffordAnswer {
@@ -762,9 +934,15 @@ export interface AffordAnswer {
 	envelope: EnvelopeId | null;
 	fromEnvelope: EnvelopeId | null;
 	waitUntil: Day | null;
+	/** a wait nothing can put a day on: how many months of setting `aMonthCents` aside for it */
+	waitMonths?: { months: number; aMonthCents: Cents } | null;
+	/** choice: until when the money there lasts on the plan, without the purchase and with it (null: years) */
+	lasts?: { before: Day | null; after: Day | null };
 	/** the wait date comes from the savings projection (not from payday): an estimate */
 	waitIsEstimate?: boolean;
 	hoursOfLife: number;
+	/** nobody said what an hour of theirs is worth: 160 hours a month are supposed */
+	hoursSupposed?: boolean;
 	/** yes_from_envelope: every other envelope the purchase takes from this month, in order, and how much
 	 * (the envelope's own part is the amount minus these). A dated yes that leans on next month's other
 	 * envelopes or on a smaller savings transfer this month: those parts, "savings" for the transfer, each
@@ -807,6 +985,9 @@ export interface AffordAnswer {
 	savingsCutDelays?: string | null;
 	/** the purchase is for the current budget month (not a later date) */
 	forNow?: boolean;
+	/** a yes that safe to spend pays, not the envelope: how far over its plan the envelope ends, 0 when it
+	 * holds the price. Never said as "it fits in the envelope". Always set by the engine. */
+	overEnvelopeCents?: Cents;
 	/** what the answer rests on when it is not their bank: the demo, or what they told and wrote. Always set
 	 * by the engine. */
 	basis?: string | null;
@@ -841,20 +1022,42 @@ export interface TransactionPage {
 export interface Shown {
 	/** the name of the loan as it reads in a sentence; null: no loan */
 	loan: string | null;
+	/** who a repayment goes to, as it reads in a sentence. Said as soon as a payment is known, before what is left
+	 * of it: null, no loan */
+	repays: string | null;
 	zakat: boolean;
 	interestFree: boolean;
 	mealVouchers: boolean;
+	/** no bank is connected: the lines are theirs to write */
+	written?: boolean;
+	/** no pay to count on: none is asked, expected nor shared */
+	noPay?: boolean;
+	/** the day of their last balance, while nobody said if the pay is in it. Money in of that day worth `from` or
+	 * more may be that pay: it is asked while it is written */
+	askPayIn?: { day: Day; from: Cents };
 }
 
 export function shownFor(s: Settings): Shown {
+	const name = s.loan.name.trim();
+	const loan = name && s.loan.initialCents > 0 ? name : null;
+	const last = (s.balances ?? []).reduce<ToldBalance | null>(
+		(a, b) => (a && a.day > b.day ? a : b),
+		null,
+	);
 	return {
-		loan:
-			s.loan.name.trim() && s.loan.initialCents > 0 ? s.loan.name.trim() : null,
+		loan,
+		repays: loan ?? (s.loan.monthlyCents ? name || "your loan" : null),
 		zakat: s.rules.zakat,
 		interestFree: s.rules.interestFree,
 		mealVouchers:
 			s.mealVouchersMonthlyCents > 0 ||
 			Object.values(s.mealVouchersByMonth ?? {}).some((c) => c > 0),
+		...(isIrregular(s.payday.rhythm)
+			? { noPay: true }
+			: last &&
+				last.payIn === undefined && {
+					askPayIn: { day: last.day, from: s.payday.minSalaryCents },
+				}),
 	};
 }
 
@@ -923,6 +1126,8 @@ export interface FinanceService {
 		txId: string;
 		isDebtRepayment: boolean;
 	}): Promise<TxRow>;
+	/** Money in that may be their pay: what they answer holds for this sender from now on. */
+	sayPay(input: { txId: string; isPay: boolean }): Promise<TxRow>;
 	setExceptional(input: { txId: string; exceptional: boolean }): Promise<TxRow>;
 	updatePlan(input: {
 		fromMonth: MonthKey;
@@ -930,6 +1135,9 @@ export interface FinanceService {
 		savingsTargetCents?: Cents;
 		debtTargetCents?: Cents;
 		expectedNetCents?: Cents;
+		/** no pay to count on: what an ordinary month costs them, the home included. The plan is shared out
+		 * from it */
+		livingCents?: Cents;
 		reason: string;
 	}): Promise<PlanVersion>;
 	moveBudget(input: {
@@ -941,7 +1149,11 @@ export interface FinanceService {
 	/** An income or an expense becomes a line of Activity, on no account; the others are kept apart. The
 	 * category is more precise than the envelope. */
 	recordManual(
-		input: Omit<ManualEntry, "id"> & { category?: CategoryCode | null },
+		input: Omit<ManualEntry, "id"> & {
+			category?: CategoryCode | null;
+			/** an expense paid with cash taken out before: the account already lost it */
+			fromCash?: boolean;
+		},
 	): Promise<ManualEntry>;
 	deleteManual(id: string): Promise<void>;
 	/** The three below touch only lines that were written here, never one of the bank. */
@@ -949,6 +1161,8 @@ export interface FinanceService {
 	/** how many went */
 	removeLines(input: { ids: string[] }): Promise<number>;
 	importLines(input: ImportInput): Promise<ImportResult>;
+	/** Without a bank: the figures start from it. */
+	sayBalance(input: SayBalanceInput): Promise<ToldBalance>;
 	setGoal(
 		input: Partial<Goal> & { name: string; targetCents: Cents; kind: GoalKind },
 	): Promise<Goal>;

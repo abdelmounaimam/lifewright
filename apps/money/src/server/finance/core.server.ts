@@ -2,6 +2,8 @@
 // tests pass a stub). Reads load a snapshot (cached a few seconds per owner) and ask the engine; writes
 // are validated with zod, scoped to the owner, and drop the cached snapshot.
 
+import { isDeepStrictEqual } from "node:util";
+
 import { dayIn } from "@lifewright/app/dates";
 import type { Notify } from "@lifewright/app/server";
 import {
@@ -21,6 +23,7 @@ import { categorize, isInternalCategory } from "#/bank/categorize";
 import { merchantKey } from "#/bank/merchant";
 import { isDerivedPocket, isPocketMove, takesPocket } from "#/bank/pockets";
 import type { PsuContext } from "#/bank/types";
+import { isWritten } from "#/bank/written";
 import {
 	finAccounts,
 	finExpectedEvents,
@@ -42,7 +45,10 @@ import type {
 	TransactionPage,
 	TxRow,
 } from "#/finance/contract";
+import { minSalaryOf } from "#/finance/defaults";
+import { matchesLoan } from "#/finance/engine/ledger";
 
+import { sayBalance } from "./balance.server";
 import { bankMessage, providerKind, providerKindFor } from "./bank.server";
 import { FinanceError } from "./errors";
 import { inTx, type Me } from "./me";
@@ -50,10 +56,16 @@ import { closeMonths, type NotifyDeps, pushNudges } from "./notify.server";
 import { type PlanWriter, writeMove, writePlan } from "./plan-writes.server";
 import { syncPockets } from "./pockets.server";
 import { toAccountRow, toExpected, toGoal, toManual, toTxRow } from "./rows";
-import { linkGoalsToPockets, startFromPay } from "./seed.server";
+import {
+	linkGoalsToPockets,
+	planOfLiving,
+	startFromPay,
+	toldHome,
+} from "./seed.server";
 import { loadSettings, loadSnapshot } from "./snapshot.server";
 import {
 	lastRun,
+	learnedOf,
 	matchExpected,
 	overridesOf,
 	reflag,
@@ -225,11 +237,11 @@ export function createFinanceService(
 		async canIAfford(raw) {
 			const q = v.affordQuery.parse(raw);
 			const s = await snap();
-			// no bank and no pay told: a verdict would be invented
-			if (engine.today(s).needsPay)
+			// no bank and no balance told: a verdict would be invented
+			if (engine.today(s).needsBalance)
 				throw new FinanceError(
 					"invalid",
-					"Your pay is not known here yet, so nothing can tell what you can afford. Say it on Today: what lands on your account each month, and on which day.",
+					"What is on your account is not known here yet, so nothing can tell what you can afford. Say on Today what is there right now.",
 				);
 			return engine.canIAfford(s, q);
 		},
@@ -344,7 +356,11 @@ export function createFinanceService(
 					.values({ owner, merchantKey: key, category: input.category })
 					.onConflictDoUpdate({
 						target: [finMerchantRules.owner, finMerchantRules.merchantKey],
-						set: { category: input.category, createdAt: new Date() },
+						set: {
+							category: input.category,
+							source: "person",
+							createdAt: new Date(),
+						},
 					});
 				// the past lines of that merchant they never touched follow the rule
 				await db
@@ -426,6 +442,47 @@ export function createFinanceService(
 			return done(toTxRow(await txRow(me, input.txId)));
 		},
 
+		async sayPay(raw) {
+			const input = v.sayPayInput.parse(raw);
+			const row = await txRow(me, input.txId);
+			if (row.amountCents <= 0)
+				throw new FinanceError("invalid", "A pay is money that comes in.");
+			const key = row.merchantKey || merchantKey(row.merchant);
+			if (NO_RULE_KEYS.has(key)) {
+				if (input.isPay)
+					throw new FinanceError(
+						"invalid",
+						"This line does not say who sent it. Write the word pay in it, and it counts as one.",
+					);
+				return service.setExceptional({ txId: row.id, exceptional: true });
+			}
+			if (row.category !== "INCOME")
+				await db
+					.update(finTransactions)
+					.set({
+						category: "INCOME",
+						confidence: 1,
+						userCategorized: true,
+						internalTransfer: false,
+						updatedAt: new Date(),
+					})
+					.where(
+						and(
+							eq(finTransactions.owner, owner),
+							eq(finTransactions.id, row.id),
+						),
+					);
+			const { payday } = await loadSettings(me);
+			const pays = payday.employerHints.filter((h) => merchantKey(h) !== key);
+			const others = (payday.notPay ?? []).filter((x) => x !== key);
+			await service.updateSettings({
+				payday: input.isPay
+					? { employerHints: [...pays, row.merchant], notPay: others }
+					: { employerHints: pays, notPay: [...others, key] },
+			});
+			return toTxRow(await txRow(me, row.id));
+		},
+
 		async setExceptional(raw) {
 			const input = v.setExceptionalInput.parse(raw);
 			await txRow(me, input.txId);
@@ -466,6 +523,7 @@ export function createFinanceService(
 				const c = categorize(
 					{ ...row, mcc: row.mcc ?? undefined },
 					await overridesOf(me),
+					await learnedOf(me),
 				);
 				category = c.category === "DEBT" ? "OTHER" : c.category;
 				confidence = c.category === "DEBT" ? 0 : c.confidence;
@@ -484,21 +542,46 @@ export function createFinanceService(
 				.where(
 					and(eq(finTransactions.owner, owner), eq(finTransactions.id, row.id)),
 				);
+			// a file says the lender its own way: said once, it is known from then on
+			if (input.isDebtRepayment && isWritten(row)) {
+				const { loan } = await loadSettings(me);
+				if (!matchesLoan({ ...row, mcc: undefined }, { loan }))
+					await service.updateSettings({
+						loan: {
+							matchers: [...loan.matchers, row.merchant.slice(0, 80)].slice(
+								-20,
+							),
+						},
+					});
+			}
 			return done(toTxRow(await txRow(me, row.id)));
 		},
 
 		// ---- plan (plan-writes.server.ts)
 		async updatePlan(raw) {
-			const input = v.updatePlanInput.parse(raw);
+			const { livingCents, ...input } = v.updatePlanInput.parse(raw);
 			await snap(); // seeds when needed
+			const today = dayIn(me.timeZone, now());
 			const first = await db.transaction((t) =>
 				startFromPay(
 					inTx(me, t),
-					{ payCents: input.expectedNetCents, lines: input.lines },
-					dayIn(me.timeZone, now()),
+					{
+						payCents: input.expectedNetCents,
+						livingCents,
+						lines: input.lines,
+					},
+					today,
 				),
 			);
-			if (!first) return done(await writePlan(writer, raw));
+			await toldHome(me, input.lines);
+			if (!first)
+				return done(
+					await writePlan(writer, {
+						...input,
+						...(livingCents &&
+							(await planOfLiving(me, livingCents, today, input.lines))),
+					}),
+				);
 			done(null);
 			const s = await snap();
 			return engine.planFor(s, engine.monthOf(s, s.today).month);
@@ -507,11 +590,13 @@ export function createFinanceService(
 
 		// ---- manual entries, goals, expected events
 		async recordManual(raw) {
-			const { category, ...input } = v.manualInput.parse(raw);
+			const { category, fromCash, ...input } = v.manualInput.parse(raw);
 			const { kind } = input;
 			if (kind === "income" || kind === "expense") {
 				await snap(); // seeds when needed: the line is sorted by their settings
-				return done(await writeLine(me, { ...input, kind, category }, now()));
+				return done(
+					await writeLine(me, { ...input, kind, category, fromCash }, now()),
+				);
 			}
 			const [row] = await db
 				.insert(finManualEntries)
@@ -547,6 +632,12 @@ export function createFinanceService(
 			const input = v.importInput.parse(raw);
 			await snap(); // seeds when needed: the lines are sorted by their settings
 			return done(await importLines(me, input, now()));
+		},
+
+		async sayBalance(raw) {
+			const input = v.sayBalanceInput.parse(raw);
+			await snap(); // seeds when needed
+			return done(await sayBalance(me, input, now()));
 		},
 
 		async setGoal(raw) {
@@ -754,6 +845,8 @@ export function createFinanceService(
 
 		async updateSettings(raw) {
 			const patch = v.settingsPatch.parse(raw ?? {});
+			// a day of the month is a pay that comes once a month, unless they say how it comes
+			if (patch.payday?.rule !== undefined) patch.payday.rhythm ??= null;
 			await snap(); // seeds when needed
 			const next = await db.transaction(async (t) => {
 				const my = inTx(me, t);
@@ -762,6 +855,20 @@ export function createFinanceService(
 				const next = v.settingsSchema.parse(
 					deepMerge(current, patch),
 				) as Settings;
+				// a pay every two weeks is half of one a month: what tells it from a refund follows
+				const { minSalaryCents, rhythm } = next.payday;
+				if (
+					minSalaryCents === current.payday.minSalaryCents &&
+					!isDeepStrictEqual(rhythm ?? null, current.payday.rhythm ?? null)
+				) {
+					const s = await loadSnapshot(my, { now: now() });
+					next.payday.minSalaryCents = minSalaryOf(
+						engine.planFor(s, engine.monthOf(s, s.today).month)
+							.expectedNetCents || null,
+						rhythm,
+						me.subject.currency,
+					);
+				}
 				await q
 					.update(finSettings)
 					.set({ value: next, updatedAt: new Date() })

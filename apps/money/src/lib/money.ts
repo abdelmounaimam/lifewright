@@ -40,9 +40,19 @@ export type MoneyOptions = {
 };
 
 /** How many digits the smallest unit takes: 2 for most, 0 for the yen, 3 for the Kuwaiti dinar. */
-export const currencyDigits = (currency: string): number =>
-	new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-		.maximumFractionDigits ?? 2;
+export function currencyDigits(currency: string): number {
+	let n = digitsOf.get(currency);
+	if (n === undefined) {
+		n =
+			new Intl.NumberFormat("en", {
+				style: "currency",
+				currency,
+			}).resolvedOptions().maximumFractionDigits ?? 2;
+		digitsOf.set(currency, n);
+	}
+	return n;
+}
+const digitsOf = new Map<string, number>();
 
 /** An amount in whole units ("1850.5" pounds) to the smallest unit. */
 export const toCents = (amount: number, currency: string): number =>
@@ -257,12 +267,23 @@ function build(style: MoneyStyle) {
 				})
 			: text;
 
+	// kept: a new Intl format costs more than all the sums of a screen
+	const dates = new Map<string, Intl.DateTimeFormat>();
+	const df = (o: Intl.DateTimeFormatOptions) => {
+		const key = JSON.stringify(o);
+		let f = dates.get(key);
+		if (!f) {
+			f = new Intl.DateTimeFormat(words, { ...o, timeZone: "UTC" });
+			dates.set(key, f);
+		}
+		return f;
+	};
 	const date = (day: string, o: Intl.DateTimeFormatOptions) => {
 		const d = dayDate(day);
 		return Number.isNaN(d.getTime())
 			? day
 			: // three letters for every month: "Sep", where British English writes "Sept"
-				new Intl.DateTimeFormat(words, { ...o, timeZone: "UTC" })
+				df(o)
 					.format(d)
 					.replace(/\bSept\b/, "Sep");
 	};

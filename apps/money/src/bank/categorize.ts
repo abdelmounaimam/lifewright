@@ -4,7 +4,7 @@
 // Refunds keep the merchant's category (a positive amount nets the spending down) instead of
 // counting as income: a returned parcel is less shopping, not more pay.
 
-import { cleanMerchant, merchantKey } from "./merchant";
+import { cleanMerchant, isRefund, merchantKey } from "./merchant";
 import { isPocketMove, pocketMoveCategory } from "./pockets";
 import type { BankTransaction } from "./types";
 
@@ -131,6 +131,14 @@ export interface CategoryResult {
 /** merchantKey(merchant) -> category, set by the user from the UI. */
 export type CategoryOverrides = Record<string, CategoryCode>;
 
+/** What is known of the merchants besides the person's own rules. */
+export interface Learned {
+	/** what their assistant said of a shop when it read a file: above the words below, under the person */
+	said?: CategoryOverrides;
+	/** the shops they paid, and how much: money that comes back from one goes where it was spent */
+	paid?: Record<string, { category: CategoryCode; cents: number }>;
+}
+
 type Tx = Pick<
 	BankTransaction,
 	"description" | "amountCents" | "internalTransfer"
@@ -139,6 +147,35 @@ type Tx = Pick<
 		Pick<BankTransaction, "merchant" | "counterparty" | "mcc" | "currency">
 	>;
 
+const INCOME_WORDS =
+	/\b(salary|payroll|wages?|salaire|paie|gehalt|lohn|nomina|stipendio|interessement|indemnite|solde de tout compte|conges payes|invoice|facture|rechnung|tax refund|tax rebate|hmrc)\b/;
+
+/**
+ * The names seen most on the statements of a few countries that no word gives away. Only a first guess, and
+ * a short list on purpose: the assistant knows the shops of the world and sorts the rest (import_lines).
+ */
+const BIG_NAMES: [RegExp, CategoryCode][] = [
+	[
+		/\bmaxi\b|provigo|\bmetro (plus|inc|cash|ontario)\b|\biga\b|loblaws?|no frills|sobeys|super c\b|kroger|publix|safeway|wegmans|kaufland|penny markt|eroski|consum\b/,
+		"GROCERIES",
+	],
+	[
+		/tim hortons?|skip ?the ?dishes|grubhub|dunkin|chipotle|\bwendy s\b|taco bell|nando s|wagamama|glovo|telepizza/,
+		"EATING_OUT",
+	],
+	[
+		/\b(stm|ttc|bixi|ratp|mta|bvg|renfe|cabify|petro canada|via rail)\b/,
+		"TRANSPORT",
+	],
+	[/pharmaprix|shoppers drug mart|jean coutu|walgreens|\bcvs\b/, "HEALTH"],
+	[
+		/dollarama|canadian tire|\bsimons\b|\btarget\b|best buy|mediamarkt|rossmann|el corte ingles/,
+		"SHOPPING",
+	],
+	[/econofitness|goodlife|fizz mobile|koodo|verizon/, "SUBSCRIPTIONS"],
+	[/hydro quebec|con edison|vattenfall|iberdrola|endesa/, "HOUSING"],
+];
+
 /**
  * Keyword rules on "merchant description counterparty", without accents and lowercase. First match wins.
  * Words and shops of several countries, English and French first: what no word says is left to the
@@ -146,10 +183,7 @@ type Tx = Pick<
  */
 const KEYWORD_RULES: [RegExp, CategoryCode][] = [
 	// money in
-	[
-		/\b(salary|payroll|wages?|salaire|paie|gehalt|lohn|nomina|stipendio|interessement|indemnite|solde de tout compte|conges payes|invoice|facture|rechnung|tax refund|tax rebate|hmrc)\b/,
-		"INCOME",
-	],
+	[INCOME_WORDS, "INCOME"],
 	// debt and family before generic transfer words
 	[
 		/\bloan (re)?payment\b|\brepay(ing|ment)? .*\bloan\b|\brepayment\b|remboursement pret|remb\.? pret/,
@@ -177,7 +211,7 @@ const KEYWORD_RULES: [RegExp, CategoryCode][] = [
 	],
 	// food
 	[
-		/uber eats|deliveroo|just eat|doordash|lieferando|mcdonald|burger king|\bkfc\b|o tacos|starbucks|costa coffee|\bgreggs\b|\bpret a manger\b|five guys|subway|\bpaul\b|brioche doree|columbus|\bbakery\b|boulangerie|patisserie|backerei|kebab|pizza|sushi|noodle|burger|restaurant|brasserie|\bcafe\b|\bcoffee\b|snack|bistro|\bpub\b/,
+		/uber eats|deliveroo|just eat|doordash|lieferando|mcdonald|burger king|\bkfc\b|o tacos|starbucks|costa coffee|\bgreggs\b|\bpret a manger\b|five guys|subway|\bpaul\b|brioche doree|columbus|\bbakery\b|boulangerie|patisserie|backerei|kebab|pizz(a|eria)|sushi|noodle|burger|restaurant|brasserie|\bcafe\b|\bcoffee\b|snack|bistro|\bpub\b/,
 		"EATING_OUT",
 	],
 	[
@@ -186,7 +220,7 @@ const KEYWORD_RULES: [RegExp, CategoryCode][] = [
 	],
 	// transport
 	[
-		/\buber\b|\bbolt\b|\blyft\b|\bsncf\b|ouigo|\btfl\b|deutsche bahn|\brail(way)?\b|\btrain\b|\btransport\b|\bbus\b|\bmetro\b|\btaxi\b|blablacar|flixbus|ryanair|easyjet|transavia|air france|british airways|lufthansa|\bairlines?\b|\bparking\b|\bindigo\b|\btotal\b|esso|\bshell\b|\bbp\b|station service|trainline/,
+		/\buber\b|\bbolt\b|\blyft\b|\bsncf\b|ouigo|\btfl\b|deutsche bahn|\brail(way)?\b|\btrain\b|\btransport\b|\bbus\b|\bmetro (ticket|card|pass|rail|station)\b|\btaxi\b|blablacar|flixbus|ryanair|easyjet|transavia|air france|british airways|lufthansa|\bairlines?\b|\bparking\b|\bindigo\b|\btotal\b|esso|\bshell\b|\bbp\b|station service|trainline/,
 		"TRANSPORT",
 	],
 	// health
@@ -205,6 +239,13 @@ const KEYWORD_RULES: [RegExp, CategoryCode][] = [
 		"SHOPPING",
 	],
 	[/cash withdrawal|cash at|retrait|\batm\b|\bdab\b/, "CASH"],
+];
+
+/** The names before the words: "Metro Plus" is a supermarket, "Café du Marché" is not one. */
+const RULES = [
+	...KEYWORD_RULES.slice(0, 1),
+	...BIG_NAMES,
+	...KEYWORD_RULES.slice(1),
 ];
 
 /** MCC (ISO 18245) to category. Ranges handled in mccCategory. */
@@ -324,9 +365,20 @@ const POCKET_RE = /\b(to|from) pocket\b|\bvault\b/;
 const PERSON_TRANSFER_RE =
 	/^(to|transfer to|payment from|transfer from|virement)\b/;
 
+/** Shops: one that sends more than it was ever paid is no shop paying back, it may be who employs them. */
+const SHOPS: ReadonlySet<CategoryCode> = new Set([
+	"GROCERIES",
+	"EATING_OUT",
+	"SHOPPING",
+	"LEISURE",
+	"TRANSPORT",
+	"SUBSCRIPTIONS",
+]);
+
 export function categorize(
 	tx: Tx,
 	overrides: CategoryOverrides = {},
+	{ said = {}, paid }: Learned = {},
 ): CategoryResult {
 	const merchant =
 		tx.merchant ?? cleanMerchant(tx.counterparty ?? tx.description);
@@ -359,17 +411,40 @@ export function categorize(
 	}
 
 	const haystack = `${norm(merchant)} ${desc} ${norm(tx.counterparty ?? "")}`;
-	const refund =
-		tx.amountCents > 0 &&
-		/\b(refund|reimbursement|remboursement|rembt|avoir|erstattung|reembolso)\b/.test(
-			desc,
-		);
+	const refund = tx.amountCents > 0 && isRefund(tx.description);
+	const spent = paid?.[key];
+	const income: CategoryResult = {
+		category: "INCOME",
+		confidence: 0.4,
+		reason: "fallback:credit",
+	};
+	/** a shop pays back what it was paid; more than that, and without the word, it may be a pay */
+	const paysBack = (c: CategoryCode) =>
+		tx.amountCents < 0 ||
+		refund ||
+		!paid ||
+		!SHOPS.has(c) ||
+		tx.amountCents <= (spent?.cents ?? 0);
 
-	for (const [re, cat] of KEYWORD_RULES) {
+	const isPay = tx.amountCents > 0 && INCOME_WORDS.test(haystack);
+	const told = said[key];
+	if (told && !isPay && (tx.amountCents > 0 || told !== "INCOME"))
+		return paysBack(told)
+			? { category: told, confidence: 0.9, reason: `said:${key}` }
+			: income;
+	if (refund && spent && !isPay)
+		return {
+			category: spent.category,
+			confidence: 0.8,
+			reason: `refund:${key}`,
+		};
+
+	for (const [re, cat] of RULES) {
 		if (!re.test(haystack)) continue;
 		// "repayment" in a refund line must not turn it into income or debt
 		if (cat === "INCOME" && tx.amountCents < 0) continue;
 		if (cat === "DEBT" && refund) continue;
+		if (!paysBack(cat)) return income;
 		return {
 			category: cat,
 			confidence: refund ? 0.8 : 0.9,
@@ -381,9 +456,21 @@ export function categorize(
 	if (byMcc)
 		return { category: byMcc, confidence: 0.8, reason: `mcc:${tx.mcc}` };
 
-	// Unknown money in: a transfer from a company or person is most likely income.
-	if (tx.amountCents > 0)
-		return { category: "INCOME", confidence: 0.4, reason: "fallback:credit" };
+	if (tx.amountCents > 0) {
+		// money back from a shop nobody sorted: less spent, not more earned
+		if (refund)
+			return /\b(expenses?|frais|tax|impots?)\b/.test(haystack)
+				? income
+				: { category: "OTHER", confidence: 0, reason: "refund" };
+		if (spent && tx.amountCents <= spent.cents)
+			return {
+				category: spent.category,
+				confidence: 0.5,
+				reason: `refund:${key}`,
+			};
+		// Unknown money in: a transfer from a company or person is most likely income.
+		return income;
+	}
 	// Unknown transfer out to a person: a guess, low enough to be asked in the review queue.
 	if (PERSON_TRANSFER_RE.test(desc))
 		return {

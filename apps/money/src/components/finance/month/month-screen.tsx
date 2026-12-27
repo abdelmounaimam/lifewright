@@ -284,6 +284,26 @@ function ToSortRow({ count, label }: { count: number; label: string }) {
 	);
 }
 
+/** Without a bank: what left the account and no line says, seen between two balances. Not a line of theirs:
+ * nothing opens. */
+function NotWrittenRow({ cents }: { cents: number }) {
+	const { whole } = useFormat();
+	return (
+		<li className={cn("flex min-h-15 items-center gap-3 py-2.5", CARD_PAD_X)}>
+			<EnvelopeGlyph icon="circle-help" size="sm" className="size-9" />
+			<div className="flex min-w-0 flex-1 flex-col">
+				<span className="flex items-baseline justify-between gap-3">
+					<span className="font-medium text-body">Not written down</span>
+					<span className="amount text-body">{whole(cents)}</span>
+				</span>
+				<span className="text-pretty text-caption text-muted-foreground">
+					Your balances show it, no line says it.
+				</span>
+			</div>
+		</li>
+	);
+}
+
 /** One fixed charge's figure: paid, over, or under plan (slack, not money still to pay). */
 function fixedFigure(
 	planCents: number,
@@ -450,8 +470,8 @@ const SET_ASIDE = "bg-data";
 const TO_LOAN = "bg-data/65";
 const REST = "bg-foreground/8";
 const TRACK = "bg-foreground/12";
-/** The savings status scoped to its metric, for a month whose Safe to spend is short: "Savings on
- * track" never reads as the whole month being fine. */
+/** The savings status scoped to its metric, for a month whose Safe to spend is short, or that spent more
+ * than its plan: "Savings on track" never reads as the whole month being fine. */
 const SAVINGS_STATUS: Record<StatusLevel, string> = {
 	good: "Savings on track",
 	watch: "Savings to watch",
@@ -459,6 +479,14 @@ const SAVINGS_STATUS: Record<StatusLevel, string> = {
 	info: "Savings to watch",
 	neutral: "Savings",
 };
+
+function monthTotals({ envelopes, notWrittenCents = 0 }: MonthView) {
+	const planned = envelopes.reduce((s, e) => s + e.planCents, 0);
+	const spent =
+		envelopes.reduce((s, e) => s + e.spentCents, 0) +
+		Math.max(0, notWrittenCents);
+	return { planned, spent, over: spent > planned };
+}
 
 /**
  * What the month set aside, split into the pockets and the loan. The view gives one sum (pockets +
@@ -539,7 +567,7 @@ function RestSheet({
 			open={open}
 			onOpenChange={onOpenChange}
 			title="Where the rest goes"
-			description="In, minus spent and set aside, before payday"
+			description={`In, minus spent and set aside, before ${view.byPay === false ? "the month ends" : "payday"}`}
 		>
 			<div className="flex flex-col gap-5">
 				<div className="flex flex-col divide-y divide-border">
@@ -629,6 +657,8 @@ function FlowPanel({
 	const scale = Math.max(0.5, r.target * 1.6, r.projected * 1.15);
 	const at = (v: number) => `${Math.max(0, Math.min(1, v / scale)) * 100}%`;
 	const rate = figureParts(percent(r.projected), format);
+	// a month only partly written has no rate to show: it would say they save everything, or nothing
+	const noRate = view.source === "written" && !notStarted;
 	const restCents = f.inCents - f.outCents - f.setAsideCents;
 	// history is never judged in red or amber: a closed month only gets the good colour when it was good
 	const dot = view.isCurrent
@@ -637,7 +667,7 @@ function FlowPanel({
 			? STATUS.good
 			: null;
 	const statusText = view.isCurrent
-		? view.short
+		? view.short || monthTotals(view).over
 			? SAVINGS_STATUS[r.status]
 			: STATUS_WORD[r.status]
 		: r.status === "good"
@@ -677,7 +707,7 @@ function FlowPanel({
 					This month starts on {formatDay(view.start)}. Savings plan{" "}
 					<span className="amount text-foreground">{percent(r.target)}</span>.
 				</p>
-			) : (
+			) : noRate ? null : (
 				<div className="flex flex-col gap-3">
 					<div className="flex flex-col gap-1">
 						<p className="text-meta text-muted-foreground">
@@ -725,7 +755,12 @@ function FlowPanel({
 					</p>
 				</div>
 			)}
-			<div className="flex flex-col gap-3 border-border border-t pt-4">
+			<div
+				className={cn(
+					"flex flex-col gap-3",
+					!noRate && "border-border border-t pt-4",
+				)}
+			>
 				<div
 					className="flex h-2 gap-0.5 overflow-hidden rounded-full"
 					aria-hidden="true"
@@ -768,6 +803,13 @@ function FlowPanel({
 						</div>
 					))}
 				</dl>
+				{view.notWrittenCents ? (
+					<p className="text-pretty text-meta text-muted-foreground">
+						{view.notWrittenCents > 0 ? "Spent" : "In"} counts{" "}
+						{format.whole(Math.abs(view.notWrittenCents))} that no line says:
+						your balances show it.
+					</p>
+				) : null}
 				{view.leftOut ? (
 					<p className="text-pretty text-meta text-muted-foreground">
 						{view.leftOut}
@@ -782,7 +824,8 @@ function FlowPanel({
 						className="pressable group -mx-2 flex min-h-11 items-center gap-1 rounded-lg px-2 text-meta text-muted-foreground outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
 					>
 						<span className="min-w-0 flex-1">
-							Safe to spend is short until payday
+							Safe to spend is short until{" "}
+							{view.byPay === false ? "the month ends" : "payday"}
 						</span>
 						<Chevron className="group-hover:translate-x-0.5" />
 					</Link>
@@ -1104,9 +1147,7 @@ export function MonthScreen({
 		view.isCurrent && view.daysTotal ? view.daysElapsed / view.daysTotal : null;
 	// a month after the current one (only through a stale link): nothing closed, nothing judged
 	const notStarted = view.month > currentMonth;
-	const planned = view.envelopes.reduce((s, e) => s + e.planCents, 0);
-	const spent = view.envelopes.reduce((s, e) => s + e.spentCents, 0);
-	const totalOver = spent > planned;
+	const { planned, spent, over: totalOver } = monthTotals(view);
 	const unallocated = view.unallocatedCents ?? null;
 	// the engine adds the meal vouchers to the groceries plan (they are spent on their own card): the
 	// plan editor says so, or its total would not match "planned" here
@@ -1195,6 +1236,9 @@ export function MonthScreen({
 						)}
 						{toSort > 0 && !hasOther ? (
 							<ToSortRow count={toSort} label="Uncategorised" />
+						) : null}
+						{(view.notWrittenCents ?? 0) > 0 ? (
+							<NotWrittenRow cents={view.notWrittenCents ?? 0} />
 						) : null}
 					</CardList>
 				</>

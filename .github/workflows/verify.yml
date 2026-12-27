@@ -46,8 +46,12 @@ jobs:
             run: node tools/e2e/worker.ts
           - name: knowledge in an app
             run: node tools/e2e/knowledge.ts
+          - name: everything erased
+            run: node tools/e2e/erase.ts
           - name: in Docker
             run: node tools/e2e/docker.ts
+          - name: everything erased, in Docker
+            run: node tools/e2e/erase.ts --docker
           - name: nothing private
             run: |
               test -z "$(git ls-files life profile knowledge backups clients extensions)" || { echo "Personal folders do not belong here."; exit 1; }

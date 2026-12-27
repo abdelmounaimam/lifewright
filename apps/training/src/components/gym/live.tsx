@@ -32,7 +32,7 @@ export function SyncBadge() {
 				className="inline-flex items-center gap-1 font-medium text-destructive text-xs"
 			>
 				<TriangleAlertIcon className="size-3.5" aria-hidden="true" /> Not saved
-				on this phone
+				on this device
 			</span>
 		);
 	if (sync === "auth")
@@ -61,11 +61,11 @@ export function SyncBadge() {
 			type="button"
 			onClick={syncNow}
 			className="-my-2 inline-flex h-11 items-center gap-1 font-medium text-warning text-xs"
-			title="Your sets are safe on this phone. They’ll upload when the connection is back."
+			title="Your sets are safe on this device. They’ll upload when the connection is back."
 		>
 			<CloudOffIcon className="size-3.5" aria-hidden="true" />
 			{sync === "offline"
-				? "Offline · saved on this phone"
+				? "Offline · saved on this device"
 				: "Not uploaded yet · tap to retry"}
 		</ButtonBase>
 	);

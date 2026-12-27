@@ -34,6 +34,7 @@ import {
 } from "#/finance/defaults";
 import { ctxOf } from "#/finance/engine/context";
 import { addMonths } from "#/finance/engine/dates";
+import { isIrregular } from "#/finance/engine/rhythm";
 import { findPay } from "#/finance/find-pay";
 
 import { providerKind } from "./bank.server";
@@ -65,8 +66,9 @@ export function startFactsOf(
 ): StartFacts {
 	const { currency } = me.subject;
 	const f = factsOf(me.answers, currency);
-	return f.payCents === null && kind === "mock"
-		? { ...f, payCents: demoPay(currency) }
+	// the pay of the demo lands once a month, on the day they said or the last working one
+	return kind === "mock"
+		? { ...f, payCents: f.payCents ?? demoPay(currency), rhythm: null }
 		: f;
 }
 
@@ -103,7 +105,7 @@ export async function ensureSeeded(
 		.insert(finSettings)
 		.values({
 			owner,
-			value: startingSettings(facts, today),
+			value: startingSettings(facts, today, new Date().toISOString()),
 			updatedAt: new Date(),
 		})
 		.onConflictDoNothing()
@@ -129,6 +131,17 @@ export const saveSettings = ({ db, owner }: Me, value: Settings) =>
 		.set({ value, updatedAt: new Date() })
 		.where(eq(finSettings.owner, owner));
 
+/** They said what their home costs: the plan's amount is no guess any more. */
+export async function toldHome(me: Me, lines: readonly PlanLine[] = []) {
+	if (!lines.some((l) => l.envelope === "housing")) return;
+	const settings = await loadSettings(me);
+	if (settings.home?.guessed)
+		await saveSettings(me, {
+			...settings,
+			home: { ...settings.home, guessed: false },
+		});
+}
+
 /** The settings that come from the pay, on another one: what was set by hand stays. */
 export function moved(
 	settings: Settings,
@@ -140,9 +153,29 @@ export function moved(
 	const is = startingSettings(to, today);
 	const keep = <T>(value: T, old: T, next: T) =>
 		same(value, old) ? next : value;
+	const { payday, home } = settings;
+	const guessed = keep(
+		home?.guessed ?? false,
+		was.home?.guessed ?? false,
+		is.home?.guessed ?? false,
+	);
 	return {
 		...settings,
-		payday: keep(settings.payday, was.payday, is.payday),
+		...((home || guessed) && { home: { ...home, guessed } }),
+		payday: {
+			...payday,
+			rule: keep(payday.rule, was.payday.rule, is.payday.rule),
+			rhythm: keep(
+				payday.rhythm ?? null,
+				was.payday.rhythm ?? null,
+				is.payday.rhythm ?? null,
+			),
+			minSalaryCents: keep(
+				payday.minSalaryCents,
+				was.payday.minSalaryCents,
+				is.payday.minSalaryCents,
+			),
+		},
 		bufferCents: keep(settings.bufferCents, was.bufferCents, is.bufferCents),
 		hourlyRateCents: keep(
 			settings.hourlyRateCents,
@@ -244,26 +277,41 @@ export async function restartGoals(
 
 /** The demo ends: what was made from its pay goes back to "not known". */
 export async function forgetDemoPay(me: Me, today: string) {
-	const known = factsOf(me.answers, me.subject.currency);
-	if (known.payCents !== null) return;
+	const { currency } = me.subject;
+	const known = factsOf(me.answers, currency);
 	const [has] = await me.db
 		.select({ owner: finSettings.owner })
 		.from(finSettings)
 		.where(eq(finSettings.owner, me.owner));
-	if (has) await restart(me, startFactsOf(me, "mock"), known, today);
+	if (!has) return;
+	const demo = startFactsOf(me, "mock");
+	// a pay they said since does not hide that the rows were made from the demo's
+	if (known.payCents !== null)
+		await restart(me, { ...demo, payCents: demoPay(currency) }, known, today);
+	await restart(me, demo, known, today);
 }
 
-/** After a real sync, for who did not say what they earn: the plan starts from the regular pay the bank
- * shows. True when it was found and used. */
+/** After a real sync or an import, for who did not say what they earn, or on which day: the plan starts from
+ * the regular pay the lines show, and its days are read from them. Who lives on what comes when it comes
+ * waits for no pay. True when something was found and used. */
 export async function adoptPay(me: Me, today: string): Promise<boolean> {
-	const known = factsOf(me.answers, me.subject.currency);
-	if (known.payCents !== null || providerKind() === "mock") return false;
+	if (providerKind() === "mock") return false;
 	const { db, owner } = me;
+	const saved = await loadSettings(me);
+	const rhythm = saved.payday.rhythm ?? null;
+	if (isIrregular(rhythm)) return false;
+	const known = {
+		...factsOf(me.answers, me.subject.currency),
+		payRule: saved.payday.rule,
+		rhythm,
+	};
+	const dayKnown = rhythm?.every !== "month";
 	const plans = await db
 		.select({ net: finPlanVersions.expectedNetCents })
 		.from(finPlanVersions)
 		.where(eq(finPlanVersions.owner, owner));
-	if (plans.some((p) => p.net > 0)) return false;
+	const planned = known.payCents !== null || plans.some((p) => p.net > 0);
+	if (planned && dayKnown) return false;
 	const lines = await db
 		.select()
 		.from(finTransactions)
@@ -286,54 +334,109 @@ export async function adoptPay(me: Me, today: string): Promise<boolean> {
 			| "status"
 		>[],
 		today,
+		me.subject.country,
 	);
 	if (!pay) return false;
+	const found = pay.rhythm
+		? { payRule: known.payRule, rhythm: pay.rhythm }
+		: { payRule: pay.day ?? ("last_business_day" as const), rhythm: null };
+	if (planned) {
+		// what they said they earn stays: only the days of the pay were missing
+		const { payRule: rule, rhythm: r } = found;
+		await saveSettings(me, {
+			...saved,
+			payday: {
+				...saved.payday,
+				rule,
+				rhythm: r && { ...r, eachCents: null },
+			},
+		});
+		return true;
+	}
 	await restart(
 		me,
 		known,
 		{
 			...known,
 			payCents: pay.cents,
-			// module.json says "the last working day" when nobody answered
-			payRule:
-				known.payRule === "last_business_day" && pay.day !== null
-					? pay.day
-					: known.payRule,
+			// module.json says "the last working day" when nobody answered: the lines know better
+			...((!dayKnown || known.payRule === "last_business_day") && {
+				payRule: found.payRule,
+				rhythm: dayKnown && rhythm ? rhythm : found.rhythm,
+			}),
 		},
 		today,
 	);
 	return true;
 }
 
-/** The first pay somebody says in an app that knew none: the whole plan is made from it, as at setup, so
- * what is left to spend is true at once. False when there is a plan already, or when they give one. */
+/** The first pay somebody says in an app that knew none, or what they live on without one: the whole plan is
+ * made from it, as at setup. False when there is a plan already, or when they give one. */
 export async function startFromPay(
 	me: Me,
-	said: { payCents?: number; lines?: PlanLine[] },
+	said: { payCents?: number; livingCents?: number; lines?: PlanLine[] },
 	today: string,
 ): Promise<boolean> {
 	const home = said.lines?.find((l) => l.envelope === "housing");
-	if (!said.payCents || (said.lines?.length ?? 0) > (home ? 1 : 0))
+	if (
+		!(said.payCents || said.livingCents) ||
+		(said.lines?.length ?? 0) > (home ? 1 : 0)
+	)
 		return false;
 	const plans = await me.db
-		.select({ net: finPlanVersions.expectedNetCents })
+		.select({
+			net: finPlanVersions.expectedNetCents,
+			lines: finPlanVersions.lines,
+		})
 		.from(finPlanVersions)
 		.where(eq(finPlanVersions.owner, me.owner));
-	if (plans.some((p) => p.net > 0)) return false;
+	const made = (lines: PlanLine[]) =>
+		lines.some((l) => l.envelope !== "housing" && l.amountCents > 0);
+	if (plans.some((p) => p.net > 0 || made(p.lines as PlanLine[]))) return false;
 	const { payday } = await loadSettings(me);
 	// the pay day they may have set since
-	const known = { ...startFactsOf(me), payRule: payday.rule };
+	const known = {
+		...startFactsOf(me),
+		payRule: payday.rule,
+		rhythm: payday.rhythm ?? null,
+	};
 	await restart(
 		me,
 		known,
 		{
 			...known,
-			payCents: said.payCents,
+			payCents: said.livingCents ? null : (said.payCents ?? null),
+			livingCents: said.livingCents ?? null,
 			housingCents: home?.amountCents ?? known.housingCents,
 		},
 		today,
 	);
 	return true;
+}
+
+/** The plan of somebody who has one already, shared out again from what they say they live on. */
+export async function planOfLiving(
+	me: Me,
+	livingCents: number,
+	today: string,
+	lines: PlanLine[] = [],
+) {
+	const home = lines.find((l) => l.envelope === "housing")?.amountCents;
+	const facts = startFactsOf(me);
+	const [plan] = startingPlans(
+		{
+			...facts,
+			payCents: null,
+			livingCents,
+			housingCents: home ?? facts.housingCents,
+		},
+		today,
+	);
+	return {
+		lines: plan?.lines,
+		expectedNetCents: 0,
+		savingsTargetCents: 0,
+	};
 }
 
 /** Where the planned net worth starts: what the person had the day before their current budget month, the

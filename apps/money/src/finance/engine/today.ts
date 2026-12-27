@@ -5,8 +5,15 @@ import { addDays } from "@lifewright/app/dates";
 import { isDerivedPocket } from "#/bank/pockets";
 import { isWritten } from "#/bank/written";
 
-import type { Metric, StatusLevel, TodayView } from "../contract";
-import { emergencyMonths, essentialMonthly } from "./budget";
+import type { Day, Metric, StatusLevel, TodayView } from "../contract";
+import { lastWordOn } from "./balance";
+import {
+	asksToSetAside,
+	emergencyMonths,
+	essentialMonthly,
+	monthTotal,
+	notWrittenIn,
+} from "./budget";
 import { closingNetWorth, pastMonths } from "./close";
 import type { Ctx } from "./context";
 import { debtView } from "./debt";
@@ -14,13 +21,16 @@ import { goalStatuses } from "./goals";
 import { leftOut } from "./left-out";
 import { monthNumbers } from "./month-view";
 import { allNudges, pickForToday } from "./nudges";
+import { payInDoubt, payToAsk } from "./nudges/pay";
 import {
 	isShort,
 	firstLevelTarget,
+	flexiblePace,
+	pendingExpected,
 	safeToSpend,
 	upcoming,
 } from "./safe-to-spend";
-import { sourceOf } from "./written";
+import { lastsUntil, sourceOf, toLeaveNow } from "./written";
 
 const STALE_MS = 12 * 3_600_000;
 
@@ -31,26 +41,64 @@ function writtenStars(c: Ctx): Metric[] {
 	const spent = t.spend + t.exceptionalOut;
 	const { savingsTargetCents: target } = c.plan(m.key);
 	const { count } = writtenIn(c);
-	return [
-		{
-			id: "spent_written",
-			label: "Spent this month",
-			valueCents: spent,
-			display: c.say.whole(spent),
-			status: "neutral",
-			detail: count
-				? `What you wrote since ${c.say.dayAround(m.start, c.s.today)}. What is not written is not counted.`
+	const unsaid = Math.max(0, notWrittenIn(c, m));
+	const asks = asksToSetAside(c, m);
+	const spentStar: Metric = {
+		id: "spent_written",
+		label: "Spent this month",
+		valueCents: spent,
+		display: c.say.whole(spent),
+		status: "neutral",
+		detail: unsaid
+			? `${c.say.money(unsaid)} of it is not written down: your balances show it.`
+			: count
+				? `What you wrote since ${c.say.dayAround(m.start, c.s.today)}. What is not written shows once you say your balance.`
 				: "Nothing is written yet this month.",
-		},
+	};
+	if (c.irregular) {
+		const lasts = lastsStar(c);
+		return lasts ? [spentStar, lasts] : [spentStar];
+	}
+	return [
+		spentStar,
 		{
 			id: "to_set_aside",
 			label: "To set aside",
-			valueCents: target,
-			display: c.say.whole(target),
+			valueCents: asks ? target : 0,
+			display: c.say.whole(asks ? target : 0),
 			status: "neutral",
-			detail: `What your plan keeps each month${t.saved > 0 ? `, ${c.say.money(t.saved)} written so far` : ""}.`,
+			detail: asks
+				? `What your plan keeps each month${t.saved > 0 ? `, ${c.say.money(t.saved)} written so far` : ""}.`
+				: `Nothing yet: your plan starts ${c.byPay ? "with your next pay" : "next month"}.`,
 		},
 	];
+}
+
+/** Until when the money there lasts, for who waits for no pay. */
+function lastsStar(c: Ctx): Metric | null {
+	const day = lastsFor(c);
+	if (day === undefined) return null;
+	const costs = pendingExpected(c, "0000-01-01", "9999-12-31")
+		.filter((e) => e.direction === "out")
+		.reduce((t, e) => t + e.amountCents, 0);
+	return {
+		id: "lasts_until",
+		label: "Lasts until",
+		display:
+			c.balances.mainNow() < 0
+				? "Below zero"
+				: day
+					? c.say.dayAround(day, c.s.today)
+					: "More than 5 years",
+		status: "neutral",
+		detail: `What is on your account, at what your plan has for a month${costs ? `, with ${c.say.money(costs)} taken out for what you said is to come` : ""}. An estimate, with nothing more coming in.`,
+	};
+}
+
+/** undefined: they have a pay, or nothing says what they live on. */
+function lastsFor(c: Ctx): Day | null | undefined {
+	if (!c.irregular || c.needsBalance || flexiblePace(c) <= 0) return undefined;
+	return lastsUntil(c);
 }
 
 /** The lines of the month that came from no bank. */
@@ -63,6 +111,7 @@ function writtenIn(c: Ctx): TodayView["written"] {
 	return {
 		count: days.length,
 		lastDay: days.at(-1) ?? null,
+		lastWord: c.written ? lastWordOn(c.s) : null,
 		never: !c.s.transactions.some(isWritten),
 		today: c.s.transactions
 			.filter((t) => isWritten(t) && t.bookingDate === c.s.today)
@@ -184,12 +233,27 @@ export function stars(c: Ctx): Metric[] {
 	];
 }
 
+/** What the sheet that says the balance again starts from. */
+function balanceSheet(c: Ctx): TodayView["balance"] {
+	const { cents, from, said } = toLeaveNow(c);
+	return {
+		thereCents: c.balances.mainNow(),
+		toLeaveCents: cents,
+		toLeaveFrom: from,
+		toLeaveSaid: said,
+		payDay: c.irregular ? null : payToAsk(c),
+		payInDoubt: payInDoubt(c) !== null,
+	};
+}
+
 export function todayView(c: Ctx): TodayView {
 	const s = c.s;
 	const sts = safeToSpend(c);
 	const source = sourceOf(s);
-	// no bank and no pay: there is no figure, not a zero
-	const needsPay = c.written && c.plan(c.current.key).expectedNetCents <= 0;
+	const { over } = monthTotal(c, c.current);
+	const lasts = lastsFor(c);
+	// no bank and no balance: there is no figure, not a zero
+	const { needsBalance } = c;
 	const stale =
 		source !== "written" &&
 		(!s.lastSyncAt || Date.parse(s.now) - Date.parse(s.lastSyncAt) > STALE_MS);
@@ -197,31 +261,54 @@ export function todayView(c: Ctx): TodayView {
 		month: c.current.key,
 		monthStart: c.current.start,
 		nextPayday: sts.nextPayday,
+		pay: {
+			opensMonth: c.byPay,
+			next: c.cal.nextPay,
+			...(c.about && { about: c.about }),
+		},
 		daysLeft: sts.daysLeft,
-		safeToSpend: needsPay
+		safeToSpend: needsBalance
 			? {
 					periodCents: 0,
 					perDayCents: 0,
 					weekCents: 0,
+					weekEnd: sts.safe.weekEnd,
 					paceCents: 0,
 					status: "neutral",
+					overPlanCents: 0,
 					breakdown: [],
 					short: false,
 				}
-			: { ...sts.safe, short: isShort(sts) },
-		stars: needsPay ? [] : stars(c),
+			: {
+					...sts.safe,
+					// money beyond the plan can be left while the month is over it: true, never "in rhythm"
+					status:
+						over && sts.safe.status === "good" ? "watch" : sts.safe.status,
+					overPlanCents: over,
+					short: isShort(sts),
+				},
+		...(c.written && { balance: balanceSheet(c) }),
+		...(lasts !== undefined && { lastsUntil: lasts }),
+		stars: needsBalance ? [] : stars(c),
 		nudges: pickForToday(allNudges(c)),
 		upcoming: upcoming(c),
 		freshness: { lastSyncAt: s.lastSyncAt, consent: s.consent, stale },
 		isDemo: source === "demo",
 		source,
-		needsPay,
+		needsBalance,
 		written: writtenIn(c),
 		told: {
 			payCents: c.plan(c.current.key).expectedNetCents,
 			homeCents:
 				c.plan(c.current.key).lines.find((l) => l.envelope === "housing")
 					?.amountCents ?? 0,
+			livingCents: c.irregular
+				? c.plan(c.current.key).lines.reduce((t, l) => t + l.amountCents, 0)
+				: 0,
+			irregular: c.irregular,
+			planned: c.irregular
+				? flexiblePace(c) > 0
+				: c.plan(c.current.key).expectedNetCents > 0,
 		},
 		leftOut: leftOut(s, c.current.start, s.today, true),
 	};

@@ -17,6 +17,7 @@ import {
 	envelopeStatusesFor,
 	hasMealVouchers,
 	income,
+	notWrittenIn,
 	spent,
 	mealVouchersFor,
 } from "./budget";
@@ -139,6 +140,8 @@ export function topMerchant(
 
 /** Expected net minus lines, savings and debt targets (meal vouchers are on both sides, they cancel). */
 export function unallocated(c: Ctx, key: MonthKey): Cents {
+	// no pay to share: what they live on comes from what is there
+	if (c.irregular) return 0;
 	const plan = c.plan(key);
 	const lines = plan.lines.reduce((t, l) => t + l.amountCents, 0);
 	return (
@@ -209,6 +212,7 @@ export function monthView(c: Ctx, key?: MonthKey): MonthView {
 	const ctx = moveContext(c, m);
 	const envs = envelopeStatusesFor(c, m, ctx);
 	const why = explain(c, m);
+	const unsaid = notWrittenIn(c, m);
 	const fixed = envs
 		.filter((e) => e.kind === "fixed")
 		.reduce((s, e) => s + (d.isCurrent ? e.projectedCents : e.spentCents), 0);
@@ -229,6 +233,7 @@ export function monthView(c: Ctx, key?: MonthKey): MonthView {
 		start: m.start,
 		end: m.end,
 		isCurrent: d.isCurrent,
+		byPay: c.byPay,
 		short: ctx.short === true,
 		daysElapsed: d.elapsed,
 		daysTotal: d.total,
@@ -254,6 +259,7 @@ export function monthView(c: Ctx, key?: MonthKey): MonthView {
 		explanation: why.lines,
 		explanationUntrusted: why.untrusted,
 		toReview: t.entries.filter((e) => e.tx && needsReview(e.tx)).length,
+		...(unsaid && { notWrittenCents: unsaid }),
 		leftOut: leftOut(c.s, m.start, m.end, d.isCurrent),
 		plan: c.plan(m.key),
 		unallocatedCents: unallocated(c, m.key),

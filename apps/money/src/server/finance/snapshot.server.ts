@@ -153,6 +153,7 @@ export async function loadSnapshot(
 		today,
 		style: styleOf(me),
 		country: me.subject.country,
+		weekStartsOn: me.subject.weekStartsOn,
 		// a bank that is only planned shows nothing yet: until its accounts are here, what they told and wrote
 		provider:
 			provider === "enablebanking" && !accounts.length ? "none" : provider,

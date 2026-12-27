@@ -11,6 +11,7 @@ import { and, eq } from "drizzle-orm";
 import { finGoals, finPlanVersions, finSettings } from "#/db/schema";
 import type { MonthKey, Settings } from "#/finance/contract";
 import {
+	livingOf,
 	schedule,
 	START_GOALS,
 	START_PLAN,
@@ -20,9 +21,13 @@ import {
 	startingPlans,
 } from "#/finance/defaults";
 import { engine } from "#/finance/engine";
+import { lastBalance } from "#/finance/engine/balance";
 import { ctxOf } from "#/finance/engine/context";
 import { addMonths, ymOf } from "#/finance/engine/dates";
+import { isIrregular } from "#/finance/engine/rhythm";
 
+import { sayBalance } from "./balance.server";
+import { leaveDemo } from "./demo.server";
 import { FinanceError } from "./errors";
 import type { Me } from "./me";
 import { writePlan } from "./plan-writes.server";
@@ -48,15 +53,48 @@ export async function answersChanged(
 	if (!saved) return;
 
 	const { today } = me;
-	const from = startFactsOf({ ...me, answers: { ...me.answers, ...was } });
-	const said = startFactsOf(me);
+	const before = { ...me, answers: { ...me.answers, ...was } };
+	// what the demo left goes first, on what was known then: the new pay is not the one it was made from
+	await leaveDemo(before, new Date());
+	const { payday } = await loadSettings(me);
+	const spoke = (...ids: string[]) =>
+		ids.some((id) => id in was && (me.answers[id] ?? null) !== null);
+	await balanceChanged(me, spoke);
+	const said = startFactsOf({
+		...me,
+		// the last word: a new pay by the month goes over an older one by the pay
+		answers:
+			spoke("monthlyPay") && !spoke("eachPay")
+				? { ...me.answers, eachPay: null }
+				: me.answers,
+	});
+	const from = { ...startFactsOf(before), rhythm: payday.rhythm ?? null };
 	const to: StartFacts = {
 		...said,
 		// "I do not know" takes nothing away. Without a loan, there is none: that is an answer
-		payCents: said.payCents ?? from.payCents,
+		// who lives on what comes when it comes has no pay a month, and the other way round
+		payCents:
+			said.payCents ?? (isIrregular(said.rhythm) ? null : from.payCents),
+		// the pay is over and they did not say what they live on: what the plan had them live on
+		livingCents:
+			said.livingCents ??
+			(isIrregular(said.rhythm)
+				? (from.livingCents ?? (from.payCents && livingOf(from)))
+				: null),
+		// what is on the account is not of the plan: said on its own, above
+		balanceCents: from.balanceCents,
+		payIn: from.payIn,
 		housingCents: said.housingCents ?? from.housingCents,
+		homeDay: said.homeDay ?? from.homeDay,
 		payRule:
 			typeof me.answers.payDay === "number" ? said.payRule : from.payRule,
+		rhythm:
+			spoke("payDay", "payEvery", "eachPay", "lastPay", "secondPayDay") ||
+			// a pay of 0 is no pay, and a pay is no longer none
+			(spoke("monthlyPay") &&
+				isIrregular(said.rhythm) !== isIrregular(from.rhythm))
+				? said.rhythm
+				: from.rhythm,
 	};
 	if (same(from, to)) return;
 
@@ -67,13 +105,38 @@ export async function answersChanged(
 	await reflag(me, today);
 }
 
+/** What is on the account, said again: the figures start from it. Only if the pay is in it changed: it is
+ * told of the last one. */
+async function balanceChanged(me: Me, spoke: (...ids: string[]) => boolean) {
+	if (!spoke("balance", "payInIt")) return;
+	const s = await loadSnapshot(me);
+	if (s.provider !== "none") return;
+	const { balanceCents, payIn } = startFactsOf(me);
+	const cents = spoke("balance") ? balanceCents : null;
+	if (cents === null && !lastBalance(s)) return;
+	await sayBalance(
+		me,
+		{
+			...(cents !== null && { cents }),
+			...(spoke("payInIt") && payIn !== null && { payIn }),
+		},
+		new Date(),
+	);
+}
+
 async function changeSettings(me: Me, from: StartFacts, to: StartFacts) {
 	const settings = moved(await loadSettings(me), from, to, me.today);
 	if (from.payRule !== to.payRule) settings.payday.rule = to.payRule;
+	if (!same(from.rhythm, to.rhythm)) settings.payday.rhythm = to.rhythm;
+	// no pay is waited for on a day that was not a pay day until now
+	if (from.payRule !== to.payRule || !same(from.rhythm, to.rhythm))
+		settings.payday.settledDay = me.today;
 	if (from.mealVouchersCents !== to.mealVouchersCents)
 		settings.mealVouchersMonthlyCents = to.mealVouchersCents;
 	if (from.interestFree !== to.interestFree)
 		settings.rules.interestFree = to.interestFree;
+	if (from.homeDay !== to.homeDay && to.homeDay)
+		settings.home = { ...settings.home, day: to.homeDay };
 	if (from.zakat !== to.zakat) settings.rules.zakat = to.zakat;
 	if (!same(from.loan, to.loan))
 		settings.loan = await changedLoan(me, settings.loan, from, to);
@@ -88,10 +151,17 @@ async function changedLoan(
 ): Promise<Settings["loan"]> {
 	const { today } = me;
 	if (!to.loan)
-		return { ...loan, name: "", initialCents: 0, plan: [], matchers: [] };
+		return {
+			...loan,
+			name: "",
+			initialCents: 0,
+			plan: [],
+			matchers: [],
+			monthlyCents: undefined,
+		};
 	const { name, leftCents, monthlyCents } = to.loan;
 	const matchers = [
-		name,
+		...(name ? [name] : []),
 		...loan.matchers.filter((m) => m !== from.loan?.name && m !== name),
 	];
 	// what is left is said again: it counts from today, whatever was paid back before
@@ -102,6 +172,7 @@ async function changedLoan(
 			initialCents: leftCents,
 			startDay: today,
 			plan: schedule(to, today),
+			...(!leftCents && { monthlyCents }),
 		};
 	if (from.loan.monthlyCents === monthlyCents)
 		return { ...loan, name, matchers };
@@ -112,6 +183,7 @@ async function changedLoan(
 		...loan,
 		name,
 		matchers,
+		...(!leftCents && { monthlyCents }),
 		plan: [
 			...loan.plan.filter((p) => p.month < next),
 			...schedule({ loan: { name, leftCents: left, monthlyCents } }, today),
@@ -128,16 +200,25 @@ async function changePlan(me: Me, from: StartFacts, to: StartFacts) {
 	const [old, oldAfter] = startingPlans(from, today);
 	const [next, nextAfter] = startingPlans(to, today);
 	if (!old || !next) return;
-	const asMade = (id: string, plan?: typeof old) => {
-		const row = rows.find((r) => r.id === id);
-		return Boolean(row && plan && same(amountsIn(row), amountsIn(plan)));
-	};
-	const untouched =
-		asMade(START_PLAN, old) &&
-		rows.every((r) => r.id === START_PLAN || r.id === START_PLAN_AFTER_LOAN);
+	const asMade = (row?: (typeof rows)[number], plan?: typeof old) =>
+		Boolean(row && plan && same(amountsIn(row), amountsIn(plan)));
+	const afterLoan = rows.find((r) => r.id === START_PLAN_AFTER_LOAN);
+	// The plan they live on is the one their answers make: it is nobody's own, whether it was written at the
+	// start or by an earlier answer. A one-off move is not a plan.
+	const { month } = engine.monthOf(await loadSnapshot(me), today);
+	const plans = rows
+		.filter((r) => r.kind === "plan" && r !== afterLoan)
+		.sort(
+			(a, b) =>
+				a.effectiveMonth.localeCompare(b.effectiveMonth) ||
+				a.createdAt.getTime() - b.createdAt.getTime(),
+		);
+	const inForce =
+		plans.filter((r) => r.effectiveMonth <= month).at(-1) ?? plans[0];
+	const untouched = asMade(inForce, old) && inForce === plans.at(-1);
 
 	// the version that follows the loan depends on the whole of it
-	if (asMade(START_PLAN_AFTER_LOAN, oldAfter))
+	if (asMade(afterLoan, oldAfter))
 		await db
 			.delete(finPlanVersions)
 			.where(
@@ -148,7 +229,12 @@ async function changePlan(me: Me, from: StartFacts, to: StartFacts) {
 			);
 
 	const { createdAt: _made, ...plan } = next;
-	if (untouched && from.payCents === null)
+	if (
+		untouched &&
+		from.payCents === null &&
+		from.livingCents === null &&
+		inForce?.id === START_PLAN
+	)
 		// there was no plan yet, only its place
 		await db
 			.update(finPlanVersions)
@@ -180,8 +266,10 @@ async function changePlan(me: Me, from: StartFacts, to: StartFacts) {
 								{ envelope: "housing" as const, amountCents: to.housingCents },
 							],
 						}),
-					...(to.payCents !== null &&
-						from.payCents !== to.payCents && { expectedNetCents: to.payCents }),
+					...((to.payCents !== null || isIrregular(to.rhythm)) &&
+						from.payCents !== to.payCents && {
+							expectedNetCents: to.payCents ?? 0,
+						}),
 					...(loan(from) !== loan(to) && { debtTargetCents: loan(to) }),
 				};
 		if (Object.keys(change).length) await fromNow(me, change);

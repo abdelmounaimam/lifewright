@@ -46,11 +46,18 @@ import { StatusLine } from "../goals/goal-sheet";
 import { NudgeRow } from "../nudge-card";
 import { Money, STATUS_WORD } from "../ui";
 import { AffordSheet } from "./afford-sheet";
+import { BalanceCard, BalanceSheet } from "./balance-sheet";
 import { BreakdownSheet } from "./breakdown-sheet";
 import { NudgeSheet, nudgeChanges } from "./nudge-sheet";
+import { payOf } from "./pay";
 import { StartCard, WrittenToday } from "./written-cards";
 
-function heroStatus(status: TodayView["safeToSpend"]["status"]) {
+function heroStatus({
+	status,
+	overPlanCents,
+}: Pick<TodayView["safeToSpend"], "status" | "overPlanCents">) {
+	// the month's total is in red on Month: the same word here, whatever is left beyond the plan
+	if (overPlanCents > 0 && status !== "alert") return "Month over plan";
 	if (status === "good") return "In rhythm";
 	if (status === "watch") return "A little tight";
 	if (status === "alert") return "Well below pace";
@@ -60,18 +67,21 @@ function heroStatus(status: TodayView["safeToSpend"]["status"]) {
 /**
  * The month as a strip of days, payday to payday: past days filled, today a taller accent bar,
  * payday at the end. Reads at a glance how much of the month is left, without a number.
- * `paydayDate`: false when the line above already names the payday's date.
+ * `paydayDate`: false when the line above already names the payday's date. `pay`: null when the pay does
+ * not open the month, which then ends on its last day.
  */
 function DayStrip({
 	start,
 	payday,
 	daysLeft,
 	paydayDate = true,
+	pay,
 }: {
 	start: string;
 	payday: string;
 	daysLeft: number;
 	paydayDate?: boolean;
+	pay: TodayView["pay"];
 }) {
 	const { formatDay, formatWeekday } = useFormat();
 	const total = Math.max(1, daysBetween(start, payday));
@@ -99,7 +109,16 @@ function DayStrip({
 			</div>
 			<div className="flex flex-wrap justify-between gap-x-3 text-caption text-muted-foreground">
 				<span>{formatDay(start)}</span>
-				{paydayDate ? (
+				{!pay.opensMonth && !pay.next && !paydayDate ? (
+					<span>The last day of the month</span>
+				) : !pay.opensMonth ? (
+					<span>
+						{pay.next ? "Next pay " : pay.about ? "About " : null}
+						<span className="font-medium text-foreground">
+							{formatWeekday(pay.next ?? addDays(payday, -1))}
+						</span>
+					</span>
+				) : paydayDate ? (
 					<span>
 						Payday{" "}
 						<span className="font-medium text-foreground">
@@ -130,8 +149,23 @@ function Hero({
 	const format = useFormat();
 	const { whole, formatWeekday } = format;
 	const s = view.safeToSpend;
+	const pay = payOf(view);
 	// below zero the figure is the gap itself ("£161 short"), not a negative amount a day
 	const short = s.periodCents < 0;
+	// what the figure rests on when it is less than what is known
+	const there = view.balance?.thereCents ?? 0;
+	const notes = [
+		there < 0 ? `Your account is ${whole(-there)} below zero.` : null,
+		s.daysAway
+			? `No word from you for ${plural(s.daysAway, "day")}: what you usually spend is taken off.`
+			: s.estimate
+				? "Charges that had to leave your account are written nowhere: they are taken off."
+				: null,
+		s.chargesGuessed
+			? "What must still leave your account comes from what you told and wrote. Say it with your balance when you know better."
+			: null,
+		view.leftOut,
+	].filter((x): x is string => Boolean(x));
 	const figure = figureParts(
 		whole(short ? -s.periodCents : s.perDayCents),
 		format,
@@ -155,9 +189,13 @@ function Hero({
 						{short ? "Safe to spend" : "Safe to spend today"}
 					</h2>
 					{/* short, the red figure says it: no pill beside it */}
-					{short ? null : (
+					{s.estimate ? (
+						<StatusPill status="neutral" size="sm">
+							Estimate
+						</StatusPill>
+					) : short ? null : (
 						<StatusPill status={s.status} size="sm">
-							{heroStatus(s.status)}
+							{heroStatus(s)}
 						</StatusPill>
 					)}
 				</div>
@@ -180,9 +218,17 @@ function Hero({
 					{short ? (
 						<>
 							<span className="whitespace-nowrap">
-								until payday{" "}
+								{pay.opensMonth
+									? "until payday "
+									: pay.about
+										? "until about "
+										: "until the month ends "}
 								<span className="font-medium text-foreground">
-									{formatWeekday(view.nextPayday)}
+									{formatWeekday(
+										pay.opensMonth
+											? view.nextPayday
+											: addDays(view.nextPayday, -1),
+									)}
 								</span>
 							</span>
 							{" · "}
@@ -200,26 +246,44 @@ function Hero({
 							</span>
 							{" · "}
 							<span className="whitespace-nowrap">
-								{plural(view.daysLeft, "day")} to payday
+								{plural(view.daysLeft, "day")}{" "}
+								{pay.opensMonth ? (
+									"to payday"
+								) : pay.about ? (
+									<>
+										to about{" "}
+										<span className="font-medium text-foreground">
+											{formatWeekday(pay.about)}
+										</span>
+									</>
+								) : (
+									"left in the month"
+								)}
 							</span>
 						</>
 					)}
 				</p>
-				{view.leftOut ? (
-					<p className="text-pretty text-meta text-muted-foreground">
-						{view.leftOut}
+				{notes.map((note) => (
+					<p key={note} className="text-pretty text-meta text-muted-foreground">
+						{note}
 					</p>
-				) : null}
+				))}
 			</div>
 
 			{/* the strip and the buttons stay together at the hero's foot (on a desktop the hero is as tall
 			    as the markers beside it: the room goes above the strip, never between it and the buttons) */}
 			<div className="mt-auto flex flex-col gap-4">
 				<DayStrip
-					start={view.monthStart}
+					// it can run into the next month: it starts today then
+					start={
+						pay.about
+							? addDays(view.nextPayday, -view.daysLeft)
+							: view.monthStart
+					}
 					payday={view.nextPayday}
 					daysLeft={view.daysLeft}
 					paydayDate={!short}
+					pay={pay}
 				/>
 
 				{cover ? (
@@ -321,6 +385,7 @@ const STAR_LINK: Record<
 > = {
 	savings_rate: { to: "/month", hash: "flow", label: "See the month’s flow" },
 	spent_written: { to: "/month", hash: "flow", label: "See the month’s flow" },
+	lasts_until: { to: "/month", hash: "envelopes", label: "See your plan" },
 	to_set_aside: { to: "/goals", hash: "goals", label: "See your goals" },
 	emergency_months: { to: "/goals", hash: "goals", label: "See your goals" },
 	debt_left: { to: "/goals", hash: "debt", label: "See the debt" },
@@ -542,8 +607,9 @@ function Upcoming({ view, today }: { view: TodayView; today: string }) {
 				<>
 					{/* hairlines from the text column (after the 36px date tile) to the card edge */}
 					<RowList insetSm={68}>
-						{shown.map((c) => (
-							<UpcomingRow key={`${c.day}-${c.label}`} c={c} today={today} />
+						{shown.map((c, i) => (
+							// two subscriptions of one shop can leave the same day
+							<UpcomingRow key={`${i}-${c.label}`} c={c} today={today} />
 						))}
 					</RowList>
 					{more > 0 || all ? (
@@ -567,7 +633,9 @@ function Upcoming({ view, today }: { view: TodayView; today: string }) {
 			) : (
 				<div className="flex items-center gap-3 py-3 text-body text-muted-foreground">
 					<CalendarIcon className="size-5" aria-hidden="true" />
-					Nothing due in the next 7 days.
+					{view.safeToSpend.chargesGuessed
+						? "Nothing with a day that is known. What you told and wrote is kept all the same."
+						: "Nothing due in the next 7 days."}
 				</div>
 			)}
 		</Card>
@@ -582,6 +650,7 @@ export function TodayScreen({
 	today?: string;
 }) {
 	const { whole } = useFormat();
+	const [balance, setBalance] = useState(false);
 	const [explain, setExplain] = useState(false);
 	const [afford, setAfford] = useState(false);
 	// the metric (and the nudge) stay set while their sheet slides away, so it does not empty as it closes
@@ -606,10 +675,12 @@ export function TodayScreen({
 	const short = view.safeToSpend.periodCents < 0;
 	// short: the hero carries the shortfall's move, so "Worth a look" does not say it twice
 	const heroNudge = short ? shortfallNudge : null;
+	const asksPay = written && view.written.never && !view.told.planned;
 	const nudges = view.nudges
-		// the first card already asks for the pay
-		.filter((n) => n !== heroNudge && !(view.needsPay && n.rule === "S1"))
+		// the card of the start already asks for the pay
+		.filter((n) => n !== heroNudge && !(asksPay && n.rule === "S1"))
 		.slice(0, 3);
+	const { estimate } = view.safeToSpend;
 
 	return (
 		<>
@@ -629,7 +700,9 @@ export function TodayScreen({
 				}
 			/>
 			<PageBody className="gap-4 lg:gap-4">
-				{written && view.needsPay ? null : noData ? (
+				{written && view.needsBalance ? (
+					<BalanceCard onSay={() => setBalance(true)} />
+				) : noData ? (
 					<EmptyState
 						icon={CalendarClockIcon}
 						title="Waiting for your first sync"
@@ -642,14 +715,21 @@ export function TodayScreen({
 							onExplain={() => setExplain(true)}
 							onAfford={() => setAfford(true)}
 							cover={
-								heroNudge
+								// an estimate: one tap makes it a figure again
+								estimate
 									? {
-											// the hero's own figure in its words: "How to cover £161"
-											label: `How to cover ${whole(-view.safeToSpend.periodCents)}`,
-											filled: nudgeChanges(heroNudge),
-											onOpen: () => openNudge(heroNudge),
+											label: "Say what is on your account",
+											filled: true,
+											onOpen: () => setBalance(true),
 										}
-									: undefined
+									: heroNudge
+										? {
+												// the hero's own figure in its words: "How to cover £161"
+												label: `How to cover ${whole(-view.safeToSpend.periodCents)}`,
+												filled: nudgeChanges(heroNudge),
+												onOpen: () => openNudge(heroNudge),
+											}
+										: undefined
 							}
 						/>
 						<section
@@ -674,43 +754,66 @@ export function TodayScreen({
 					</div>
 				)}
 
-				{/* until there is a pay and a line, the ways in */}
-				{written && (view.needsPay || view.written.never) ? (
-					<StartCard view={view} />
+				{/* until there is a balance and a line, the ways in */}
+				{written && (view.needsBalance || view.written.never) ? (
+					<StartCard
+						view={view}
+						onBalance={view.needsBalance ? undefined : () => setBalance(true)}
+					/>
 				) : written || linesOfToday.length ? (
-					<WrittenToday lines={linesOfToday} />
+					<WrittenToday
+						lines={linesOfToday}
+						onBalance={written ? () => setBalance(true) : undefined}
+					/>
 				) : null}
 
-				{/* the top row's columns, so the cards' edges line up across both rows */}
-				<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-					{/* one card like "Next 7 days": each nudge a row opening its sheet, the hairline at the title's column */}
-					<Card
-						id="nudges"
-						title={nudges.length ? "Worth a look" : "All calm"}
-						className="overflow-hidden"
-						bodyClassName={nudges.length ? "p-0 sm:p-0" : "pt-0"}
-					>
-						{nudges.length ? (
-							// hairlines from the text column (after the 20px icon) to the card edge
-							<RowList inset={48} insetSm={52}>
-								{nudges.map((n) => (
-									<li key={n.key}>
-										<NudgeRow nudge={n} onOpen={() => openNudge(n)} />
-									</li>
-								))}
-							</RowList>
-						) : (
-							<p className="text-body text-muted-foreground">
-								Nothing needs you today. {APP.name} speaks up when a move would
-								help.
-							</p>
-						)}
-					</Card>
+				{/* the top row's columns, so the cards' edges line up across both rows. Before the balance is said
+				    nothing is known to be calm */}
+				{view.needsBalance ? null : (
+					<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+						{/* one card like "Next 7 days": each nudge a row opening its sheet, the hairline at the title's column */}
+						<Card
+							id="nudges"
+							title={
+								nudges.length
+									? "Worth a look"
+									: estimate
+										? "One thing to say"
+										: written && short
+											? "Nothing else today"
+											: "All calm"
+							}
+							className="overflow-hidden"
+							bodyClassName={nudges.length ? "p-0 sm:p-0" : "pt-0"}
+						>
+							{nudges.length ? (
+								// hairlines from the text column (after the 20px icon) to the card edge
+								<RowList inset={48} insetSm={52}>
+									{nudges.map((n) => (
+										<li key={n.key}>
+											<NudgeRow nudge={n} onOpen={() => openNudge(n)} />
+										</li>
+									))}
+								</RowList>
+							) : (
+								<p className="text-pretty text-body text-muted-foreground">
+									{written && short
+										? "Nothing else needs you: how to cover it is above."
+										: estimate
+											? "What is on your account right now: the figure is then exact again."
+											: `Nothing needs you today. ${APP.name} speaks up when a move would help.`}
+								</p>
+							)}
+						</Card>
 
-					<Upcoming view={view} today={day} />
-				</div>
+						<Upcoming view={view} today={day} />
+					</div>
+				)}
 			</PageBody>
 
+			{written ? (
+				<BalanceSheet open={balance} onOpenChange={setBalance} view={view} />
+			) : null}
 			<BreakdownSheet open={explain} onOpenChange={setExplain} view={view} />
 			<AffordSheet
 				open={afford}

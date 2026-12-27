@@ -1,6 +1,6 @@
 // The monthly review (5 minutes after payday) and the Sunday check-in.
 
-import { addDays } from "@lifewright/app/dates";
+import { addDays, weekOf } from "@lifewright/app/dates";
 
 import type {
 	EnvelopeId,
@@ -16,6 +16,7 @@ import {
 	emergencyMonths,
 	envelopeStatuses,
 	FLEXIBLE,
+	notWrittenIn,
 	PROVISIONS,
 } from "./budget";
 import {
@@ -28,7 +29,7 @@ import {
 	pastMonths,
 } from "./close";
 import type { Ctx } from "./context";
-import { addMonths, mondayOf, weekday } from "./dates";
+import { addMonths } from "./dates";
 import { monthNumbers, needsReview, netOver, unallocated } from "./month-view";
 import type { BudgetMonth } from "./months";
 import { allNudges, pickForToday } from "./nudges";
@@ -89,7 +90,7 @@ function suggestion(
 			? "plan one outing less a week"
 			: top.id === "groceries"
 				? "plan the week's groceries in one run"
-				: "park the non urgent purchases until the next payday";
+				: `park the non urgent purchases until ${c.nextTurn}`;
 	// one figure per sentence (the review screen drops the name when the lesson already gave it)
 	const keep = `${name} ran over two months running. Keep the plan at ${c.say.money(top.a.planCents)} and ${habit}`;
 	const next = addMonths(m.key, 1);
@@ -163,7 +164,8 @@ export function reviewView(c: Ctx, key?: MonthKey): ReviewView {
 		: "";
 	const moved = `Moved: ${vs(t.saved, plan.savingsTargetCents)} to savings${toLender}.`;
 	// without a bank: what was written of the month, no fund and nothing to judge
-	const wrote = `Written this month: ${c.say.money(n.spent)} spent, for ${c.say.money(n.income)} of pay. What is not written is not counted.`;
+	const unsaid = Math.max(0, notWrittenIn(c, m));
+	const wrote = `Written in ${c.say.monthName(m.key)}: ${c.say.money(n.spent - unsaid)} spent, for ${c.say.money(n.income)} that came in.${unsaid ? ` Your balances show ${c.say.money(unsaid)} more that is not written down.` : ""}`;
 	const sentence = c.written
 		? wrote
 		: (kept >= 0
@@ -279,6 +281,7 @@ export function reviewView(c: Ctx, key?: MonthKey): ReviewView {
 	return {
 		month: m.key,
 		// the pay they told is not something they wrote
+		byPay: c.byPay,
 		unwritten: c.written && !t.entries.some((e) => e.tx || e.manual),
 		verdict: { status, sentence },
 		questions,
@@ -299,8 +302,8 @@ export function reviewView(c: Ctx, key?: MonthKey): ReviewView {
 
 export function weeklyCheckin(c: Ctx): WeeklyCheckin {
 	const s = c.s;
-	const weekStart =
-		weekday(s.today) === 0 ? addDays(s.today, 1) : mondayOf(s.today);
+	// the last day of a week looks at the one that comes
+	const weekStart = weekOf(addDays(s.today, 1), s.weekStartsOn);
 	const sts = safeToSpend(c);
 	const lwStart = addDays(weekStart, -7);
 	const lwEnd =

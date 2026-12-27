@@ -66,7 +66,7 @@ export function debtRules(c: Ctx): Nudge[] {
 				`D2:${m.key}`,
 				"watch",
 				`${c.say.money(net)} taken from savings`,
-				`${c.say.money(net)} taken from ${emergencyName(c)} this month (${c.say.money(bal)} left, ${c.say.months(emergencyMonths(c))}). Rebuild it over 3 months with ${c.say.money(round10(net / 3, c.scale))} more on each payday?`,
+				`${c.say.money(net)} taken from ${emergencyName(c)} this month (${c.say.money(bal)} left, ${c.say.months(emergencyMonths(c))}). Rebuild it over 3 months with ${c.say.money(round10(net / 3, c.scale))} more ${c.byPay ? "on each payday" : "each month"}?`,
 				[{ label: "Open goals", href: "/goals#goals" }],
 			),
 		);
@@ -132,10 +132,10 @@ export function debtRules(c: Ctx): Nudge[] {
 						? // nothing left of it for the fund: never "adds only £0"
 							twoWays
 							? `The ${c.say.money(planned)} savings transfer still to make this month goes entirely to closing the gap if you take the gap from savings: ${c.say.money(withSavings)}.`
-							: `The ${c.say.money(planned)} savings transfer still to make this month goes entirely to closing the gap until payday: ${c.say.money(withSavings)}.`
+							: `The ${c.say.money(planned)} savings transfer still to make this month goes entirely to closing the gap until ${c.turn}: ${c.say.money(withSavings)}.`
 						: twoWays
 							? `The ${c.say.money(planned)} savings transfer still to make this month adds only ${c.say.money(o.savingsLeftCents)} if you take the ${c.say.money(o.savingsShortCents)} gap from savings: ${c.say.money(withSavings)}.`
-							: `The ${c.say.money(planned)} savings transfer still to make this month adds only ${c.say.money(o.savingsLeftCents)}, ${c.say.money(o.savingsShortCents)} of it closing the gap until payday: ${c.say.money(withSavings)}.`
+							: `The ${c.say.money(planned)} savings transfer still to make this month adds only ${c.say.money(o.savingsLeftCents)}, ${c.say.money(o.savingsShortCents)} of it closing the gap until ${c.turn}: ${c.say.money(withSavings)}.`
 					: `With the ${c.say.money(planned)} savings transfer still to make this month, ${c.say.money(withSavings)}.`
 			}`;
 		}
@@ -163,7 +163,7 @@ export function debtRules(c: Ctx): Nudge[] {
 			continue;
 		let when: string;
 		if (way && byTarget !== null && g.goal.targetDay)
-			when = `${way} The next paydays bring it to about ${c.say.money(byTarget)} on ${c.say.dayAround(g.goal.targetDay, today)}.${rest > 0 ? ` To finish by ${c.say.dayAround(g.goal.targetDay, today)}, add ${c.say.money(rest)} on top of the planned transfers.` : ""}`;
+			when = `${way} The next ${c.byPay ? "paydays" : "months"} bring it to about ${c.say.money(byTarget)} on ${c.say.dayAround(g.goal.targetDay, today)}.${rest > 0 ? ` To finish by ${c.say.dayAround(g.goal.targetDay, today)}, add ${c.say.money(rest)} on top of the planned transfers.` : ""}`;
 		else if (way)
 			when = `${way}${rest > 0 ? ` ${c.say.money(rest)} more keeps ${keep}.` : ""}`;
 		else

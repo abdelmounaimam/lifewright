@@ -14,7 +14,7 @@
     {
       "id": "bank",
       "what": "An Enable Banking account, connected to your bank",
-      "why": "It reads your bank lines for you, and can only read. Without it the app counts from your pay, your home and what you write, or from the file your bank lets you download.",
+      "why": "It reads your bank lines for you, and can only read. Without it the app counts from the balance you say and what you write, or from the file your bank lets you download.",
       "required": false,
       "cost": "Free for your own accounts, its users report: its site gives no price for that",
       "url": "https://enablebanking.com/cp/applications",
@@ -36,47 +36,162 @@
   ],
   "questions": [
     {
+      "id": "payEvery",
+      "ask": "How does your pay come?",
+      "why": "It says when a month starts and when the next pay lands. When it changes, or when there is none, no pay is ever expected: the app says until when the money there lasts.",
+      "type": "choice",
+      "options": [
+        {
+          "value": "month",
+          "label": "Once a month"
+        },
+        {
+          "value": "two_weeks",
+          "label": "Every two weeks"
+        },
+        {
+          "value": "week",
+          "label": "Every week"
+        },
+        {
+          "value": "twice",
+          "label": "Twice a month, on two fixed days"
+        },
+        {
+          "value": "changes",
+          "label": "It changes"
+        },
+        {
+          "value": "none",
+          "label": "No pay at the moment"
+        }
+      ]
+    },
+    {
       "id": "monthlyPay",
       "ask": "How much lands on your account each month, after tax?",
-      "why": "The plan, what is left to spend and the first level of the emergency fund start from it. You can change it at any time.",
+      "why": "The plan and the first level of the emergency fund start from it. You can change it at any time.",
       "type": "number",
-      "min": 0
+      "min": 0,
+      "onlyIf": {
+        "question": "payEvery",
+        "is": ["month", null]
+      }
+    },
+    {
+      "id": "liveOn",
+      "ask": "How much do you live on in an ordinary month, your home included?",
+      "why": "What you spend, not what you earn: the plan of a month is made from it, and the day your money lasts to.",
+      "type": "number",
+      "min": 0,
+      "onlyIf": {
+        "question": "payEvery",
+        "is": ["changes", "none"]
+      }
     },
     {
       "id": "payDay",
-      "ask": "On which day of the month does it arrive? Say 31 for the last working day.",
-      "why": "A month starts on pay day, not on the 1st.",
+      "ask": "On which day of the month does it arrive? With two pays a month, the first of the two. Say 31 for the last working day.",
+      "why": "Paid once a month, a month starts on that day, not on the 1st. Leave it out when nobody knows: your lines show it, once two pays are there.",
       "type": "number",
       "min": 1,
       "max": 31,
-      "default": 31
+      "onlyIf": {
+        "question": "payEvery",
+        "is": ["month", "twice"]
+      }
+    },
+    {
+      "id": "secondPayDay",
+      "ask": "And on which day does the second one arrive? Say 31 for the last working day.",
+      "why": "Both days are shown as they come.",
+      "type": "number",
+      "min": 1,
+      "max": 31,
+      "onlyIf": {
+        "question": "payEvery",
+        "is": ["twice"]
+      }
+    },
+    {
+      "id": "eachPay",
+      "ask": "How much is one pay, after tax?",
+      "why": "One pay, not the month. The plan counts two of them a month, or four when it comes every week: one more counts when it lands.",
+      "type": "number",
+      "min": 0,
+      "onlyIf": {
+        "question": "payEvery",
+        "is": ["two_weeks", "week", "twice"]
+      }
+    },
+    {
+      "id": "lastPay",
+      "ask": "On which date did the last one land?",
+      "why": "The next pay days are counted from it.",
+      "type": "date",
+      "onlyIf": {
+        "question": "payEvery",
+        "is": ["two_weeks", "week"]
+      }
+    },
+    {
+      "id": "balance",
+      "ask": "How much is on the account you pay from, right now?",
+      "why": "What you can spend starts from it, less what you tell of your home and a loan below, and from what you write after. A minus when it is below zero. With your bank connected, the bank says it.",
+      "type": "number"
+    },
+    {
+      "id": "payInIt",
+      "ask": "Has this month's pay already arrived on it?",
+      "why": "Without a day to expect the next one on, the money there has to last about a month after the last one.",
+      "type": "yes-no",
+      "onlyIf": {
+        "question": "payDay",
+        "is": [null]
+      }
     },
     {
       "id": "housing",
       "ask": "What do you pay each month for your home: rent or mortgage, energy, insurance?",
-      "why": "It is set aside before anything can be spent.",
+      "why": "It is set aside before anything can be spent. 0 when you pay nothing.",
+      "type": "number",
+      "min": 0
+    },
+    {
+      "id": "homeDay",
+      "ask": "On which day of the month does it leave? The biggest part of it, when they are several.",
+      "why": "It is kept until that day, then until you write it. Leave it out when nobody knows: it is kept until a line shows it.",
+      "type": "number",
+      "min": 1,
+      "max": 31,
+      "onlyIf": {
+        "question": "housing"
+      }
+    },
+    {
+      "id": "loanMonthly",
+      "ask": "Do you pay back a loan? How much a month?",
+      "why": "It is set aside before anything can be spent. 0 when you have none.",
       "type": "number",
       "min": 0
     },
     {
       "id": "loanTo",
       "ask": "Do you owe money to someone, or have one loan to pay back? Say to whom, as the bank writes the name.",
-      "why": "What you pay back is followed until nothing is left. Leave it out if you owe nothing.",
+      "why": "A line that names it is then a repayment, and what is left is followed until nothing is. Leave it out if you owe nothing.",
+      "later": true,
       "type": "text"
     },
     {
       "id": "loanLeft",
       "ask": "How much is left to pay back?",
-      "why": "Only with a loan. It is the starting point of that card.",
+      "why": "It is the starting point of that card. Leave it out when nobody knows: what you pay back each month is set aside all the same.",
+      "later": true,
       "type": "number",
-      "min": 0
-    },
-    {
-      "id": "loanMonthly",
-      "ask": "How much do you pay back each month?",
-      "why": "Only with a loan. It is set aside with your savings, and gives the date when it is over.",
-      "type": "number",
-      "min": 0
+      "min": 0,
+      "onlyIf": {
+        "question": "loanTo"
+      }
     },
     {
       "id": "mealVouchers",

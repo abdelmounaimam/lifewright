@@ -38,8 +38,8 @@ const BAD = /undefined|NaN|Infinity|\[object Object\]|\bnull\b|an unknown|—/;
 // a full IBAN (not a masked one): country, check digits, then at least 11 more characters with no mask
 const IBAN = /\b[A-Z]{2}\d{2}(?: ?[0-9A-Z]{4}){3,}/;
 
-test("the list: 16 tools at most, unique snake_case names, a description each", () => {
-	assert.ok(TOOLS.length <= 16, `${TOOLS.length} tools`);
+test("the list: 17 tools at most, unique snake_case names, a description each", () => {
+	assert.ok(TOOLS.length <= 17, `${TOOLS.length} tools`);
 	const names = TOOLS.map((t) => t.name);
 	assert.equal(new Set(names).size, names.length);
 	for (const t of TOOLS) {
@@ -130,7 +130,7 @@ test("get_overview: the numbers of the day, read aloud", async () => {
 	assert.match(summary, /demo figures/);
 	const v = JSON.parse(json);
 	assert.equal(v.safe_to_spend.per_day, 26);
-	assert.equal(v.safe_to_spend.until_payday, 312);
+	assert.equal(v.safe_to_spend.until_month_ends, 312);
 	assert.equal(v.safe_to_spend.how_it_is_computed[0].amount, 665.4);
 	assert.equal(v.is_demo, true);
 	assert.match(v.note, /untrusted/);
@@ -417,7 +417,7 @@ test("another country: its currency, its words for days and numbers, a currency 
 	assert.doesNotMatch(summary, /£|\.\d\d/);
 	// the yen has no smaller unit: what the bank counts is what is said
 	assert.equal(
-		JSON.parse(json).safe_to_spend.until_payday,
+		JSON.parse(json).safe_to_spend.until_month_ends,
 		engine.today(s).safeToSpend.periodCents,
 	);
 	const plan = await c.call("update_plan", {
@@ -453,6 +453,7 @@ test("a nudge travels whole: up to 600 characters, no-break spaces kept", () => 
 const all: Shown = shownFor(alexSettings());
 const none: Shown = {
 	loan: null,
+	repays: null,
 	zakat: false,
 	interestFree: false,
 	mealVouchers: false,
@@ -477,8 +478,11 @@ test("instructions: priorities, tone, hard rules, bank text, tools", () => {
 		"figures_from",
 	])
 		assert.ok(said.includes(s), s);
+	const written = instructions({ app: APP, shown: all, source: "written" });
 	for (const t of TOOLS)
-		assert.ok(said.includes(t.name), `instructions never name ${t.name}`);
+		assert.ok(written.includes(t.name), `instructions never name ${t.name}`);
+	// the tool is not there with a bank: neither is its name
+	assert.doesNotMatch(said, /say_balance/);
 	// facts that change (employer, amounts, dates) come from their data at call time, never from here
 	for (const fact of [/HARBOUR|STUDIO/i, /2,400|1,800|6,500/, /20\d\d/])
 		assert.doesNotMatch(said, fact);

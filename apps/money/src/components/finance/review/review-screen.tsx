@@ -576,7 +576,7 @@ function MonthlyReview({
 				<EmptyState
 					icon={SparklesIcon}
 					title="Nothing to look back on yet"
-					description={`Nothing was written in ${formatMonthKey(view.month)}. The review opens after payday, on the month you write in.`}
+					description={`Nothing was written in ${formatMonthKey(view.month)}. The review opens after ${view.byPay === false ? "the last day of the month" : "payday"}, on the month you write in.`}
 				/>
 				{week}
 			</div>
@@ -599,7 +599,8 @@ function MonthlyReview({
 								{formatMonthKey(view.month)} review done
 							</h2>
 							<p className="text-pretty text-meta text-muted-foreground">
-								The next review opens after payday.
+								The next review opens after{" "}
+								{view.byPay === false ? "the last day of the month" : "payday"}.
 							</p>
 						</div>
 					</div>

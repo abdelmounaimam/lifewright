@@ -32,13 +32,24 @@ Nothing is erased, and it can come back as it was: say so first. For one person 
 2. It worked by itself (it has a `worker`): `pnpm lw work <id> --never`. Then `pnpm lw stop <id>`.
 3. Take `<id>` out of the list `modules` at the end of `profile/profile.json`. **Leave their answers** in `people.<label>.modules.<id>`: they are not asked twice if it comes back. Then `pnpm lw profile check`.
 4. `claude mcp remove <id>`, and the same connector on claude.ai if there is one. Commit.
-5. `pnpm lw doctor` says nothing of it any more. Tell them: "It is closed. What it held is in its backup, and stays on this computer."
+5. `pnpm lw doctor` says nothing of it any more. Tell them: "It is closed. What it held is still here, and in its backup."
 
 It is online: it goes on there, and costs, until its service is removed. After step 1, take it out of `profile/hosting.json`; they remove the service on railway.com themselves, some days later. Never you.
 
 **To bring it back**: `<id>` in `modules` again, `pnpm lw start <id>`, and what it held is there. Then the connector (step 7 of the setup), and `--every` if it worked by itself.
 
-**They want it erased for good**: that is another thing. What it held is in `.data/<id>` (or in Docker), in `backups/`, and in every earlier version that git and their private copy keep. Say these places, and erase only what they name, after a clear yes.
+**They want this app erased for good**, and the rest kept: after steps 2 to 4, and a clear yes that names it, delete `<id>` and `<id>.*` in `.data/`, `<id>` in `.data/work/`, `<id>.*` in `backups/` and `.local/last-backups/`, `<id>.*` and `<id>-*` in `.local/before-restore/`, and their answers in the profile. Then say what is left: git, and their private copy, keep every earlier backup, and Docker what the app held there. Only the next section takes those away.
+
+## "Erase all this"
+
+They want nothing left. Do not argue, do not hurry, and do these in order:
+
+1. `pnpm lw erase --everything` deletes nothing: it lists what would go and what would stay. Say **both lists** in their language, in plain words: the apps and what they hold, their notes, their answers, the backups and their whole history go for good; what is online, a copy on GitHub, the conversations Claude Code keeps on this computer, and what Anthropic keeps [by its own rules](https://code.claude.com/docs/en/data-usage#data-retention) do not. Give the link, never a number of days.
+2. Something in the folder is not from Lifewright: ask where they want it, and move it there.
+3. **Offer a last backup elsewhere**: `pnpm lw backup`, then copy `backups/`, `profile/` and `life/` to a folder they choose outside of this one. Say that whoever opens that folder reads it. No is a good answer.
+4. What is easier before: `claude mcp remove <id>` for each app, and Sign out in the Settings of each app, on each device, so that the browser keeps nothing of it.
+5. Ask for a yes that names it: "Do I erase everything in <folder>, for good?" "OK" to something else is not one. Then `pnpm lw erase --everything --yes "<name of the folder>"`. It stops the apps, the work that runs by itself and the containers of this copy, removes what they held, and empties the folder. It touches nothing outside of it. If it says NOT everything is erased, neither do you.
+6. Last, what only they can delete, with the page or the command for each: the project on railway.com, the repository on GitHub, the connectors on claude.ai. For the conversations of this folder, this one included: once they closed you, `claude purge "<folder>"` in a terminal, then the empty folder itself.
 
 ## Someone else in the home
 

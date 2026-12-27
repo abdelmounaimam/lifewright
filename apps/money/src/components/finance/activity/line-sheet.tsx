@@ -14,15 +14,30 @@ import {
 import { InputBase } from "@lifewright/ui/input";
 import { ResponsiveSheet, SheetActions } from "@lifewright/ui/responsive-sheet";
 import { Segmented } from "@lifewright/ui/segmented";
+import { SwitchControl } from "@lifewright/ui/switch";
+import { Well } from "@lifewright/ui/well";
 import { useEffect, useId, useState } from "react";
 
 import type { EnvelopeId, TxRow } from "#/finance/contract";
 import { actions } from "#/lib/actions";
+import { useShown } from "#/lib/shown";
 import { useFormat } from "#/lib/use-format";
 
 import { EnvelopeSelect, MoneyInput } from "../form";
 
-type Kind = "expense" | "income";
+/** savings: money put aside, an expense for the account and not for the month */
+type Kind = "expense" | "income" | "savings";
+
+const SAVED: Record<Kind, string> = {
+	expense: "Expense written",
+	income: "Income written",
+	savings: "Put aside, not spent",
+};
+const EXAMPLE: Record<Kind, string> = {
+	expense: "Bakery",
+	income: "Sold my bike",
+	savings: "To my savings",
+};
 
 /** What the form needs of a line to change it. */
 export type WrittenLine = Pick<
@@ -34,23 +49,36 @@ export type WrittenLine = Pick<
 function useLineForm(line: WrittenLine | null, onSaved: (t?: TxRow) => void) {
 	const id = useId();
 	const { run, busy } = useWrite();
-	const { parseAmount, centsToInput } = useFormat();
+	const { parseAmount, centsToInput, formatWeekday } = useFormat();
+	// with a bank connected it brings these itself
+	const { written, askPayIn } = useShown();
 	const today = dayIn(useViewer().timeZone);
 	const start = {
 		kind: (line && line.amountCents > 0 ? "income" : "expense") as Kind,
 		amount: line ? centsToInput(Math.abs(line.amountCents)) : "",
 		label: line?.description ?? "",
 		envelope: "" as EnvelopeId | "",
+		fromCash: false,
+		/** is it in the balance they said that day? null until they say */
+		payIn: null as "yes" | "no" | null,
 		day: line?.bookingDate ?? today,
 	};
 	const [f, setF] = useState(start);
 	const { formRef, errors, check, clear, reset } = useFieldErrors<
-		"amount" | "label" | "day"
+		"amount" | "label" | "day" | "payIn"
 	>();
 	const set = <K extends keyof typeof f>(key: K, value: (typeof f)[K]) => {
 		setF((old) => ({ ...old, [key]: value }));
-		if (key === "amount" || key === "label" || key === "day") clear(key);
+		if (key === "amount" || key === "label" || key === "day" || key === "payIn")
+			clear(key);
 	};
+	// money in that may be the pay, on the day they said what is there: only they know if it was in it
+	const asksPay =
+		written &&
+		!line &&
+		f.kind === "income" &&
+		askPayIn?.day === f.day &&
+		(parseAmount(f.amount) ?? 0) >= askPayIn.from;
 	const dirty = (Object.keys(f) as (keyof typeof f)[]).some(
 		(k) => f[k] !== start[k],
 	);
@@ -70,11 +98,18 @@ function useLineForm(line: WrittenLine | null, onSaved: (t?: TxRow) => void) {
 					: f.day > today
 						? "This day is still to come. Settings, Bank, has a place for what you expect."
 						: null,
+				payIn: asksPay && !f.payIn && "Say yes or no.",
 			}) ||
 			!cents
 		)
 			return;
-		const said = { kind: f.kind, amountCents: cents, day: f.day };
+		const { kind } = f;
+		const saving = kind === "savings";
+		const said = {
+			kind: saving ? ("expense" as const) : kind,
+			amountCents: cents,
+			day: f.day,
+		};
 		if (line) {
 			const saved = await run(
 				() =>
@@ -85,15 +120,19 @@ function useLineForm(line: WrittenLine | null, onSaved: (t?: TxRow) => void) {
 			return;
 		}
 		const saved = await run(
-			() =>
-				actions.recordManual({
+			async () => {
+				if (asksPay) await actions.sayBalance({ payIn: f.payIn === "yes" });
+				return actions.recordManual({
 					...said,
 					label: f.label.trim(),
-					envelope: f.kind === "expense" ? f.envelope || null : null,
+					envelope: kind === "expense" ? f.envelope || null : null,
+					...(saving && { category: "SAVINGS" as const }),
+					...(kind === "expense" && f.fromCash && { fromCash: true }),
 					note: null,
-				}),
+				});
+			},
 			{
-				success: f.kind === "expense" ? "Expense written" : "Income written",
+				success: SAVED[kind],
 				undo: (m) => actions.removeLines([m.id]),
 				undone: "Line removed",
 			},
@@ -116,12 +155,15 @@ function useLineForm(line: WrittenLine | null, onSaved: (t?: TxRow) => void) {
 		>
 			<Segmented
 				name={`${id}-kind`}
-				label="Expense or income"
+				label="What it is"
 				value={f.kind}
 				onChange={(v) => set("kind", v)}
 				options={[
 					{ value: "expense", label: "Expense" },
 					{ value: "income", label: "Income" },
+					...(written && !line
+						? [{ value: "savings" as const, label: "To savings" }]
+						: []),
 				]}
 			/>
 			<FormField label="Amount" htmlFor={`${id}-amount`} error={errors.amount}>
@@ -140,10 +182,28 @@ function useLineForm(line: WrittenLine | null, onSaved: (t?: TxRow) => void) {
 					maxLength={120}
 					onChange={(e) => set("label", e.target.value)}
 					{...invalidProps(`${id}-label`, errors.label)}
-					placeholder={f.kind === "expense" ? "Bakery" : "Sold my bike"}
+					placeholder={EXAMPLE[f.kind]}
 					className={fieldClass}
 				/>
 			</FormField>
+			{asksPay ? (
+				<FormField
+					label={`Is it in the balance you said ${f.day === today ? "today" : `on ${formatWeekday(f.day)}`}?`}
+					htmlFor={`${id}-pay`}
+					error={errors.payIn}
+				>
+					<Segmented
+						name={`${id}-pay`}
+						label="Is it in the balance you said?"
+						value={f.payIn}
+						onChange={(v) => set("payIn", v)}
+						options={[
+							{ value: "yes", label: "Yes, it is in it" },
+							{ value: "no", label: "Not yet" },
+						]}
+					/>
+				</FormField>
+			) : null}
 			{/* once written, its category is changed where every line's is: the row above in the detail */}
 			{f.kind === "expense" && !line ? (
 				<FormField label="Envelope" htmlFor={`${id}-env`}>
@@ -154,6 +214,26 @@ function useLineForm(line: WrittenLine | null, onSaved: (t?: TxRow) => void) {
 						none="Sort it for me"
 					/>
 				</FormField>
+			) : null}
+			{f.kind === "expense" && !line && written ? (
+				<Well className="overflow-hidden p-0">
+					<label
+						htmlFor={`${id}-cash`}
+						className="pressable flex min-h-13 cursor-pointer items-center gap-3 px-3 py-2.5"
+					>
+						<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+							<span className="text-body">Paid with cash I took out</span>
+							<span className="text-pretty text-meta text-muted-foreground">
+								The money left your account with the withdrawal
+							</span>
+						</span>
+						<SwitchControl
+							id={`${id}-cash`}
+							checked={f.fromCash}
+							onCheckedChange={(v) => set("fromCash", v)}
+						/>
+					</label>
+				</Well>
 			) : null}
 			<FormField label="Date" htmlFor={`${id}-day`} error={errors.day}>
 				<InputBase

@@ -596,9 +596,10 @@ function StoppedSheet({
 			description="No longer charged."
 		>
 			<RowList inset={68} className={SHEET_BLEED_TILE}>
-				{items.map((i) => (
+				{items.map((i, n) => (
 					<RecurringRow
-						key={i.merchant}
+						// two subscriptions of one shop are two rows
+						key={`${i.merchant}-${n}`}
 						item={i}
 						inSheet
 						onOpen={() => setShown(i)}
@@ -646,9 +647,9 @@ function Subscriptions({ items }: { items: RecurringItem[] }) {
 			</div>
 			{items.length ? (
 				<RowList inset={64}>
-					{active.map((i) => (
+					{active.map((i, n) => (
 						<RecurringRow
-							key={i.merchant}
+							key={`${i.merchant}-${n}`}
 							item={i}
 							onOpen={() => {
 								setShown(i);

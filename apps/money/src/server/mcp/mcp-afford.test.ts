@@ -103,10 +103,12 @@ test("a wait that delays nothing never says 'does not fit before then'", async (
 		envelope: "personal",
 	});
 	assert.doesNotMatch(summary ?? "", /does not fit before then/);
+	// months of setting aside: no day can be promised, so none is said
 	assert.match(
 		summary ?? "",
-		/Better to wait until around .+ \(estimate\): from then £300 fits with nothing delayed\./,
+		/Better to wait: about a month of setting £485 aside \(estimate\)\./,
 	);
+	assert.doesNotMatch(summary ?? "", /wait until/);
 	// a wait that counts on a smaller savings transfer says so instead
 	const [pot] = await c.call("can_i_afford", {
 		amount: 400,

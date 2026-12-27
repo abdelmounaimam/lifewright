@@ -32,12 +32,14 @@ export const categoriesFor = (shown: Shown) =>
 		],
 	);
 
-/** One day count everywhere (days_left, Today, the nudges): the days until payday, today included. */
+/** One day count everywhere (days_left, Today, the nudges): the days until payday, or the end of a month that starts on the 1st,
+ * today included. */
 const daysLeftText = (m: MonthView) => {
 	const n = Math.max(1, m.daysLeft ?? m.daysTotal - m.daysElapsed + 1);
+	const end = m.byPay ? "payday" : "the month ends";
 	return n === 1
-		? "the last day before payday"
-		: `${n} days left until payday, today included,`;
+		? `the last day before ${end}`
+		: `${n} days left until ${end}, today included,`;
 };
 
 type Env = MonthView["envelopes"][number];
@@ -61,11 +63,16 @@ export function monthSummary(k: Kit, m: MonthView): string {
 		return `${monthText(m.month)} has not started yet: it starts ${onDay(m.start)}. Nothing in or spent so far; its envelopes plan ${money(planned)}.`;
 	}
 	const head = m.isCurrent
-		? `${monthText(m.month)} so far (day ${m.daysElapsed} of ${m.daysTotal}, ${daysLeftText(m)} ${onDay(addDays(m.end, 1))})`
+		? `${monthText(m.month)} so far (day ${m.daysElapsed} of ${m.daysTotal}, ${daysLeftText(m)} ${onDay(m.byPay ? addDays(m.end, 1) : m.end)})`
 		: monthText(m.month);
 	parts.push(
 		`${head}: ${money(m.flow.inCents)} in, ${money(m.flow.outCents)} spent, ${money(m.flow.setAsideCents)} set aside.`,
 	);
+	const unsaid = m.notWrittenCents ?? 0;
+	if (unsaid)
+		parts.push(
+			`${money(Math.abs(unsaid))} of the money ${unsaid > 0 ? "spent" : "in"} is in no line: the balance they said shows it, nobody wrote it down.`,
+		);
 	const r = m.savingsRate;
 	// a rate on a month that is only partly written would say they save everything
 	const written = m.source === "written";
@@ -89,6 +96,10 @@ export function monthSummary(k: Kit, m: MonthView): string {
 				? "Nothing that was written goes over the plan."
 				: "Every envelope is within plan.",
 		);
+	if (m.isCurrent && m.short)
+		parts.push(
+			`The month is short all the same: safe to spend is below zero, less money is there than the plan promises.`,
+		);
 	const exceptional = m.flow.exceptionalInCents + m.flow.exceptionalOutCents;
 	if (exceptional)
 		parts.push(
@@ -108,7 +119,7 @@ export const getMonth = (k: Kit) => {
 		name: "get_month",
 		title: "Month",
 		description:
-			"One budget month (payday to the day before the next payday), plan against actual: money in, spent, set aside, savings rate (actual, projected, target), each envelope (plan, spent, pace, end-of-month projection, status), exceptional items, top expenses, and the envelopes and merchants explaining most of the gap to plan. Default: the current month. Use for 'why was this month bad', 'where am I on eating out', and the monthly review; follow with search_transactions to show the lines behind a gap.",
+			"One budget month (payday to the day before the next payday, or the 1st to the last day when the pay does not come once a month), plan against actual: money in, spent, set aside, savings rate (actual, projected, target), each envelope (plan, spent, pace, end-of-month projection, status), exceptional items, top expenses, and the envelopes and merchants explaining most of the gap to plan. Default: the current month. Use for 'why was this month bad', 'where am I on eating out', and the monthly review; follow with search_transactions to show the lines behind a gap.",
 		inputSchema: {
 			month: MONTH.optional().describe(
 				"YYYY-MM, a budget month; default the current one",
@@ -132,6 +143,9 @@ export const getMonth = (k: Kit) => {
 					money_in: units(m.flow.inCents),
 					spent: units(m.flow.outCents),
 					set_aside: units(m.flow.setAsideCents),
+					...(m.notWrittenCents && {
+						not_written_down: units(m.notWrittenCents),
+					}),
 					net: units(m.flow.netCents),
 					exceptional_in: units(m.flow.exceptionalInCents),
 					exceptional_out: units(m.flow.exceptionalOutCents),
@@ -196,9 +210,11 @@ export const getMonth = (k: Kit) => {
 					effective_from: m.plan.effectiveMonth,
 					savings_target: units(m.plan.savingsTargetCents),
 					...(shown.loan ? { loan_target: units(m.plan.debtTargetCents) } : {}),
-					expected_net_pay: units(m.plan.expectedNetCents),
+					...(!shown.noPay && {
+						expected_net_pay: units(m.plan.expectedNetCents),
+					}),
 					reason: clean(m.plan.reason, 300),
-					...(m.unallocatedCents !== undefined
+					...(m.unallocatedCents !== undefined && !shown.noPay
 						? { unallocated: units(m.unallocatedCents) }
 						: {}),
 				},

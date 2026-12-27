@@ -59,9 +59,10 @@ export const listTransactions = createServerFn({ method: "GET" })
 
 /** What is theirs and what is not to show (a loan, zakat, meal vouchers): for the screens whose own
  * read does not say it. */
-export const getShown = createServerFn({ method: "GET" }).handler(async () =>
-	shownFor(await (await svc()).settings()),
-);
+export const getShown = createServerFn({ method: "GET" }).handler(async () => {
+	const s = await (await svc()).snapshot();
+	return { ...shownFor(s.settings), written: s.provider === "none" };
+});
 
 /** Everything the Settings screen needs in one call. */
 export const getSettingsBundle = createServerFn({ method: "GET" }).handler(
@@ -123,6 +124,10 @@ export const setExceptional = createServerFn({ method: "POST" })
 	.validator(v.setExceptionalInput)
 	.handler(async ({ data }) => (await svc()).setExceptional(data));
 
+export const sayPay = createServerFn({ method: "POST" })
+	.validator(v.sayPayInput)
+	.handler(async ({ data }) => (await svc()).sayPay(data));
+
 export const updatePlan = createServerFn({ method: "POST" })
 	.validator(v.updatePlanInput)
 	.handler(async ({ data }) => (await svc()).updatePlan(data));
@@ -146,6 +151,10 @@ export const editLine = createServerFn({ method: "POST" })
 export const removeLines = createServerFn({ method: "POST" })
 	.validator(v.removeLinesInput)
 	.handler(async ({ data }) => (await svc()).removeLines(data));
+
+export const sayBalance = createServerFn({ method: "POST" })
+	.validator(v.sayBalanceInput)
+	.handler(async ({ data }) => (await svc()).sayBalance(data));
 
 export const setGoal = createServerFn({ method: "POST" })
 	.validator(v.goalInput)

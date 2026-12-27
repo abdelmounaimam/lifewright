@@ -7,6 +7,17 @@ import type { Day, MonthKey } from "../contract";
 export const dayMs = (d: Day) => Date.parse(`${d}T00:00:00Z`);
 /** 0 Sunday .. 6 Saturday */
 export const weekday = (d: Day) => new Date(dayMs(d)).getUTCDay();
+const DAY_NAMES = [
+	"Sunday",
+	"Monday",
+	"Tuesday",
+	"Wednesday",
+	"Thursday",
+	"Friday",
+	"Saturday",
+] as const;
+/** "Sunday" */
+export const dayName = (d: Day): string => DAY_NAMES[weekday(d)] as string;
 export const ymOf = (d: Day): MonthKey => d.slice(0, 7);
 export const dom = (d: Day) => Number(d.slice(8, 10));
 
@@ -39,11 +50,6 @@ export function addMonthsToDay(d: Day, n: number): Day {
 	const ym = addMonths(ymOf(d), n);
 	const day = Math.min(dom(d), daysInMonth(ym));
 	return `${ym}-${String(day).padStart(2, "0")}`;
-}
-
-/** Monday of the week containing d. */
-export function mondayOf(d: Day): Day {
-	return addDays(d, -((weekday(d) + 6) % 7));
 }
 
 // ---------------------------------------------------------------- business days
@@ -121,4 +127,17 @@ export function paydayIn(
 	if (rule === "last_business_day") return lastBusinessDay(ym, country);
 	const day = Math.max(1, Math.min(Math.round(rule), daysInMonth(ym)));
 	return previousBusinessDay(`${ym}-${String(day).padStart(2, "0")}`, country);
+}
+
+/** The day of the month these pays are told for, when one fits them all once moved back to a working day: the
+ * last working day (31) first, then the day of the latest one. Null: none does. */
+export function payDayOf(days: readonly Day[], country = ""): number | null {
+	const last = days.at(-1);
+	if (!last) return null;
+	const all = Array.from({ length: 31 }, (_, i) => i + 1);
+	return (
+		[31, dom(last), ...all].find((n) =>
+			days.every((d) => dom(d) === n || paydayIn(ymOf(d), n, country) === d),
+		) ?? null
+	);
 }

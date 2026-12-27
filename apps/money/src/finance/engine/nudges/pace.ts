@@ -1,15 +1,14 @@
 // Pace and the month's cash: S1 (no pay in the plan yet), R1 to R3 (safe to spend, the daily pace, a short month), R4 (one big
 // spend) and R5 (an expected one-off whose date has passed).
 
-import { addDays } from "@lifewright/app/dates";
+import { addDays, weekOf } from "@lifewright/app/dates";
 
 import { merchantKey } from "#/bank/merchant";
 
 import type { Nudge } from "../../contract";
 import { ENVELOPE_BY_ID } from "../../envelopes";
-import { coverOf, mayMove } from "../budget";
+import { coverOf, mayMove, monthTotal } from "../budget";
 import type { Ctx } from "../context";
-import { mondayOf } from "../dates";
 import {
 	moveContext,
 	overdueExpected,
@@ -20,18 +19,41 @@ import { emergencyName, shortfallPlan } from "../shortfall";
 import { ratio } from "../util";
 import { n } from "./make";
 
+/** Without a bank: what makes them short, and only that. */
+function whyShort(c: Ctx): string {
+	const there = c.balances.mainNow();
+	const more = safeToSpend(c).parts.fixed;
+	if (there >= 0)
+		return "more must still leave your account than what is on it";
+	return `your account is ${c.say.money(-there)} below zero${more ? `, and ${c.say.money(more)} must still leave it` : ""}`;
+}
+
 export function paceRules(c: Ctx): Nudge[] {
 	const m = c.current;
 	const sts = safeToSpend(c);
 	// S1: nothing to measure against until the pay and the lines are known
-	if (c.plan(m.key).expectedNetCents <= 0)
+	if (c.irregular) {
+		if (sts.safe.paceCents <= 0)
+			return [
+				n(
+					"S1",
+					`S1:${m.key}`,
+					"info",
+					"What do you live on in a month?",
+					"Say what an ordinary month costs you, your home included: then you see until when your money lasts, and how much of it is for this month.",
+					[{ label: "Set the plan", href: "/settings#plan" }],
+				),
+			];
+	} else if (c.plan(m.key).expectedNetCents <= 0)
 		return [
 			n(
 				"S1",
 				`S1:${m.key}`,
 				"info",
 				"Your plan has no pay yet",
-				"Say what lands on your account each month, and how you want to share it: until then nothing can tell what is left to spend. It takes two minutes in Settings.",
+				c.written
+					? "Say what lands on your account each month, and how you want to share it: until then nothing is kept for the month after, and no pay is expected. It takes two minutes in Settings."
+					: "Say what lands on your account each month, and how you want to share it: until then nothing can tell what is left to spend. It takes two minutes in Settings.",
 				[{ label: "Set the plan", href: "/settings#plan" }],
 			),
 		];
@@ -52,13 +74,14 @@ export function paceRules(c: Ctx): Nudge[] {
 				"R3",
 				key,
 				"alert",
-				`${c.say.money(missing)} short until payday`,
-				`You are ${c.say.money(missing)} short until payday on ${until}: ${c.written ? "with what you wrote, more is promised than the pay brings" : "the money in the account is already promised (savings transfer, envelopes, expected one-offs, buffer)"}. ${option}`,
+				`${c.say.money(missing)} short until ${c.turn}`,
+				`You are ${c.say.money(missing)} short until ${c.turnOn}: ${c.written ? whyShort(c) : "the money in the account is already promised (savings transfer, envelopes, expected one-offs, buffer)"}. ${option}`,
 				[{ label: "See the month", href: "/month" }],
 			),
 		];
 	}
-	if (pace <= 0) return [];
+	// after days without a word it is an estimate: the balance is asked, nobody is judged
+	if (pace <= 0 || sts.safe.estimate) return [];
 	const r = ratio(perDay, pace);
 	// the gap to plan over the days to payday, said as it is: a calm week only closes a small one
 	const gap = Math.max(0, (pace - perDay) * sts.daysLeft);
@@ -67,15 +90,27 @@ export function paceRules(c: Ctx): Nudge[] {
 			? "A calm week and it is caught up."
 			: r >= 0.5
 				? "A few quiet days this week and a planned grocery run bring it back."
-				: `That is ${c.say.money(gap)} less than the plan leaves for the ${sts.daysLeft} days to payday: quiet days will not bring it back. Keep to groceries and what is already planned until ${until}, and look at what pushed it at the monthly review.`;
+				: `That is ${c.say.money(gap)} less than the plan leaves for the ${sts.daysLeft} days to ${c.turn}: quiet days will not bring it back. Keep to groceries and what is already planned until ${until}, and look at what pushed it at the monthly review.`;
+	const total = monthTotal(c, m);
+	if (r >= 1 && total.over > 0)
+		return [
+			n(
+				"R2",
+				`R2:${m.key}:over`,
+				"watch",
+				`${c.say.money(total.over)} over the month's plan`,
+				`Spent ${c.say.money(total.spent)} of the ${c.say.money(total.planned)} planned. ${c.say.whole(perDay)} a day is still free until ${c.turnOn}: it is money beyond the plan, not a part of it.`,
+				[{ label: "See the month", href: "/month" }],
+			),
+		];
 	if (r >= 1)
 		return [
 			n(
 				"R1",
-				`R1:${m.key}:${mondayOf(c.s.today)}`,
+				`R1:${m.key}:${weekOf(c.s.today, c.s.weekStartsOn)}`,
 				"good",
 				"On pace",
-				`${c.say.whole(perDay)} per day until payday on ${until}. You are on pace.`,
+				`${c.say.whole(perDay)} per day until ${c.turnOn}. You are on pace.`,
 				[],
 				true,
 			),
@@ -85,7 +120,7 @@ export function paceRules(c: Ctx): Nudge[] {
 			"R2",
 			`R2:${m.key}`,
 			r >= 0.7 ? "watch" : "alert",
-			`${c.say.whole(perDay)} a day until ${until}`,
+			`${c.say.whole(perDay)} a day until ${c.byPay ? until : c.turn}`,
 			`${c.say.whole(perDay)} per day until ${until}, against ${c.say.whole(pace)} planned.${sts.parts.toEmergency > 0 ? ` The ${c.say.money(sts.parts.toEmergency)} left over from earlier months goes to ${emergencyName(c)} first, so it is not in the daily amount.` : ""} ${close}`,
 			[{ label: "See the month", href: "/month" }],
 		),

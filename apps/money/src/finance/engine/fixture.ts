@@ -368,6 +368,7 @@ export function mockSnapshot(
 		today: data.today,
 		style: { locale: "en-GB", currency: "GBP" },
 		country: "GB",
+		weekStartsOn: 1,
 		provider: "mock",
 		consent: {
 			status: "active",

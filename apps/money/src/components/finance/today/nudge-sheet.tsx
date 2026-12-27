@@ -11,7 +11,8 @@
 // `useNudgeParts` gives the body and the footer apart, so the afford sheet can show a nudge in place
 // (its "How to close it" step) without stacking a second sheet.
 
-import { useWrite } from "@lifewright/app/screen";
+import { dayIn } from "@lifewright/app/dates";
+import { useViewer, useWrite } from "@lifewright/app/screen";
 import { Button, buttonVariants } from "@lifewright/ui/button";
 import { ResponsiveSheet, SheetActions } from "@lifewright/ui/responsive-sheet";
 import { cn } from "@lifewright/ui/utils";
@@ -28,7 +29,7 @@ import { STATUS_WORD } from "../ui";
 
 /** The amount a short month is short by, in whole units ("£161"), from R3's title. */
 const shortAmount = (n: Nudge, f: MoneyFormat) =>
-	/^(.+?) short until payday/.exec(f.wholeAmounts(n.title))?.[1];
+	/^(.+?) short until /.exec(f.wholeAmounts(n.title))?.[1];
 
 /** The sheet title of a nudge: a short month says what the hero button said ("How to cover £161");
  *  else its move when the message names one, else the engine's title. */
@@ -53,10 +54,7 @@ export const nudgeChanges = (n: Nudge) => {
  */
 function shortfallLine(n: Nudge, text: string): string {
 	if (n.rule !== "R3") return text;
-	const t = text.replace(
-		/^You are .+? short until payday on [^:]+:.*?\)\.\s*/,
-		"",
-	);
+	const t = text.replace(/^You are .+? short until [^:]+:.*?\)\.\s*/, "");
 	const one = /^What closes it: (.+)$/.exec(t)?.[1];
 	if (!one) return t;
 	const pot =
@@ -76,6 +74,7 @@ export function useNudgeParts(
 ): { body: React.ReactNode; footer: React.ReactNode } {
 	const format = useFormat();
 	const { run, busy } = useWrite();
+	const today = dayIn(useViewer().timeZone);
 
 	const perform = async (n: Nudge, a: NudgeAction) => {
 		const m = a.mutation;
@@ -95,11 +94,88 @@ export function useNudgeParts(
 					await actions.categorize({
 						txId: m.txId,
 						category: m.category,
-						always: false,
+						always: m.always ?? false,
 					});
 					return true;
 				},
 				{ success: "Category saved" },
+			);
+		else if (m.type === "is_pay")
+			ok = await run(
+				async () => {
+					await actions.sayPay({ txId: m.txId, isPay: m.isPay });
+					return true;
+				},
+				{
+					success: m.isPay
+						? "Counted as your pay"
+						: "Counted on top of your pay",
+				},
+			);
+		else if (m.type === "pay_came")
+			ok = await run(
+				async () => {
+					if (m.came)
+						await actions.recordManual({
+							kind: "income",
+							day: m.day,
+							amountCents: m.amountCents,
+							label: "Pay",
+							envelope: null,
+							note: null,
+						});
+					else await actions.updateSettings({ payday: { settledDay: today } });
+					return true;
+				},
+				{
+					success: m.came
+						? "Your pay is written"
+						: "Nothing is expected before the next one",
+				},
+			);
+		else if (m.type === "charge_left")
+			ok = await run(
+				async () => {
+					if (m.left)
+						await actions.recordManual({
+							kind: "expense",
+							day: m.day,
+							...m.left,
+							envelope: null,
+							note: null,
+						});
+					else
+						await actions.sayBalance({ notLeft: { what: m.what, day: m.day } });
+					return true;
+				},
+				{
+					success: m.left ? "It is written" : "No longer taken off",
+				},
+			);
+		else if (m.type === "repays_loan")
+			ok = await run(
+				async () => {
+					await actions.markDebtRepayment({
+						txId: m.txId,
+						isDebtRepayment: m.repays,
+					});
+					return true;
+				},
+				{
+					success: m.repays ? "Counted as your loan" : "Counted as spending",
+				},
+			);
+		else if (m.type === "pay_in_balance")
+			ok = await run(
+				async () => {
+					await actions.sayBalance({ payIn: m.payIn });
+					return true;
+				},
+				{
+					success: m.payIn
+						? "Counted as in it"
+						: "Your pay counts once it is written",
+				},
 			);
 		else
 			ok = await run(
@@ -119,7 +195,7 @@ export function useNudgeParts(
 
 	if (!nudge) return { body: null, footer: null };
 
-	const change = nudge.actions.find(
+	const [change, other] = nudge.actions.filter(
 		(a) => a.mutation && a.mutation.type !== "dismiss",
 	);
 	// leaving the sheet is not an action: every link is a quiet "›" under the message
@@ -194,6 +270,18 @@ export function useNudgeParts(
 					>
 						{change.label}
 					</Button>
+				}
+				secondary={
+					other ? (
+						<Button
+							size="lg"
+							variant="outline"
+							disabled={busy}
+							onClick={() => void perform(nudge, other)}
+						>
+							{other.label}
+						</Button>
+					) : undefined
 				}
 			/>
 		) : null,

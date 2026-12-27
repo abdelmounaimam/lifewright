@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
+	readdirSync,
 	realpathSync,
 	rmSync,
 	writeFileSync,
@@ -241,6 +242,21 @@ export function installTimer(t: Timer) {
 	if (!problem) return;
 	removeTimer(t.name);
 	throw new Refusal(`The system refused the timer: ${problem}`);
+}
+
+/** Every timer of this copy, those of apps it does not have any more too. */
+export function timersOf(root = ROOT): string[] {
+	const [folder, end] =
+		process.platform === "linux"
+			? [systemdFolder(), ".timer"]
+			: process.platform === "darwin"
+				? [launchdFolder(), ".plist"]
+				: [null, ""];
+	if (!folder || !existsSync(folder)) return [];
+	const mine = `${timerName("", root).slice("lifewright-".length)}${end}`;
+	return readdirSync(folder)
+		.filter((f) => f.startsWith("lifewright-") && f.endsWith(mine))
+		.map((f) => f.slice(0, -end.length));
 }
 
 export const hasTimer = (name: string) =>

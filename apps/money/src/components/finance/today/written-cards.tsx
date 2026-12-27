@@ -1,7 +1,8 @@
 // Today for somebody without a bank. The first card says what is known, what is missing and the ways in;
 // once something is written, the lines of today take its place, each one a tap from being corrected.
 
-import { useWrite } from "@lifewright/app/screen";
+import { dayIn } from "@lifewright/app/dates";
+import { useViewer, useWrite } from "@lifewright/app/screen";
 import { Button, ButtonBase } from "@lifewright/ui/button";
 import { Card } from "@lifewright/ui/card";
 import { FormField, HiddenSubmit, useFieldErrors } from "@lifewright/ui/form";
@@ -9,7 +10,6 @@ import { ButtonLink } from "@lifewright/ui/link";
 import { CARD_PAD_X } from "@lifewright/ui/page";
 import { ResponsiveSheet, SheetActions } from "@lifewright/ui/responsive-sheet";
 import { RowList, RowTile } from "@lifewright/ui/rows";
-import { SelectField } from "@lifewright/ui/select-field";
 import { cn } from "@lifewright/ui/utils";
 import {
 	ChevronRightIcon,
@@ -21,6 +21,7 @@ import {
 import { useId, useState } from "react";
 
 import type { MonthKey, TodayView } from "#/finance/contract";
+import { PAYS_A_MONTH } from "#/finance/engine/rhythm";
 import { actions } from "#/lib/actions";
 import { categoryLabel } from "#/lib/categories";
 import { useShown } from "#/lib/shown";
@@ -29,7 +30,14 @@ import { useFormat } from "#/lib/use-format";
 import { LineSheet } from "../activity/line-sheet";
 import { MoneyInput } from "../form";
 import { EnvelopeGlyph } from "../icons";
+import {
+	noPayToCome,
+	PayDaysFields,
+	paydayFrom,
+	payDaysOf,
+} from "../pay-fields";
 import { Money } from "../ui";
+import { payOf } from "./pay";
 
 function Way({
 	icon,
@@ -56,16 +64,42 @@ function Way({
 	);
 }
 
-/** The first screen of an app nobody has written in yet. */
-export function StartCard({ view }: { view: TodayView }) {
+/** They say again what is on the account: on Today as soon as a balance is known. */
+function BalanceButton({ onSay }: { onSay: () => void }) {
+	return (
+		<Button
+			variant="quiet"
+			size="sm"
+			aria-label="Say what is on your account"
+			aria-haspopup="dialog"
+			onClick={onSay}
+		>
+			Balance
+		</Button>
+	);
+}
+
+/** Under the balance that is asked for, and until something is written: what is known, and the ways in. */
+export function StartCard({
+	view,
+	onBalance,
+}: {
+	view: TodayView;
+	/** once a balance is known: they say it again */
+	onBalance?: () => void;
+}) {
 	const { whole, formatWeekday } = useFormat();
 	const { loan } = useShown();
 	const [writing, setWriting] = useState(false);
 	const [paying, setPaying] = useState(false);
-	const { payCents, homeCents } = view.told;
+	const { payCents, homeCents, livingCents, irregular, planned } = view.told;
+	const { next } = payOf(view);
 	const known = [
 		payCents
-			? `your pay (${whole(payCents)}, next on ${formatWeekday(view.nextPayday)})`
+			? `your pay (${whole(payCents)} a month${next ? `, next on ${formatWeekday(next)}` : ""})`
+			: null,
+		planned && livingCents
+			? `what you live on (${whole(livingCents)} a month)`
 			: null,
 		homeCents ? `your home (${whole(homeCents)} a month)` : null,
 		loan ? `what you owe to ${loan}` : null,
@@ -73,7 +107,14 @@ export function StartCard({ view }: { view: TodayView }) {
 	return (
 		<Card
 			id="start"
-			title={payCents ? "It starts from what you told" : "Start with your pay"}
+			title={planned ? "What it knows of you" : "Start with your pay"}
+			action={
+				onBalance ? (
+					<div className="-mt-1 -mr-2.5 pointer-coarse:-mr-3.5">
+						<BalanceButton onSay={onBalance} />
+					</div>
+				) : undefined
+			}
 			className="overflow-hidden"
 			bodyClassName="px-0 pt-0 sm:px-0 pb-1 sm:pb-2"
 		>
@@ -87,17 +128,17 @@ export function StartCard({ view }: { view: TodayView }) {
 					{known.length
 						? `Known: ${known.join(", ")}.`
 						: "Nothing is known yet."}{" "}
-					{payCents
-						? "Missing: what you already spent since your last pay, and what is on your accounts."
-						: "Missing: what you are paid and when. It is all it takes to say what you can spend today."}
+					{planned
+						? "What you spend from now on is yours to write, or your bank’s to send."
+						: "Missing: what you are paid and when, or what you live on. The plan of a month is made from it."}
 				</p>
-				{payCents ? null : (
+				{planned ? null : (
 					<Button
 						className="h-11 self-start"
 						aria-haspopup="dialog"
 						onClick={() => setPaying(true)}
 					>
-						Say what you are paid
+						{irregular ? "Say what you live on" : "Say what you are paid"}
 					</Button>
 				)}
 			</div>
@@ -147,8 +188,6 @@ export function StartCard({ view }: { view: TodayView }) {
 	);
 }
 
-const LAST = "last_business_day";
-
 /** The three answers that make a plan: the pay, its day, the home. The rest is shared out as at setup. */
 function PaySheet({
 	open,
@@ -161,19 +200,24 @@ function PaySheet({
 }) {
 	const id = useId();
 	const { run, busy } = useWrite();
-	const { parseAmount } = useFormat();
+	const { parseAmount, whole } = useFormat();
+	const today = dayIn(useViewer().timeZone);
 	const [pay, setPay] = useState("");
-	const [day, setDay] = useState(LAST);
+	const [days, setDays] = useState(() => payDaysOf());
+	// more than one a month: they say what one pay is, it is what they read on their bank
+	const n = days.every === "month" ? 1 : PAYS_A_MONTH[days.every];
+	const amount = parseAmount(pay);
 	const [home, setHome] = useState("");
 	const { formRef, errors, check, clear, reset } = useFieldErrors<
 		"pay" | "home"
 	>();
+	const living = noPayToCome(days);
 	const submit = async () => {
 		const payCents = parseAmount(pay);
 		const homeCents = parseAmount(home);
 		if (
 			!check({
-				pay: !payCents && "Type what lands each month, like 1800.",
+				pay: !payCents && "Type the amount, like 1800.",
 				home:
 					home.trim() && homeCents === null
 						? "Type the amount, like 700."
@@ -185,15 +229,17 @@ function PaySheet({
 		const done = await run(
 			async () => {
 				await actions.updateSettings({
-					payday: { rule: day === LAST ? LAST : Number(day) },
+					payday: paydayFrom(days, n > 1 ? payCents : null),
 				});
 				return actions.updatePlan({
 					fromMonth: month,
-					expectedNetCents: payCents,
+					...(living
+						? { livingCents: payCents }
+						: { expectedNetCents: payCents * n }),
 					...(homeCents
 						? { lines: [{ envelope: "housing", amountCents: homeCents }] }
 						: {}),
-					reason: "First pay",
+					reason: living ? "What a month costs" : "First pay",
 				});
 			},
 			{ success: "Your plan starts from it" },
@@ -210,7 +256,7 @@ function PaySheet({
 				reset();
 				setPay("");
 				setHome("");
-				setDay(LAST);
+				setDays(payDaysOf());
 			}}
 			title="What you are paid"
 			description="A first plan is made from it. You can change every amount in Month."
@@ -239,8 +285,27 @@ function PaySheet({
 					void submit();
 				}}
 			>
+				<div className="grid grid-cols-2 items-start gap-x-3 gap-y-4">
+					<PayDaysFields
+						id={id}
+						value={days}
+						onChange={setDays}
+						today={today}
+					/>
+				</div>
 				<FormField
-					label="What lands each month, after tax"
+					label={
+						n > 1
+							? "One pay, after tax"
+							: living
+								? "What an ordinary month costs you, your home included"
+								: "What lands each month, after tax"
+					}
+					hint={
+						n > 1
+							? `${amount ? `Counted as ${whole(amount * n)} a month: ` : "Counted as "}${n} pays. One more counts when it lands.`
+							: undefined
+					}
 					htmlFor={`${id}-pay`}
 					error={errors.pay}
 				>
@@ -255,24 +320,10 @@ function PaySheet({
 						invalid={Boolean(errors.pay)}
 					/>
 				</FormField>
-				<FormField label="On which day" htmlFor={`${id}-day`}>
-					<SelectField
-						id={`${id}-day`}
-						value={day}
-						onChange={setDay}
-						options={[
-							{ value: LAST, label: "Last working day" },
-							...Array.from({ length: 30 }, (_, i) => ({
-								value: String(i + 1),
-								label: `Day ${i + 1} of the month`,
-							})),
-						]}
-					/>
-				</FormField>
 				<FormField
 					label="Your home, a month"
 					htmlFor={`${id}-home`}
-					hint="Rent or mortgage, energy, insurance. Left empty, it is estimated from the pay."
+					hint="Rent or mortgage, energy, insurance. Left empty, it is estimated from the amount above."
 					error={errors.home}
 				>
 					<MoneyInput
@@ -294,7 +345,14 @@ function PaySheet({
 type Line = TodayView["written"]["today"][number];
 
 /** What was written with today's date. */
-export function WrittenToday({ lines }: { lines: Line[] }) {
+export function WrittenToday({
+	lines,
+	onBalance,
+}: {
+	lines: Line[];
+	/** without a bank: they say again what is on the account */
+	onBalance?: () => void;
+}) {
 	const [writing, setWriting] = useState(false);
 	const [line, setLine] = useState<Line | null>(null);
 	const [open, setOpen] = useState(false);
@@ -303,16 +361,18 @@ export function WrittenToday({ lines }: { lines: Line[] }) {
 			id="written"
 			title="Written today"
 			action={
-				<Button
-					variant="quiet"
-					size="sm"
-					className="-mt-1 -mr-2.5 pointer-coarse:-mr-3.5"
-					aria-label="Write an expense or an income"
-					aria-haspopup="dialog"
-					onClick={() => setWriting(true)}
-				>
-					Write
-				</Button>
+				<div className="-mt-1 -mr-2.5 flex pointer-coarse:-mr-3.5">
+					{onBalance ? <BalanceButton onSay={onBalance} /> : null}
+					<Button
+						variant="quiet"
+						size="sm"
+						aria-label="Write an expense or an income"
+						aria-haspopup="dialog"
+						onClick={() => setWriting(true)}
+					>
+						Write
+					</Button>
+				</div>
 			}
 			className="overflow-hidden"
 			bodyClassName={lines.length ? "px-0 pt-0 sm:px-0 pb-1" : "pt-0"}

@@ -1,6 +1,7 @@
 // Database rows to contract types.
 
 import type { CategoryCode } from "#/bank/categorize";
+import { isWritten } from "#/bank/written";
 import type {
 	finAccounts,
 	finExpectedEvents,
@@ -50,6 +51,8 @@ export function toTxRow(r: Row<typeof finTransactions>): TxRow {
 		exceptional: r.exceptional,
 		isSalary: r.isSalary,
 		isDebtRepayment: r.isDebtRepayment,
+		...(r.debtUserSet && { debtUserSet: true }),
+		...(isWritten(r) ? { writtenAt: r.createdAt.toISOString() } : {}),
 	};
 }
 

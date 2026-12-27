@@ -103,6 +103,8 @@ export const finMerchantRules = db.table(
 		owner: text("owner").notNull(),
 		merchantKey: text("merchant_key").notNull(),
 		category: text("category").notNull(),
+		/** 'person', or 'assistant' when it sorted the lines of a file: never over the person's */
+		source: text("source").notNull().default("person"),
 		createdAt: ts("created_at").notNull().defaultNow(),
 	},
 	(t) => [primaryKey({ columns: [t.owner, t.merchantKey] })],

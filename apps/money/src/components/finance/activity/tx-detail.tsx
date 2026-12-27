@@ -106,7 +106,7 @@ export function TxDetail({
 	const id = useId();
 	const format = useFormat();
 	const { formatDay } = format;
-	const { loan } = useShown();
+	const { repays: loan } = useShown();
 	const { run, busy } = useWrite();
 	const own = useTxDetailState(tx);
 	const state = given ?? own;

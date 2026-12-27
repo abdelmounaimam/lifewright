@@ -7,18 +7,26 @@ import { createHash } from "node:crypto";
 import { dayIn, daysBetween } from "@lifewright/app/dates";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-import { type CategoryCode, isInternalCategory } from "#/bank/categorize";
-import { cleanMerchant, merchantKey } from "#/bank/merchant";
+import {
+	categorize,
+	type CategoryCode,
+	isInternalCategory,
+	type Learned,
+} from "#/bank/categorize";
+import { cleanMerchant, isRefund, merchantKey } from "#/bank/merchant";
 import { isDerivedPocket } from "#/bank/pockets";
 import {
 	FILE_PREFIX,
 	HAND_PREFIX,
+	isPaidInCash,
 	isWritten,
 	WRITTEN_ACCOUNT,
+	WRITTEN_CASH,
 } from "#/bank/written";
 import {
 	finExpectedEvents,
 	finManualEntries,
+	finMerchantRules,
 	finTransactions,
 } from "#/db/schema";
 import type {
@@ -28,12 +36,17 @@ import type {
 	ImportResult,
 	ManualEntry,
 	SimilarLine,
+	SortedBy,
+	SortedShop,
 } from "#/finance/contract";
+import { lastBalance } from "#/finance/engine/balance";
 import { envelopeOf } from "#/finance/envelopes";
 
+import { sayBalance } from "./balance.server";
 import { FinanceError } from "./errors";
 import { inTx, type Me } from "./me";
 import { adoptPay } from "./seed.server";
+import { loadSnapshot } from "./snapshot.server";
 import {
 	classify,
 	matchExpected,
@@ -52,16 +65,76 @@ interface Told {
 	day: string;
 	amountCents: number;
 	label: string;
+	/** what the person said it is */
 	category?: CategoryCode | null;
+	/** what their assistant says it is, reading a file */
+	proposed?: CategoryCode | null;
 	envelope?: EnvelopeId | null;
+	/** paid with cash taken out before */
+	fromCash?: boolean;
 	note?: string | null;
 }
 
-/** What turns told lines into rows: the person's rules and settings, read once. */
+/** Money put aside, in a person's own words: not spent. */
+const SAVED =
+	/\b(savings?|epargne|livret|erspartes|sparen|ahorros?|risparmi)\b/;
+
+type Paid = NonNullable<Learned["paid"]>;
+
+/** Money sent to people, or moved, is not a shop that pays back. */
+const NOT_A_SHOP: ReadonlySet<string> = new Set([
+	"FAMILY",
+	"DEBT",
+	"SAVINGS",
+	"TRANSFER",
+	"INCOME",
+	"CASH",
+	"OTHER",
+]);
+
+function addPaid(
+	paid: Paid,
+	r: Pick<NewRow, "merchantKey" | "amountCents" | "category">,
+) {
+	if (r.amountCents >= 0 || NOT_A_SHOP.has(r.category) || !r.merchantKey)
+		return;
+	const cents = (paid[r.merchantKey]?.cents ?? 0) - r.amountCents;
+	paid[r.merchantKey] = { category: r.category as CategoryCode, cents };
+}
+
+/** Every shop they paid, and how much. */
+async function shopsPaid({ db, owner }: Me): Promise<Paid> {
+	const paid: Paid = {};
+	const rows = await db
+		.select({
+			merchantKey: finTransactions.merchantKey,
+			amountCents: finTransactions.amountCents,
+			category: finTransactions.category,
+		})
+		.from(finTransactions)
+		.where(eq(finTransactions.owner, owner))
+		.orderBy(finTransactions.bookingDate);
+	for (const r of rows) addPaid(paid, r);
+	return paid;
+}
+
+const BY: [string, SortedBy][] = [
+	["override:", "person"],
+	["said:", "remembered"],
+	["refund:", "guess"],
+	["keyword:", "guess"],
+];
+
+/** What turns told lines into rows: the person's rules, what is remembered and the settings, read once.
+ * What is paid must be made before what is paid back. */
 async function rowMaker(me: Me) {
 	const settings = await settingsOf(me);
 	const overrides = await overridesOf(me);
-	return (l: Told): NewRow => {
+	const learned = {
+		said: await overridesOf(me, "assistant"),
+		paid: await shopsPaid(me),
+	};
+	return (l: Told): NewRow & { by: SortedBy } => {
 		const merchant = cleanMerchant(l.label);
 		const line = {
 			description: l.label,
@@ -69,10 +142,21 @@ async function rowMaker(me: Me) {
 			counterparty: null,
 			amountCents: l.amountCents,
 			internalTransfer: false,
+			accountId: WRITTEN_ACCOUNT,
 		};
-		const found = classify(line, overrides, settings);
+		const found = classify(line, overrides, settings, learned);
+		const { reason } = categorize(line, overrides, learned);
+		// what the app would only guess at, but the words say
+		if (found.confidence < 0.5 && SAVED.test(norm(l.label))) {
+			found.category = "SAVINGS";
+			found.confidence = 0.8;
+		}
 		// money in is money in, unless it is known to be something else (a refund, a gift from the lender)
-		if (l.amountCents > 0 && found.category === "OTHER") {
+		if (
+			l.amountCents > 0 &&
+			found.category === "OTHER" &&
+			reason !== "refund"
+		) {
 			found.category = "INCOME";
 			found.confidence = 1;
 		}
@@ -83,11 +167,20 @@ async function rowMaker(me: Me) {
 				? (categoriesOf(l.envelope)[0] as CategoryCode)
 				: null);
 		const sure = Boolean(l.category || l.envelope);
-		const category = said ?? found.category;
-		return {
+		const ruled = reason.startsWith("override:");
+		// a file read by the assistant: what it says of the shop, unless the person ruled on it
+		const proposed = ruled ? null : (l.proposed ?? null);
+		const category = said ?? proposed ?? found.category;
+		const row: NewRow & { by: SortedBy } = {
+			by:
+				proposed && !said
+					? ("assistant" as const)
+					: found.confidence === 0
+						? ("nobody" as const)
+						: (BY.find(([x]) => reason.startsWith(x))?.[1] ?? "guess"),
 			owner: me.owner,
 			id: l.id,
-			accountId: WRITTEN_ACCOUNT,
+			accountId: l.fromCash ? WRITTEN_CASH : WRITTEN_ACCOUNT,
 			bookingDate: l.day,
 			valueDate: l.day,
 			amountCents: l.amountCents,
@@ -98,21 +191,24 @@ async function rowMaker(me: Me) {
 			merchantKey: merchantKey(merchant),
 			status: "booked",
 			category,
-			confidence: sure ? 1 : found.confidence,
+			confidence: sure ? 1 : proposed ? 0.9 : found.confidence,
 			userCategorized: sure,
 			internalTransfer: isInternalCategory(category),
 			isSalary: false,
 			isDebtRepayment:
 				l.amountCents < 0 &&
-				(category === "DEBT" || (!said && found.isDebtRepayment)),
+				(category === "DEBT" || (!said && !proposed && found.isDebtRepayment)),
 			note: l.note?.trim() || null,
 		};
+		addPaid(learned.paid, row);
+		return row;
 	};
 }
 
 const CHUNK = 200;
 
-async function insertRows(me: Me, rows: NewRow[]) {
+async function insertRows(me: Me, made: (NewRow & { by?: SortedBy })[]) {
+	const rows = made.map(({ by: _by, ...row }) => row);
 	for (let i = 0; i < rows.length; i += CHUNK)
 		await me.db
 			.insert(finTransactions)
@@ -145,6 +241,7 @@ export async function writeLine(
 	input: Omit<ManualEntry, "id"> & {
 		kind: "income" | "expense";
 		category?: CategoryCode | null;
+		fromCash?: boolean;
 	},
 	now: Date,
 ): Promise<ManualEntry> {
@@ -153,8 +250,15 @@ export async function writeLine(
 		day: input.day,
 		amountCents: signed(input.kind, input.amountCents),
 		label: input.label,
-		// money they say came in is an income, whatever its words
-		category: input.category ?? (input.kind === "income" ? "INCOME" : null),
+		// money they say came in is an income, whatever its words; a refund goes back where it was spent
+		category:
+			input.category ??
+			(input.kind === "income" &&
+			!isRefund(input.label) &&
+			!SAVED.test(norm(input.label))
+				? "INCOME"
+				: null),
+		fromCash: input.kind === "expense" && input.fromCash,
 		envelope: input.kind === "expense" ? input.envelope : null,
 		note: input.note,
 	});
@@ -247,7 +351,7 @@ export async function editLine(
 		const label = input.label ?? row.description;
 		const turned = amountCents > 0 !== row.amountCents > 0;
 		const make = await rowMaker(my);
-		const next = make({
+		const { by: _by, ...next } = make({
 			id: row.id,
 			day: input.day ?? row.bookingDate,
 			amountCents,
@@ -260,6 +364,7 @@ export async function editLine(
 				: row.userCategorized
 					? (row.category as CategoryCode)
 					: null,
+			fromCash: isPaidInCash(row) && kind === "expense",
 			note: row.note,
 		});
 		// the words did not change: neither does what was understood from them
@@ -315,17 +420,87 @@ export async function removeLines(
 
 /** The same line of the same file has the same id every time: it is what makes a file read twice add
  * nothing. Two equal lines of one day (two coffees) are told apart by their order. */
-function idsOf(lines: ImportInput["lines"]): string[] {
+function idsOf(
+	lines: ImportInput["lines"],
+	/** the ids that are there, when the lines given are payments of their own */
+	taken?: ReadonlySet<string>,
+): string[] {
 	const seen = new Map<string, number>();
 	return lines.map((l) => {
 		const key = `${l.day}|${l.amountCents}|${norm(l.label)}`;
-		const nth = seen.get(key) ?? 0;
-		seen.set(key, nth + 1);
-		return (
+		const idOf = (nth: number) =>
 			FILE_PREFIX +
-			createHash("sha256").update(`${key}|${nth}`).digest("hex").slice(0, 20)
-		);
+			createHash("sha256").update(`${key}|${nth}`).digest("hex").slice(0, 20);
+		let nth = seen.get(key) ?? 0;
+		while (taken?.has(idOf(nth))) nth++;
+		seen.set(key, nth + 1);
+		return idOf(nth);
 	});
+}
+
+/** The new lines by shop and category: what nobody sorted first, then the guesses of the app. */
+function shopsOf(rows: (NewRow & { by: SortedBy })[]): SortedShop[] {
+	const order: SortedBy[] = [
+		"nobody",
+		"guess",
+		"remembered",
+		"assistant",
+		"person",
+	];
+	const shops = new Map<string, SortedShop>();
+	for (const r of rows) {
+		const key = `${r.merchantKey}|${r.category}|${r.by}`;
+		const s = shops.get(key) ?? {
+			merchant: r.merchant,
+			count: 0,
+			cents: 0,
+			category: r.category as CategoryCode,
+			by: r.by,
+		};
+		s.count++;
+		s.cents += r.amountCents;
+		shops.set(key, s);
+	}
+	return [...shops.values()].sort(
+		(a, b) =>
+			order.indexOf(a.by) - order.indexOf(b.by) ||
+			Math.abs(b.cents) - Math.abs(a.cents),
+	);
+}
+
+/** Keeps what the assistant said of each shop for the next file, and gives it to the lines nobody had
+ * sorted. A shop it gave two categories to is one of each: nothing to remember. */
+async function remember(me: Me, rows: (NewRow & { by: SortedBy })[]) {
+	const said = new Map<string, Set<string>>();
+	for (const r of rows)
+		if (r.by === "assistant" && r.merchantKey && r.merchantKey !== "unknown")
+			said.set(
+				r.merchantKey,
+				(said.get(r.merchantKey) ?? new Set()).add(r.category),
+			);
+	for (const [key, [category, other]] of said) {
+		if (!category || other) continue;
+		const { owner } = me;
+		await me.db
+			.insert(finMerchantRules)
+			.values({ owner, merchantKey: key, category, source: "assistant" })
+			.onConflictDoUpdate({
+				target: [finMerchantRules.owner, finMerchantRules.merchantKey],
+				set: { category, createdAt: new Date() },
+				setWhere: eq(finMerchantRules.source, "assistant"),
+			});
+		await me.db
+			.update(finTransactions)
+			.set({ category, confidence: 0.9, updatedAt: new Date() })
+			.where(
+				and(
+					eq(finTransactions.owner, owner),
+					eq(finTransactions.merchantKey, key),
+					eq(finTransactions.category, "OTHER"),
+					eq(finTransactions.userCategorized, false),
+				),
+			);
+	}
 }
 
 /** How far apart two records of one payment can be: a file against the same file read otherwise, the day is
@@ -361,14 +536,19 @@ export async function importLines(
 				!isDerivedPocket({ id: r.accountId }),
 		);
 		const byId = new Set(here.map((r) => r.id));
-		const ids = idsOf(input.lines);
+		const ids = idsOf(input.lines, input.addSame ? byId : undefined);
 		const taken = new Set(ids.filter((id) => byId.has(id)));
 		const fresh: Told[] = [];
 		const similar: SimilarLine[] = [];
+		const known: SimilarLine[] = [];
 		input.lines.forEach((l, i) => {
 			const id = ids[i] as string;
-			if (byId.has(id)) return;
-			const like = here
+			if (byId.has(id)) {
+				const { day, amountCents, label } = l;
+				known.push({ day, amountCents, label, like: { id, day, label } });
+				return;
+			}
+			const like = (input.addSame ? [] : here)
 				.filter((r) => {
 					if (taken.has(r.id) || r.amountCents !== l.amountCents) return false;
 					const apart = Math.abs(daysBetween(r.bookingDate, l.day));
@@ -395,10 +575,21 @@ export async function importLines(
 				});
 				if (!input.addSimilar) return;
 			}
-			fresh.push({ ...l, id });
+			fresh.push({ ...l, category: null, proposed: l.category, id });
 		});
-		if (!input.dryRun && fresh.length)
-			await insertRows(my, fresh.map(await rowMaker(my)));
+		const make = await rowMaker(my);
+		// what was paid first: a refund goes back to the shop of the same file
+		const rows = fresh
+			.sort(
+				(a, b) =>
+					Number(a.amountCents > 0) - Number(b.amountCents > 0) ||
+					a.day.localeCompare(b.day),
+			)
+			.map(make);
+		if (!input.dryRun && rows.length) {
+			await insertRows(my, rows);
+			await remember(my, rows);
+		}
 		const sum = (pick: (cents: number) => boolean) =>
 			fresh
 				.filter((l) => pick(l.amountCents))
@@ -408,19 +599,31 @@ export async function importLines(
 			dryRun: input.dryRun ?? false,
 			read: input.lines.length,
 			newCount: fresh.length,
-			knownCount: input.lines.filter((_, i) => byId.has(ids[i] as string))
-				.length,
+			knownCount: known.length,
+			known,
 			similar,
+			shops: shopsOf(rows),
 			inCents: sum((c) => c > 0),
 			outCents: sum((c) => c < 0),
 			from: days[0] ?? today,
 			to: days.at(-1) ?? today,
 		};
 	});
+	const s = await loadSnapshot(me, { now });
+	const last = lastBalance(s);
+	const { balance: ends } = input;
+	// a file older than what they said since tells nothing of today
+	const counts = Boolean(
+		ends && s.provider === "none" && (!last || ends.day >= last.day),
+	);
+	const balance =
+		ends && counts && !input.dryRun ? await sayBalance(me, ends, now) : null;
+	const askBalance =
+		!counts && Boolean(last && input.lines.some((l) => l.day === last.day));
 	if (!result.dryRun && result.newCount) {
 		// months of lines can say what they earn, when they did not
 		if (await adoptPay(me, today)) await reflag(me, today);
 		await matchExpected(me, now);
 	}
-	return result;
+	return { ...result, balance, askBalance };
 }

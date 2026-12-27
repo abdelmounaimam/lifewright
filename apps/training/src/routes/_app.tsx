@@ -52,7 +52,7 @@ const NAV = [
 		to: "/coach",
 		label: "Coach",
 		icon: MessageCircleIcon,
-		description: "Your questions, answered by the coach you follow",
+		description: "Your questions about your training",
 	},
 ] as const;
 

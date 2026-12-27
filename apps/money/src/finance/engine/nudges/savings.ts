@@ -66,21 +66,23 @@ function paydayRules(c: Ctx): Nudge[] {
 					`E2:${m.key}`,
 					"good",
 					"Paid yourself first",
-					`${c.say.money(t.saved)} to savings right after payday. The month is already won on what matters.`,
+					`${c.say.money(t.saved)} to savings right after ${c.byPay ? "payday" : "the month began"}. The month is already won on what matters.`,
 					[],
 					true,
 				),
 			);
 		const expected = plan.expectedNetCents;
-		if (expected > 0 && t.salary > expected + 15_000 * c.scale) {
-			const diff = t.salary - expected;
+		// the pay itself is larger: a second one, or money that came beside it, is no missed tax
+		const pay = c.byPay ? Math.min(t.salary, p.cents ?? 0) : 0;
+		if (expected > 0 && pay > expected + 15_000 * c.scale) {
+			const diff = pay - expected;
 			out.push(
 				n(
 					"E3",
 					`E3:${m.key}`,
 					"alert",
 					"Pay higher than planned",
-					`Your pay is ${c.say.money(t.salary)} instead of the ~${c.say.money(expected)} planned: ${
+					`Your pay is ${c.say.money(pay)} instead of the ~${c.say.money(expected)} planned: ${
 						c.s.country === "FR"
 							? `your withholding rate is probably not updated. Put ${c.say.money(round10(diff, c.scale))} in a tax pocket each month, or update the rate on impots.gouv (Gérer mon prélèvement à la source) this week.`
 							: `check on the payslip that the tax was taken in full. If it was not, put ${c.say.money(round10(diff, c.scale))} in a tax pocket each month.`
@@ -237,7 +239,6 @@ function floorRule(c: Ctx): Nudge[] {
 		const kept = num.incomeProjected - num.spentProjected;
 		const floor = Math.round(num.incomeProjected * 0.1);
 		const missing = floor - kept;
-		const payday = c.say.dayAround(safeToSpend(c).nextPayday, today);
 		// What pushed the rate there, and what really moves it. Never a pot's unspent plan: the projected
 		// figure already counts it as kept, so offering it towards the gap would change nothing. The levers
 		// are spending less where the money goes over (what is not spent there is kept), and from payday
@@ -271,11 +272,11 @@ function floorRule(c: Ctx): Nudge[] {
 		const now = !pushed.length
 			? ""
 			: avoidable >= missing
-				? `Spending ${c.say.money(missing)} less ${there} before payday on ${payday} brings it back to the floor (at this pace ${c.say.money(avoidable)} more goes ${there}). `
+				? `Spending ${c.say.money(missing)} less ${there} before ${c.turnOn} brings it back to the floor (at this pace ${c.say.money(avoidable)} more goes ${there}). `
 				: avoidable > 0
-					? `Spending nothing more ${there} before payday on ${payday} keeps ${c.say.money(avoidable)} of it; the rest of the gap stays this month. `
+					? `Spending nothing more ${there} before ${c.turnOn} keeps ${c.say.money(avoidable)} of it; the rest of the gap stays this month. `
 					: "What pushed it is already spent or due: this month stays under the floor. ";
-		const next = `From payday on ${payday} next month's plan starts again: keep the savings transfer as planned${num.target < 0.1 ? `, and raise the savings line in the plan (it sets aside ${c.say.pct(num.target)})` : ""}.`;
+		const next = `${c.byPay ? `From ${c.turnOn}` : "From the 1st"} next month's plan starts again: keep the savings transfer as planned${num.target < 0.1 ? `, and raise the savings line in the plan (it sets aside ${c.say.pct(num.target)})` : ""}.`;
 		out.push(
 			n(
 				"E6",
@@ -317,7 +318,7 @@ function endedChargeRules(c: Ctx): Nudge[] {
 					`W8:${r.key}:${r.lastDay}`,
 					"good",
 					`${r.merchant} stopped`,
-					`${r.merchant} stopped: ${c.say.money(r.annualCents)} a year back in the plan. Add the ${c.say.money(monthly)} a month to the savings transfer from the next payday?`,
+					`${r.merchant} stopped: ${c.say.money(r.annualCents)} a year back in the plan. Add the ${c.say.money(monthly)} a month to the savings transfer from ${c.nextTurn}?`,
 					[{ label: "Update the plan", href: "/settings#plan" }],
 					true,
 					[r.merchant],
@@ -330,7 +331,7 @@ function endedChargeRules(c: Ctx): Nudge[] {
 					`E7:${r.key}:${r.lastDay}`,
 					"info",
 					`${r.merchant} ended`,
-					`No ${r.merchant} debit since ${c.say.dayAround(r.lastDay, today)} (${c.say.money(r.amountCents)}). Rule of the ending charge: add it to the savings transfer from the next payday?`,
+					`No ${r.merchant} debit since ${c.say.dayAround(r.lastDay, today)} (${c.say.money(r.amountCents)}). Rule of the ending charge: add it to the savings transfer from ${c.nextTurn}?`,
 					[{ label: "Update the plan", href: "/settings#plan" }],
 					false,
 					[r.merchant],
