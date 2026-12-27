@@ -70,3 +70,26 @@ test("a form swapped in brings its button and asks before it is lost", async () 
 	await user.click(screen.getByRole("button", { name: "Close" }));
 	expect(onOpenChange).toHaveBeenCalledWith(false);
 });
+
+test("a field tapped as the content comes in keeps the focus", async () => {
+	const user = userEvent.setup();
+	render(<Sheet onOpenChange={() => {}} />);
+	await act(settle);
+	// a slow phone: the frames after the swap come once the field is tapped
+	const frames: FrameRequestCallback[] = [];
+	const held = vi
+		.spyOn(window, "requestAnimationFrame")
+		.mockImplementation((run) => frames.push(run));
+	try {
+		await user.click(screen.getByRole("button", { name: "Change" }));
+		const name = screen.getByLabelText("Name");
+		act(() => name.focus());
+		act(() => {
+			for (let turn = 0; turn < 4; turn++)
+				for (const run of frames.splice(0)) run(performance.now());
+		});
+		expect(document.activeElement).toBe(name);
+	} finally {
+		held.mockRestore();
+	}
+});

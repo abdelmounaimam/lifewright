@@ -225,9 +225,12 @@ function ResponsiveSheet({
 		shownKey.current = bodyKey;
 		if (!open) return;
 		let frame = requestAnimationFrame(() => {
-			frame = requestAnimationFrame(() =>
-				focusTargetRef.current()?.focus({ preventScroll: true }),
-			);
+			frame = requestAnimationFrame(() => {
+				// a field already tapped in the new content keeps the focus, and what is typed in it
+				const now = document.activeElement;
+				if (now?.matches(FIELD) && now.closest("[data-sheet-body]")) return;
+				focusTargetRef.current()?.focus({ preventScroll: true });
+			});
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [bodyKey, open]);
