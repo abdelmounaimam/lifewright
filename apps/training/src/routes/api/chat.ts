@@ -1,3 +1,4 @@
+import { streamLines } from "@lifewright/chat";
 import {
 	crossSiteRefusal,
 	jsonResponse,
@@ -84,29 +85,9 @@ export const Route = createFileRoute("/api/chat")({
 					if (run) run.attached = false;
 					else ac.abort();
 				};
-				request.signal.addEventListener("abort", detach, { once: true });
-				const encoder = new TextEncoder();
-				const stream = new ReadableStream<Uint8Array>({
-					cancel() {
-						detach();
-					},
-					async start(controller) {
-						const send = (e: ChatEvent) => {
-							if (run && !run.attached) return;
-							try {
-								controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
-							} catch {
-								// client went away
-								detach();
-							}
-						};
-						const ping = setInterval(() => {
-							try {
-								controller.enqueue(encoder.encode("\n"));
-							} catch {
-								clearInterval(ping);
-							}
-						}, 15000);
+				return streamLines<ChatEvent>(request, {
+					gone: detach,
+					async work(send) {
 						try {
 							for await (const e of runAgent({
 								message,
@@ -142,18 +123,7 @@ export const Route = createFileRoute("/api/chat")({
 						} finally {
 							meter.end();
 							if (run) endRun(run);
-							clearInterval(ping);
-							try {
-								controller.close();
-							} catch {}
 						}
-					},
-				});
-				return new Response(stream, {
-					headers: {
-						"content-type": "application/x-ndjson; charset=utf-8",
-						"cache-control": "no-cache, no-transform",
-						"x-accel-buffering": "no",
 					},
 				});
 			},

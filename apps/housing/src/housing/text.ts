@@ -1,6 +1,6 @@
 // How a figure, a day or an hour is written for a person. Screens (useFormat) and tools share it.
 
-import { formatDay } from "@lifewright/app/dates";
+import { formatDay, formatTime } from "@lifewright/app/dates";
 
 export type Style = {
 	locale: string;
@@ -61,12 +61,8 @@ export function textsFor({ locale, currency, units }: Style) {
 				day: "numeric",
 				month: "long",
 			}),
-		time: (time: string) =>
-			new Intl.DateTimeFormat(locale, {
-				hour: "2-digit",
-				minute: "2-digit",
-				timeZone: "UTC",
-			}).format(new Date(`2026-01-01T${time}:00Z`)),
+		weekday: (day: string) => formatDay(day, locale, { weekday: "short" }),
+		time: (time: string) => formatTime(time, locale),
 	};
 }
 export type Texts = ReturnType<typeof textsFor>;

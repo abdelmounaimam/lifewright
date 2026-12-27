@@ -3,7 +3,13 @@
 //
 //   export const Route = createFileRoute("/api/health")({ server: { handlers: health } });
 
-import { jsonResponse, readJsonBody } from "@lifewright/platform/http";
+import {
+	crossSiteRefusal,
+	GENERIC_ERROR,
+	jsonResponse,
+	loggable,
+	readJsonBody,
+} from "@lifewright/platform/http";
 
 import { BUILD } from "../identity";
 import { isSubscription, testPayload } from "../notifications";
@@ -36,12 +42,14 @@ export const version = {
 };
 
 /** /api/backup: everything the app holds, for the lw command of the person, which has the token. GET
- * gives it, POST puts one back in its place. */
+ * gives it, POST puts one back in its place, PUT brings a picture before that. */
 export const backup = {
 	GET: (({ request }) =>
 		currentServer().backup.give(request)) satisfies Handler,
 	POST: (({ request }) =>
 		currentServer().backup.take(request)) satisfies Handler,
+	PUT: (({ request }) =>
+		currentServer().backup.takeFile(request)) satisfies Handler,
 };
 
 /** /api/computer: the work of the person's own computer, for its lw command, which has the token. GET
@@ -66,8 +74,32 @@ export const knowledge = {
 		currentServer().knowledge.takeBack(request)) satisfies Handler,
 };
 
+/** "Sign out everywhere": every device, Claude, and the notifications of the others. The device that asks is
+ * the one in their hand: it stays signed in, with a new cookie. `endpoint` is the address of its own
+ * notifications. */
+async function signOutEverywhere(request: Request): Promise<Response> {
+	const { access: a, sessions } = currentServer();
+	const label = a.requestLabel(request);
+	if (!label) return signInAgain();
+	const { endpoint } = (await readJsonBody(request)) ?? {};
+	try {
+		await sessions.endAll(
+			label,
+			typeof endpoint === "string" ? endpoint : undefined,
+		);
+	} catch (err) {
+		console.error("[access] sign out everywhere", loggable(err));
+		return jsonResponse(500, { error: GENERIC_ERROR });
+	}
+	return jsonResponse(
+		200,
+		{ ok: true },
+		{ "set-cookie": a.issueCookie(label) },
+	);
+}
+
 /** /api/access: who is signed in (GET, with how to write dates and amounts for them), sign in with an
- * access code (POST), sign out (DELETE). */
+ * access code (POST), sign out (DELETE; DELETE ?everywhere for every device). */
 export const access = {
 	GET: (async ({ request }) => {
 		const { access: a, viewer } = currentServer();
@@ -81,8 +113,14 @@ export const access = {
 		);
 	}) satisfies Handler,
 	POST: ((ctx) => currentServer().access.handlers.POST(ctx)) satisfies Handler,
-	DELETE: ((ctx) =>
-		currentServer().access.handlers.DELETE(ctx)) satisfies Handler,
+	DELETE: ((ctx) => {
+		const { request } = ctx;
+		if (!new URL(request.url).searchParams.has("everywhere"))
+			return currentServer().access.handlers.DELETE(ctx);
+		return (
+			crossSiteRefusal(request, { json: true }) ?? signOutEverywhere(request)
+		);
+	}) satisfies Handler,
 };
 
 /** /api/auth/google: to Google; 404 when Google sign-in is off. */
@@ -191,6 +229,38 @@ export const pushTest = {
 					error:
 						"This device isn’t subscribed anymore. Turn notifications off and on again.",
 				});
+	}),
+};
+
+const oneFile = signedIn(async (owner, request) => {
+	const id = new URL(request.url).pathname.split("/").at(-1) ?? "";
+	return (await currentServer().as(owner)).files.give(request, id);
+});
+
+/** /api/files/<id>: a picture of the person signed in, and of nobody else. */
+export const file = { GET: oneFile, HEAD: oneFile };
+
+/** /api/files: keeps the picture that is the body of the request, cleaned, and answers { id, type, size }.
+ * Then a server function of the app writes the id in a row. An app that does not say how a picture is
+ * cleaned takes none. */
+export const files = {
+	POST: signedIn(async (owner, request) => {
+		const server = currentServer();
+		const refused = crossSiteRefusal(request, { json: false });
+		if (refused) return refused;
+		if (!server.takesFiles)
+			return jsonResponse(404, { error: "This app takes no picture." });
+		const mine = (await server.as(owner)).files;
+		try {
+			const { id, type, size } = await mine.put(await mine.receive(request));
+			return jsonResponse(200, { id, type, size });
+		} catch (err) {
+			if (!server.errors.isForThePerson(err)) {
+				console.error("[files]", loggable(err));
+				return jsonResponse(500, { error: GENERIC_ERROR });
+			}
+			return jsonResponse(422, { error: err.message });
+		}
 	}),
 };
 

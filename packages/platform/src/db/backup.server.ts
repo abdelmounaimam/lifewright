@@ -132,21 +132,31 @@ export type BackupOptions = {
 	app: string;
 	/** tables left out: what belongs to a server and not to the person (sessions, devices) */
 	without?: readonly string[];
+	/** tables that are not mentioned while they are empty */
+	unlessEmpty?: readonly string[];
 	now?: Date;
 };
 
 /** The content of the app's schema, at one instant even while people write in it. */
 export function writeBackup(
 	database: Source,
-	{ app, without = [], now = new Date() }: BackupOptions,
+	{ app, without = [], unlessEmpty = [], now = new Date() }: BackupOptions,
 ): Promise<string> {
 	const { schema } = database;
 	return database.runner.transaction(async (tx) => {
 		await tx.exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
 		await tx.exec(PLAIN_TEXT);
-		const tables = (await tablesOf(tx, schema)).filter(
-			(t) => !without.includes(t.name),
-		);
+		const tables: Table[] = [];
+		for (const table of await tablesOf(tx, schema)) {
+			if (without.includes(table.name)) continue;
+			if (unlessEmpty.includes(table.name)) {
+				const [row] = await tx.query(
+					`SELECT 1 FROM ${ident(schema)}.${ident(table.name)} LIMIT 1`,
+				);
+				if (!row) continue;
+			}
+			tables.push(table);
+		}
 		const migrations = await tx.query<BackupHeader["migrations"][number]>(
 			`SELECT name, checksum FROM ${ident(schema)}._migrations ORDER BY name COLLATE "C"`,
 		);
@@ -270,13 +280,40 @@ export type RestoreOptions = {
 	migrations: Migration[];
 	/** tables whose rows of now stay, whatever the backup says: sessions, devices */
 	keep?: readonly string[];
+	/** tables that stay where they are, however large: the content of files, which arrived before the rows */
+	inPlace?: readonly string[];
+	/** in the same transaction, while everything is still there */
+	before?: (tx: SqlTx) => Promise<void>;
+	/** once the rows are in: throws a BackupError when something they need is missing */
+	check?: (tx: SqlTx) => Promise<void>;
 };
+
+/** Postgres gave up waiting for a lock (lock_timeout). */
+export const isBusy = (err: unknown) =>
+	(err as { code?: unknown } | null)?.code === "55P03";
+const LOCK_WITHIN_MS = 300;
+const TRIES = 30;
+
+/** Takes every table before anything is touched. Someone who writes in two of them may hold one that comes
+ * later: the restore is the one that lets go, long before Postgres sees a deadlock and picks who loses. */
+async function takeTables(tx: SqlTx, schema: string) {
+	const tables = await tx.query<{ name: string }>(
+		`SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+		  WHERE n.nspname = $1 AND c.relkind IN ('r', 'p')`,
+		[schema],
+	);
+	if (!tables.length) return;
+	const all = tables.map((t) => `${ident(schema)}.${ident(t.name)}`).join(", ");
+	await tx.exec(
+		`SET LOCAL lock_timeout = ${LOCK_WITHIN_MS}; LOCK TABLE ${all}; SET LOCAL lock_timeout = 0`,
+	);
+}
 
 /** Replaces the content of the app's schema with a backup. Returns how many rows each table got. */
 export async function restoreBackup(
 	database: Source,
 	text: string,
-	{ app, migrations, keep = [] }: RestoreOptions,
+	{ app, migrations, keep = [], inPlace = [], before, check }: RestoreOptions,
 ): Promise<Record<string, number>> {
 	const { header, rows, sequences } = readBackup(text);
 	if (header.app !== app)
@@ -300,9 +337,11 @@ export async function restoreBackup(
 	);
 
 	const schema = checkSchemaName(database.schema);
-	return database.runner.transaction(async (tx) => {
+	const replace = async (tx: SqlTx) => {
 		await lockMigrations(tx);
+		await takeTables(tx, schema);
 		await tx.exec(PLAIN_TEXT);
+		await before?.(tx);
 		// rows come back as they were: no trigger runs, no order between the tables to respect
 		await tx.exec("SET LOCAL session_replication_role = replica");
 
@@ -313,6 +352,14 @@ export async function restoreBackup(
 			for await (const some of rowsOf(tx, schema, table)) all.push(...some);
 			kept.push({ table, rows: all });
 		}
+
+		// out of the schema while it is made again, without a copy
+		const aside = ident(`${schema}_in_place`);
+		if (inPlace.length) await tx.exec(`CREATE SCHEMA ${aside}`);
+		for (const name of inPlace)
+			await tx.exec(
+				`ALTER TABLE ${ident(schema)}.${ident(name)} SET SCHEMA ${aside}`,
+			);
 
 		await tx.exec(`DROP SCHEMA IF EXISTS ${ident(schema)} CASCADE`);
 		await applyMigrations(tx, schema, then);
@@ -348,6 +395,24 @@ export async function restoreBackup(
 		await tx.exec("SET LOCAL session_replication_role = replica");
 		for (const { table, rows: list } of kept)
 			await insertRows(tx, schema, table.name, table.columns, list);
+		for (const name of inPlace)
+			await tx.exec(
+				`DROP TABLE ${ident(schema)}.${ident(name)};
+				 ALTER TABLE ${aside}.${ident(name)} SET SCHEMA ${ident(schema)}`,
+			);
+		if (inPlace.length) await tx.exec(`DROP SCHEMA ${aside}`);
+		await check?.(tx);
 		return count;
-	});
+	};
+	for (let tries = 1; ; tries++)
+		try {
+			return await database.runner.transaction(replace);
+		} catch (err) {
+			if (!isBusy(err)) throw err;
+			if (tries === TRIES)
+				throw new BackupError(
+					"Someone is using the app without a pause. Nothing has changed: the same command again in a moment.",
+				);
+			await new Promise((done) => setTimeout(done, 100));
+		}
 }

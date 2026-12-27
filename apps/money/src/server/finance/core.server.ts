@@ -43,14 +43,14 @@ import type {
 	TxRow,
 } from "#/finance/contract";
 
-import { bankMessage, providerKind } from "./bank.server";
+import { bankMessage, providerKind, providerKindFor } from "./bank.server";
 import { FinanceError } from "./errors";
 import { inTx, type Me } from "./me";
 import { closeMonths, type NotifyDeps, pushNudges } from "./notify.server";
 import { type PlanWriter, writeMove, writePlan } from "./plan-writes.server";
 import { syncPockets } from "./pockets.server";
 import { toAccountRow, toExpected, toGoal, toManual, toTxRow } from "./rows";
-import { linkGoalsToPockets } from "./seed.server";
+import { linkGoalsToPockets, startFromPay } from "./seed.server";
 import { loadSettings, loadSnapshot } from "./snapshot.server";
 import {
 	lastRun,
@@ -62,6 +62,12 @@ import {
 } from "./sync.server";
 import { categoriesOf, deepMerge, newId, REVIEW_CONFIDENCE } from "./util";
 import * as v from "./validate";
+import {
+	editLine,
+	importLines,
+	removeLines,
+	writeLine,
+} from "./written.server";
 
 export { FinanceError };
 
@@ -216,8 +222,17 @@ export function createFinanceService(
 		review: async (month) =>
 			engine.review(await snap(), month ? v.month.parse(month) : undefined),
 		weekly: async () => engine.weekly(await snap()),
-		canIAfford: async (q) =>
-			engine.canIAfford(await snap(), v.affordQuery.parse(q)),
+		async canIAfford(raw) {
+			const q = v.affordQuery.parse(raw);
+			const s = await snap();
+			// no bank and no pay told: a verdict would be invented
+			if (engine.today(s).needsPay)
+				throw new FinanceError(
+					"invalid",
+					"Your pay is not known here yet, so nothing can tell what you can afford. Say it on Today: what lands on your account each month, and on which day.",
+				);
+			return engine.canIAfford(s, q);
+		},
 		settings: async () => (await snap()).settings,
 		plans: async () => (await snap()).plans,
 		accounts: async () => {
@@ -473,12 +488,31 @@ export function createFinanceService(
 		},
 
 		// ---- plan (plan-writes.server.ts)
-		updatePlan: async (raw) => done(await writePlan(writer, raw)),
+		async updatePlan(raw) {
+			const input = v.updatePlanInput.parse(raw);
+			await snap(); // seeds when needed
+			const first = await db.transaction((t) =>
+				startFromPay(
+					inTx(me, t),
+					{ payCents: input.expectedNetCents, lines: input.lines },
+					dayIn(me.timeZone, now()),
+				),
+			);
+			if (!first) return done(await writePlan(writer, raw));
+			done(null);
+			const s = await snap();
+			return engine.planFor(s, engine.monthOf(s, s.today).month);
+		},
 		moveBudget: async (raw) => done(await writeMove(writer, raw)),
 
 		// ---- manual entries, goals, expected events
 		async recordManual(raw) {
-			const input = v.manualInput.parse(raw);
+			const { category, ...input } = v.manualInput.parse(raw);
+			const { kind } = input;
+			if (kind === "income" || kind === "expense") {
+				await snap(); // seeds when needed: the line is sorted by their settings
+				return done(await writeLine(me, { ...input, kind, category }, now()));
+			}
 			const [row] = await db
 				.insert(finManualEntries)
 				.values({ owner, id: newId("man"), ...input })
@@ -493,8 +527,26 @@ export function createFinanceService(
 					and(eq(finManualEntries.owner, owner), eq(finManualEntries.id, id)),
 				)
 				.returning({ id: finManualEntries.id });
-			if (!gone.length) throw new FinanceError("not_found", "Entry not found.");
+			// an income or an expense is a line
+			if (!gone.length) await removeLines(me, [id], now());
 			done(null);
+		},
+
+		async editLine(raw) {
+			const input = v.editLineInput.parse(raw);
+			await editLine(me, input, now());
+			return done(toTxRow(await txRow(me, input.txId)));
+		},
+
+		async removeLines(raw) {
+			const { ids } = v.removeLinesInput.parse(raw);
+			return done(await removeLines(me, ids, now()));
+		},
+
+		async importLines(raw) {
+			const input = v.importInput.parse(raw);
+			await snap(); // seeds when needed: the lines are sorted by their settings
+			return done(await importLines(me, input, now()));
 		},
 
 		async setGoal(raw) {
@@ -751,6 +803,8 @@ export function createFinanceService(
 		},
 
 		async syncNow(opts) {
+			if ((await providerKindFor(me)) === "none")
+				throw new FinanceError("bank", bankMessage("none"));
 			if (opts?.attended) {
 				// a button press is an attended access the bank does not count, but not a free loop
 				const every = deps.attendedEveryMs ?? ATTENDED_EVERY_MS;

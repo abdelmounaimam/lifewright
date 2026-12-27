@@ -41,6 +41,9 @@ const questionBase = {
 	why: line(300),
 	/** a required question must have been asked. "I don't know" is an answer: null, and the app copes */
 	required: z.boolean().default(false),
+	/** the app starts well without it: setup leaves it for the day the app is opened. The others are asked
+	 * before, so that the first screen says something true */
+	later: z.boolean().default(false),
 };
 
 const optionSchema = z.strictObject({
@@ -198,6 +201,8 @@ export const moduleSchema = z
 			if (seen.has(q.id))
 				problem(["questions", i, "id"], `"${q.id}" is asked twice`);
 			seen.add(q.id);
+			if (q.required && q.later)
+				problem(["questions", i, "later"], "a required question cannot wait");
 			if (q.default === undefined) continue;
 			const answer = answerSchema(q).safeParse(q.default);
 			if (!answer.success)
@@ -263,6 +268,35 @@ export function answerProblems(m: Module, answers: Answers): AnswerProblem[] {
 			});
 	}
 	return problems;
+}
+
+/**
+ * The questions nobody asked yet, in their order: no answer at all. null is one, "asked, not known", and is
+ * never asked again by itself. first: those the app wants before it opens. later: those that can wait.
+ */
+export function notAsked(
+	m: Module,
+	answers: Answers,
+): { first: Question[]; later: Question[] } {
+	const open = m.questions.filter((q) => !Object.hasOwn(answers, q.id));
+	return {
+		first: open.filter((q) => !q.later),
+		later: open.filter((q) => q.later),
+	};
+}
+
+/**
+ * What the person said, without any default: null when they do not know or were not asked. An answer that
+ * does not fit its question is left out: nobody knows what they meant.
+ */
+export function givenAnswers(m: Module, answers: Answers): Answers {
+	const out: Answers = {};
+	for (const q of m.questions) {
+		const given = Object.hasOwn(answers, q.id) ? answers[q.id] : null;
+		const parsed = answerSchema(q).safeParse(given);
+		if (parsed.success) out[q.id] = parsed.data;
+	}
+	return out;
 }
 
 /**

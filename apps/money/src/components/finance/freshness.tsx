@@ -1,31 +1,58 @@
-// How fresh the numbers are: last sync, the bank link's state, and a "Demo data" badge with the mock
-// provider. Rendered after mount for the relative time (the server would say "just now" forever).
+// What the numbers rest on: the last sync and the state of the bank link; without a bank, what the person
+// told and wrote; on the demo, a badge that explains itself. Rendered after mount for the relative time (the server would say "just now" forever).
 
+import { ButtonBase } from "@lifewright/ui/button";
 import { Link } from "@lifewright/ui/link";
+import { ResponsiveSheet } from "@lifewright/ui/responsive-sheet";
 import { cn } from "@lifewright/ui/utils";
 import {
 	FlaskConicalIcon,
+	PenLineIcon,
 	RefreshCwIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { Consent } from "#/bank/types";
+import type { TodayView } from "#/finance/contract";
 import { timeAgo } from "#/lib/money";
 import { useFormat } from "#/lib/use-format";
 
 export function DemoBadge({ className }: { className?: string }) {
+	const [open, setOpen] = useState(false);
 	return (
-		<span
-			title="The bank is simulated: numbers are realistic but not yours"
-			className={cn(
-				"inline-flex h-6 items-center gap-1 rounded-full bg-primary-soft px-2 font-medium text-caption text-primary-strong",
-				className,
-			)}
-		>
-			<FlaskConicalIcon className="size-3.5" aria-hidden="true" />
-			Demo data
-		</span>
+		<>
+			<ButtonBase
+				type="button"
+				onClick={() => setOpen(true)}
+				aria-haspopup="dialog"
+				className={cn(
+					// small to look at, 44 px to a finger
+					"pressable relative inline-flex h-6 items-center gap-1 rounded-full bg-primary-soft px-2 font-medium text-caption text-primary-strong after:absolute after:-inset-x-1 after:-inset-y-2.5",
+					className,
+				)}
+			>
+				<FlaskConicalIcon className="size-3.5" aria-hidden="true" />
+				Demo data
+			</ButtonBase>
+			<ResponsiveSheet
+				open={open}
+				onOpenChange={setOpen}
+				title="This is a demo"
+			>
+				<div className="flex flex-col gap-3 text-pretty text-body text-muted-foreground">
+					<p>
+						The pay, the home, the accounts and every line here are invented.
+						They are nobody’s money: look around, change things, nothing counts.
+					</p>
+					<p>
+						A copy of your own never shows them. It starts from what you say
+						about yourself and what you write, and later from your bank, if you
+						connect it. Ask your assistant to set it up for you.
+					</p>
+				</div>
+			</ResponsiveSheet>
+		</>
 	);
 }
 
@@ -37,6 +64,22 @@ function useNow(every = 60_000) {
 		return () => clearInterval(t);
 	}, [every]);
 	return now;
+}
+
+/** The same line for somebody without a bank. */
+export function FromWritten({ written }: { written: TodayView["written"] }) {
+	const { formatWeekday } = useFormat();
+	return (
+		<span className="inline-flex items-center gap-1.5">
+			<PenLineIcon className="size-3.5" aria-hidden="true" />
+			From what you told and wrote
+			{written.lastDay ? (
+				<span className="text-subtle-foreground">
+					· last {formatWeekday(written.lastDay)}
+				</span>
+			) : null}
+		</span>
+	);
 }
 
 export function Freshness({

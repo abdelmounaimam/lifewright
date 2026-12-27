@@ -24,6 +24,8 @@ export const actions = {
 	moveBudget: (data: Input<typeof api.moveBudget>) => api.moveBudget({ data }),
 	recordManual: (data: Input<typeof api.recordManual>) =>
 		api.recordManual({ data }),
+	editLine: (data: Input<typeof api.editLine>) => api.editLine({ data }),
+	removeLines: (ids: string[]) => api.removeLines({ data: { ids } }),
 	deleteManual: (id: string) => api.deleteManual({ data: { id } }),
 	setGoal: (data: Input<typeof api.setGoal>) => api.setGoal({ data }),
 	archiveGoal: (id: string) => api.archiveGoal({ data: { id } }),

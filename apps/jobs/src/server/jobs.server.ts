@@ -1562,19 +1562,55 @@ export function jobsOf(me: Me): JobsService {
 	};
 }
 
+const listOf = (answer: unknown) =>
+	Array.isArray(answer) ? answer.map(String) : [];
+
+async function followNamed(me: Me, named: readonly string[]) {
+	const jobs = jobsOf(me);
+	for (const answer of named) {
+		const company = companyFrom(answer);
+		if (company) await jobs.follow(company);
+	}
+}
+
 /** The companies they named at setup, once: a person who has any company was here before. */
 export async function firstCompanies(me: Me): Promise<void> {
-	const named = Array.isArray(me.answers.companies) ? me.answers.companies : [];
+	const named = listOf(me.answers.companies);
 	if (!named.length) return;
 	const [one] = await me.db
 		.select({ id: companies.id })
 		.from(companies)
 		.where(eq(companies.owner, me.owner))
 		.limit(1);
-	if (one) return;
-	const jobs = jobsOf(me);
-	for (const answer of named) {
-		const company = companyFrom(String(answer));
-		if (company) await jobs.follow(company);
+	if (!one) await followNamed(me, named);
+}
+
+/**
+ * They told their assistant something else: what Settings kept over that answer goes, nothing else does. A
+ * company they add is followed; one they no longer name stays, they stop following it in the app.
+ */
+export async function answersChanged(
+	me: Me,
+	was: Me["answers"],
+): Promise<void> {
+	const [row] = await me.db
+		.select({ answers: settings.answers })
+		.from(settings)
+		.where(eq(settings.owner, me.owner));
+	if (row)
+		await me.db
+			.update(settings)
+			.set({
+				answers: Object.fromEntries(
+					Object.entries(row.answers).filter(([id]) => !(id in was)),
+				),
+			})
+			.where(eq(settings.owner, me.owner));
+	if ("companies" in was) {
+		const had = listOf(was.companies);
+		await followNamed(
+			me,
+			listOf(me.answers.companies).filter((c) => !had.includes(c)),
+		);
 	}
 }

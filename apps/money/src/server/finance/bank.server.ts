@@ -13,7 +13,12 @@ import {
 	type SessionStore,
 	type StoredSession,
 } from "#/bank/provider";
-import { BankError, type Consent, type ProviderId } from "#/bank/types";
+import {
+	BankError,
+	type Consent,
+	type ProviderId,
+	type ProviderKind,
+} from "#/bank/types";
 import {
 	finAccounts,
 	finBankSessions,
@@ -29,23 +34,23 @@ import { DAY_MS } from "./util";
 
 type Env = Record<string, string | undefined>;
 
-export const providerKind = (env: Env = appEnv.raw()): ProviderId =>
+export const providerKind = (env: Env = appEnv.raw()): ProviderKind =>
 	providerKindOf(env);
 
-/** The bank of one person. Someone who holds real lines never goes back to the demo, even where the keys of
- * the bank are not (brought back from a backup on another computer): the app then says what is missing. */
+/** The bank of one person. Someone who holds real lines stays on their bank, even where its keys are not
+ * (brought back from a backup on another computer): the app then says what is missing. */
 export async function providerKindFor(
 	{ db, owner }: Pick<Me, "db" | "owner">,
 	env: Env = appEnv.raw(),
-): Promise<ProviderId> {
+): Promise<ProviderKind> {
 	const kind = providerKind(env);
-	if (kind !== "mock") return kind;
+	if (kind === "enablebanking") return kind;
 	const [real] = await db
 		.select({ id: finAccounts.id })
 		.from(finAccounts)
 		.where(and(eq(finAccounts.owner, owner), ne(finAccounts.provider, "mock")))
 		.limit(1);
-	return real ? "enablebanking" : "mock";
+	return real ? "enablebanking" : kind;
 }
 
 /** `provider`: only a session of that provider counts. The demo's simulated session, still in the row
@@ -53,7 +58,7 @@ export async function providerKindFor(
  * every sync would "succeed" empty, and the real authorisation would try to close it at the bank. */
 export async function loadSession(
 	{ db, owner }: Pick<Me, "db" | "owner">,
-	provider?: ProviderId,
+	provider?: ProviderKind,
 ): Promise<StoredSession | null> {
 	const [row] = await db
 		.select()
@@ -150,7 +155,9 @@ export async function providerFor(
 ): Promise<BankProvider> {
 	const env = opts.env ?? appEnv.raw();
 	const now = opts.now ?? (() => new Date());
-	if ((await providerKindFor(me, env)) === "enablebanking") {
+	const kind = await providerKindFor(me, env);
+	if (kind === "none") throw new BankError("config", bankMessage("none"));
+	if (kind === "enablebanking") {
 		if (!env.ENABLE_BANKING_APP_ID?.trim())
 			throw new BankError("config", bankMessage("config"));
 		const mine = { ...providerEnvFor(me, env), BANK_PROVIDER: "enablebanking" };
@@ -187,8 +194,7 @@ export async function consentFor(
 	const kind = await providerKindFor(me, env);
 	const stored = await loadSession(me, kind);
 	if (stored) return consentOf(stored, now);
-	if (kind === "enablebanking")
-		return { status: "none", validUntil: null, aspsp: null };
+	if (kind !== "mock") return { status: "none", validUntil: null, aspsp: null };
 	return (await providerFor(me, opts)).consent();
 }
 
@@ -257,9 +263,9 @@ export async function bankStatus(me: Me): Promise<{
 	const connect = connectErrors.get(me.owner);
 	return {
 		bank:
-			(await providerKindFor(me)) === "mock"
-				? null
-				: appEnv.get("BANK_NAME") || null,
+			(await providerKindFor(me)) === "enablebanking"
+				? appEnv.get("BANK_NAME") || null
+				: null,
 		lastError: connect
 			? { code: "connect", ...connect }
 			: last?.ok === false
@@ -278,6 +284,8 @@ export function bankMessage(code: string): string {
 		return "Your bank link has expired. Reconnect it in Settings.";
 	if (code === "rate_limited")
 		return "The bank allows 4 background syncs a day. Sync from the app, or try again later.";
+	if (code === "none")
+		return "No bank is connected here: the figures count what you told and wrote.";
 	if (code === "busy") return "A sync is already running.";
 	if (code === "config" || code === "auth")
 		return "The keys of your bank link are missing here, or wrong. Ask your assistant to give them to this app, then connect.";

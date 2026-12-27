@@ -47,6 +47,9 @@ import {
 	synced,
 } from "./test-kit";
 
+// the demo is asked for, here as anywhere
+process.env.BANK_PROVIDER ??= "mock";
+
 after(server.closeDb);
 const getDb = server.getDb;
 

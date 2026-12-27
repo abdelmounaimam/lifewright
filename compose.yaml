@@ -1,6 +1,8 @@
 # Every app of apps/ with Docker alone: docker compose up
 # The code to sign in is said once, at the first start. To read it later:
 #   docker compose run --rm first-start code
+# A phone is lost, or someone knows the code: another one, and what the one before opened is closed:
+#   docker compose run --rm first-start code --new
 #
 # Written by `pnpm lw compose` from the module.json files. Do not change it here: a test compares the two.
 # One database for all, a schema per app. To look inside:
@@ -25,6 +27,7 @@ services:
       - "jobs http://127.0.0.1:${PORT_JOBS:-3304} Callback"
       - "money http://127.0.0.1:${PORT_MONEY:-3302} Headroom"
       - "training http://127.0.0.1:${PORT_TRAINING:-3301} Spotter"
+      - "wardrobe http://127.0.0.1:${PORT_WARDROBE:-3306} Dress Code"
     network_mode: none
     volumes:
       - secrets:/run/lifewright
@@ -69,14 +72,19 @@ services:
         APP: apps/food
     command:
       - node
-      - "--env-file=/run/lifewright/food.env"
+      - "--env-file=/run/lifewright/app.env"
       - server/index.mjs
     environment:
       PUBLIC_URL: "http://127.0.0.1:${PORT_FOOD:-3303}"
       VAPID_SUBJECT: "mailto:nobody@example.com"
       APP_TZ: "${APP_TZ:-}"
     volumes:
-      - secrets:/run/lifewright:ro
+      - type: volume
+        source: secrets
+        target: "/run/lifewright"
+        read_only: true
+        volume:
+          subpath: food
     ports:
       - "127.0.0.1:${PORT_FOOD:-3303}:3000"
     depends_on:
@@ -103,14 +111,19 @@ services:
         APP: apps/housing
     command:
       - node
-      - "--env-file=/run/lifewright/housing.env"
+      - "--env-file=/run/lifewright/app.env"
       - server/index.mjs
     environment:
       PUBLIC_URL: "http://127.0.0.1:${PORT_HOUSING:-3305}"
       VAPID_SUBJECT: "mailto:nobody@example.com"
       APP_TZ: "${APP_TZ:-}"
     volumes:
-      - secrets:/run/lifewright:ro
+      - type: volume
+        source: secrets
+        target: "/run/lifewright"
+        read_only: true
+        volume:
+          subpath: housing
     ports:
       - "127.0.0.1:${PORT_HOUSING:-3305}:3000"
     depends_on:
@@ -137,14 +150,19 @@ services:
         APP: apps/jobs
     command:
       - node
-      - "--env-file=/run/lifewright/jobs.env"
+      - "--env-file=/run/lifewright/app.env"
       - server/index.mjs
     environment:
       PUBLIC_URL: "http://127.0.0.1:${PORT_JOBS:-3304}"
       VAPID_SUBJECT: "mailto:nobody@example.com"
       APP_TZ: "${APP_TZ:-}"
     volumes:
-      - secrets:/run/lifewright:ro
+      - type: volume
+        source: secrets
+        target: "/run/lifewright"
+        read_only: true
+        volume:
+          subpath: jobs
     ports:
       - "127.0.0.1:${PORT_JOBS:-3304}:3000"
     depends_on:
@@ -171,14 +189,20 @@ services:
         APP: apps/money
     command:
       - node
-      - "--env-file=/run/lifewright/money.env"
+      - "--env-file=/run/lifewright/app.env"
       - server/index.mjs
     environment:
       PUBLIC_URL: "http://127.0.0.1:${PORT_MONEY:-3302}"
       VAPID_SUBJECT: "mailto:nobody@example.com"
       APP_TZ: "${APP_TZ:-}"
+      BANK_PROVIDER: mock
     volumes:
-      - secrets:/run/lifewright:ro
+      - type: volume
+        source: secrets
+        target: "/run/lifewright"
+        read_only: true
+        volume:
+          subpath: money
     ports:
       - "127.0.0.1:${PORT_MONEY:-3302}:3000"
     depends_on:
@@ -205,16 +229,60 @@ services:
         APP: apps/training
     command:
       - node
-      - "--env-file=/run/lifewright/training.env"
+      - "--env-file=/run/lifewright/app.env"
       - server/index.mjs
     environment:
       PUBLIC_URL: "http://127.0.0.1:${PORT_TRAINING:-3301}"
       VAPID_SUBJECT: "mailto:nobody@example.com"
       APP_TZ: "${APP_TZ:-}"
     volumes:
-      - secrets:/run/lifewright:ro
+      - type: volume
+        source: secrets
+        target: "/run/lifewright"
+        read_only: true
+        volume:
+          subpath: training
     ports:
       - "127.0.0.1:${PORT_TRAINING:-3301}:3000"
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - "-e"
+        - "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: "30s"
+      timeout: "5s"
+      retries: 3
+      start_period: "120s"
+      start_interval: "1s"
+  wardrobe:
+    restart: unless-stopped
+    logging:
+      driver: local
+    build:
+      context: "."
+      args:
+        APP: apps/wardrobe
+    command:
+      - node
+      - "--env-file=/run/lifewright/app.env"
+      - server/index.mjs
+    environment:
+      PUBLIC_URL: "http://127.0.0.1:${PORT_WARDROBE:-3306}"
+      VAPID_SUBJECT: "mailto:nobody@example.com"
+      APP_TZ: "${APP_TZ:-}"
+    volumes:
+      - type: volume
+        source: secrets
+        target: "/run/lifewright"
+        read_only: true
+        volume:
+          subpath: wardrobe
+    ports:
+      - "127.0.0.1:${PORT_WARDROBE:-3306}:3000"
     depends_on:
       database:
         condition: service_healthy

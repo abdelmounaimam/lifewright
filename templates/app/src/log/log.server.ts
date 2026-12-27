@@ -4,7 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import type { Caller } from "@lifewright/app/server";
+import type { Answers, Caller } from "@lifewright/app/server";
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { entries, settings, type tables } from "#/db/schema";
@@ -74,6 +74,12 @@ export function logOf(me: Caller<typeof tables>) {
 				.insert(settings)
 				.values({ owner, goal })
 				.onConflictDoUpdate({ target: settings.owner, set: { goal } });
+		},
+
+		/** They told their assistant something else: their choice in Settings was the word before. */
+		async answersChanged(was: Answers) {
+			if ("linesPerDay" in was)
+				await db.delete(settings).where(eq(settings.owner, owner));
 		},
 	};
 }

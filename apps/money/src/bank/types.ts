@@ -3,6 +3,9 @@
 
 export type ProviderId = "mock" | "enablebanking";
 
+/** Where the lines come from: a bank, the demo bank, or none (only what the person told and wrote). */
+export type ProviderKind = ProviderId | "none";
+
 export type AccountType = "current" | "savings" | "pocket";
 
 export interface BankAccount {

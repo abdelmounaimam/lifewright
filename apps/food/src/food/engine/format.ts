@@ -4,9 +4,10 @@
 //   const { fmtKcal, fmtKg } = useFormat();        // in a component (src/lib/use-format.ts)
 //   const { fmtKcal, fmtKg } = formatFor(style);   // anywhere else
 //
-// Rounding only happens here. The words are English like the rest of the app; the order of a date
-// follows the locale when it is an English one.
+// Rounding only happens here. The words are English like the rest of the app, in the order of their country
+// (wordsIn of the frame).
 
+import { wordsIn } from "@lifewright/app/dates";
 import { parseNumber } from "@lifewright/app/numbers";
 
 import type { Day, QuantityUnit } from "../contract";
@@ -54,7 +55,7 @@ const round = (n: number, decimals: number) => {
 
 function build(style: FoodStyle) {
 	const { locale, units } = style;
-	const words = /^en\b/i.test(locale) ? locale : "en-GB";
+	const words = wordsIn(locale);
 	const formats = new Map<string, Intl.NumberFormat>();
 	const nf = (min: number, max: number) => {
 		const key = `${min}:${max}`;

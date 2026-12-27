@@ -1,0 +1,25 @@
+{
+  "name": "@lifewright/chat",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "The server half of a conversation inside an app, on the person's own Anthropic key: the loop, its cost, its limits, and answers that go on when the phone locks.",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --import @lifewright/platform/ts-hooks --test 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
+    "@lifewright/platform": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

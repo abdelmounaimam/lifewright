@@ -5,7 +5,7 @@
 // beyond a year it is a no.
 
 import type { Cents, Day, Goal } from "../../contract";
-import { addMonthsToDay } from "../dates";
+import { addMonths, addMonthsToDay } from "../dates";
 import { unallocated } from "../month-view";
 import { type EmergencyPath, emergencyPath, reachDay } from "../projection";
 import { safetyGoal } from "../safe-to-spend";
@@ -78,6 +78,10 @@ function savingsProjection(x: AffordInputs): SavingsProjection {
 
 /** Neither this month nor next payday: the pot alone, the savings transfer once the funds are full, or no. */
 export function saveForIt(x: AffordInputs, d: AffordDraft): void {
+	if (x.c.written) {
+		saveWithoutBank(x, d);
+		return;
+	}
 	const r = savingsProjection(x);
 	// the pot alone, payday by payday: no projection, and never later than the savings route
 	const potHit = x.potSteps.find((p) => p.day <= r.last && p.pot >= x.amount);
@@ -88,6 +92,36 @@ export function saveForIt(x: AffordInputs, d: AffordDraft): void {
 	fundsFirstNotes(x, r, d);
 	if (r.hit && r.hitDay) waitOnSavings(x, r, r.hitDay, d);
 	else refuse(x, d);
+}
+
+/** Without a bank, what they have saved is not known: the pot alone, or the months it takes with what the
+ * plan sets aside. */
+function saveWithoutBank(x: AffordInputs, d: AffordDraft): void {
+	const { say } = x.c;
+	const potHit = x.potSteps.find((p) => p.pot >= x.amount);
+	if (potHit) {
+		waitOnPot(x, d, potHit);
+		return;
+	}
+	const plan = x.c.plan(x.nextKey);
+	const aMonth =
+		plan.savingsTargetCents + Math.max(0, unallocated(x.c, x.nextKey));
+	const toSave = x.amount - x.surplus;
+	const months = aMonth > 0 ? Math.ceil(toSave / aMonth) : Infinity;
+	const unknown = "What you have saved already is not known here.";
+	if (months > MAX_WAIT_MONTHS) {
+		d.verdict = "no";
+		d.reasons.push(
+			`It takes more than a year of what your plan sets aside${aMonth > 0 ? ` (${say.money(aMonth)} a month)` : ""}. ${unknown}`,
+		);
+		return;
+	}
+	d.verdict = "wait";
+	d.estimate = true;
+	d.waitUntil = x.c.cal.byKey(addMonths(x.nextKey, months - 1)).start;
+	d.reasons.push(
+		`${months === 1 ? "The next month" : `${months} months`} of what your plan sets aside (${say.money(aMonth)} a month) would pay for it, around ${say.dayAround(d.waitUntil, x.today)}, if it goes there before anything else (estimate). ${unknown}`,
+	);
 }
 
 /** The path's first point is today with this month's transfer and the money on its way: not a date. */

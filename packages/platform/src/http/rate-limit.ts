@@ -7,9 +7,13 @@
 // rightmost X-Forwarded-For entry, the one the last proxy appended; never the leftmost, which the
 // client writes itself. Nothing the client chooses (a cookie, a header it controls) is part of a key.
 //
-// Each limiter counts per address over a window, plus a global ceiling per hour over every address:
-// spreading guesses across many addresses still hits the ceiling, which is logged once per hour.
+// Each limiter counts per address over a window. One may add a ceiling per hour over every address
+// together, logged once per hour: only where the work itself must stay small (rows that anyone can
+// write), or where a guess has a chance. Whoever reaches a ceiling closes the door to everyone, so the
+// way in of a person never depends on one alone.
 // Memory stays bounded: expired entries are swept, and past `maxKeys` the least recent addresses go.
+
+import { networkOf } from "./network";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -23,14 +27,17 @@ export function clientIp(request: Request): string {
 	return hops.at(-1)?.slice(0, 64) ?? "local";
 }
 
+/** What a limit counts by: the address, or in IPv6 the home it belongs to. */
+export const clientNetwork = (request: Request) => networkOf(clientIp(request));
+
 export type LimiterOptions = {
 	/** for the log line */
 	name: string;
 	/** hits per address within `windowMs` before it is refused */
 	perKey: number;
 	windowMs: number;
-	/** hits from every address together within an hour before everyone is refused */
-	globalPerHour: number;
+	/** hits from every address together within an hour before everyone is refused; none when left out */
+	globalPerHour?: number;
 	/** addresses remembered at most */
 	maxKeys?: number;
 	now?: () => number;
@@ -53,6 +60,7 @@ export type Limiter = {
 export function createLimiter(o: LimiterOptions): Limiter {
 	const now = o.now ?? Date.now;
 	const maxKeys = o.maxKeys ?? 10_000;
+	const ceiling = o.globalPerHour ?? Number.POSITIVE_INFINITY;
 	const hits = new Map<string, number[]>();
 	let global: number[] = [];
 	let loggedAt = Number.NEGATIVE_INFINITY;
@@ -85,7 +93,7 @@ export function createLimiter(o: LimiterOptions): Limiter {
 	const blockedBy = (key: string): "key" | "global" | null => {
 		const t = now();
 		if (recent(key, t).length >= o.perKey) return "key";
-		return globalNow(t) >= o.globalPerHour ? "global" : null;
+		return globalNow(t) >= ceiling ? "global" : null;
 	};
 
 	return {
@@ -97,11 +105,12 @@ export function createLimiter(o: LimiterOptions): Limiter {
 			list.push(t);
 			hits.delete(key);
 			hits.set(key, list.slice(-o.perKey));
-			if (globalNow(t) < o.globalPerHour) global.push(t);
-			if (global.length >= o.globalPerHour && t - loggedAt >= HOUR) {
+			if (ceiling < Number.POSITIVE_INFINITY && globalNow(t) < ceiling)
+				global.push(t);
+			if (global.length >= ceiling && t - loggedAt >= HOUR) {
 				loggedAt = t;
 				console.warn(
-					`[security] ${o.name}: ${o.globalPerHour} in the last hour from every address together, refusing everyone until it drops`,
+					`[security] ${o.name}: ${ceiling} in the last hour from every address together, refusing everyone until it drops`,
 				);
 			}
 			sweep(t);

@@ -213,7 +213,11 @@ self.addEventListener("fetch", (e) => {
 		/\.(woff2?|svg|png|ico|webmanifest)$/.test(url.pathname)
 	) {
 		const fresh = fetch(req).then((res) => {
-			if (res.ok) {
+			// a picture that a route of the app gives to one person is not a file of the app
+			const shared = !/private|no-store/.test(
+				res.headers.get("cache-control") || "",
+			);
+			if (res.ok && shared) {
 				const copy = res.clone();
 				void caches.open(ASSETS).then((c) => c.put(req, copy));
 			}

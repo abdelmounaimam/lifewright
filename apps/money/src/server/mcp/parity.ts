@@ -29,6 +29,9 @@ export const SERVICE_METHODS = {
 	moveBudget: "write",
 	recordManual: "write",
 	deleteManual: "write",
+	editLine: "write",
+	removeLines: "write",
+	importLines: "write",
 	setGoal: "write",
 	archiveGoal: "write",
 	addExpected: "write",
@@ -57,9 +60,13 @@ export const WRITES: Record<WriteMethod, Parity> = {
 	moveBudget: { tool: "update_plan" },
 	recordManual: { tool: "record_manual" },
 	addExpected: { tool: "record_manual" },
+	editLine: { tool: "edit_line" },
+	removeLines: { tool: "edit_line" },
+	importLines: { tool: "import_lines" },
 	setGoal: { tool: "set_goal" },
 	deleteManual: {
-		appOnly: "a delete: done in Settings, where they see the entry they remove",
+		appOnly:
+			"money held elsewhere and cash repayments: done in Settings, where they see the entry they remove (an expense or an income goes with edit_line)",
 	},
 	deleteExpected: {
 		appOnly: "a delete: done in Settings, where they see the entry they remove",

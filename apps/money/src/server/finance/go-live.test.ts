@@ -39,7 +39,8 @@ import { getPlanAndRules } from "../mcp/tools/plan";
 import { kitOf } from "../mcp/tools/present";
 import { consentFor, simulateMockConsent } from "./bank.server";
 import { createFinanceService } from "./core.server";
-import { completeBankConnection, purgeDemoData } from "./go-live.server";
+import { purgeDemoData } from "./demo.server";
+import { completeBankConnection } from "./go-live.server";
 import type { Me } from "./me";
 import { adoptPay } from "./seed.server";
 import { runSync } from "./sync.server";
@@ -55,6 +56,9 @@ import {
 	synced,
 	TODAY,
 } from "./test-kit";
+
+// the demo is asked for, here as anywhere
+process.env.BANK_PROVIDER ??= "mock";
 
 after(server.closeDb);
 

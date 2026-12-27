@@ -76,3 +76,5 @@ export {
 export { detectSalary } from "./months";
 export { pickForToday } from "./nudges";
 export { isShort, shortOf } from "./safe-to-spend";
+export { writtenTwice } from "./twice";
+export { sourceOf } from "./written";

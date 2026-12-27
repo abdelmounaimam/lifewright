@@ -10,7 +10,7 @@ import { foundHomeSchema, REQUESTS } from "#/housing/contract";
 import { VISIT_EVE, visitEve } from "#/housing/eve";
 import { INSTRUCTIONS } from "#/housing/mcp/instructions";
 import { TOOLS } from "#/housing/mcp/tools";
-import { housingOf } from "#/housing/service.server";
+import { answersChanged, housingOf } from "#/housing/service.server";
 
 import module from "../../module.json" with { type: "json" };
 
@@ -33,6 +33,7 @@ export const server = createAppServer({
 	},
 	notifications: [VISIT_EVE],
 	background: [visitEve],
+	onAnswersChanged: answersChanged,
 	// photos are shown from the site of the advert, whatever it is, and never copied
 	security: { imgSrc: "https:" },
 });

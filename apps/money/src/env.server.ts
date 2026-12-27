@@ -5,7 +5,8 @@
 import { defineEnv, text } from "@lifewright/app/env";
 
 export const appEnv = defineEnv({
-	/** mock (the demo) or enablebanking; unset: enablebanking once its application id is there */
+	/** mock: the demo, chosen on purpose (src/bank/provider.ts). Unset: enablebanking once its application id is
+	 * there, and no bank until then */
 	BANK_PROVIDER: text(),
 	/** the bank as Enable Banking names it ("Revolut", "BNP Paribas") */
 	BANK_NAME: text(),

@@ -10,11 +10,7 @@
 // The check runs in beforeLoad, before the screens' loaders: signed out, they never run, and the person
 // lands on /signin.
 
-import {
-	AppShell,
-	type ShellNavItem,
-	type ShellSession,
-} from "@lifewright/ui/app-shell";
+import { AppShell, type ShellNavItem } from "@lifewright/ui/app-shell";
 import {
 	Outlet,
 	type ParsedLocation,
@@ -25,6 +21,7 @@ import {
 import { SettingsIcon } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
+import { wordsIn } from "../dates";
 import { APP } from "../identity";
 import { type Viewer } from "../viewer";
 import {
@@ -85,12 +82,6 @@ export async function requireViewer({
 	}
 	return { viewer };
 }
-
-/** Back to a page kept by the browser after signing out: the session is checked again. */
-const SESSION: ShellSession = {
-	url: "/api/access",
-	signIn: (here) => `/signin?redirect=${encodeURIComponent(here)}`,
-};
 
 /** Claude writes something, another device does: the screen follows. */
 const LIVE_URL = "/api/live";
@@ -160,6 +151,17 @@ export function AppFrame({
 		window.addEventListener("storage", onStorage);
 		return () => window.removeEventListener("storage", onStorage);
 	}, [label]);
+	// Back to a page that the browser kept whole in its memory: whoever was signed in then may not be now, so
+	// it starts over too, hidden meanwhile
+	useEffect(() => {
+		const onShow = (e: PageTransitionEvent) => {
+			if (!e.persisted) return;
+			document.documentElement.style.visibility = "hidden";
+			window.location.reload();
+		};
+		window.addEventListener("pageshow", onShow);
+		return () => window.removeEventListener("pageshow", onShow);
+	}, []);
 	// a session that ends mid use (a server function answers "Sign in again"): the pages kept on this
 	// device go, the access check is forgotten, and the door replaces the page, without a tap
 	useEffect(() => {
@@ -191,7 +193,7 @@ export function AppFrame({
 				logo={<Logo className="size-7" />}
 				label={label}
 				timeZone={viewer.timeZone}
-				session={SESSION}
+				words={wordsIn(viewer.locale)}
 				live={live}
 				after={
 					<>

@@ -1,5 +1,10 @@
 import { APP } from "@lifewright/app/identity";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import {
+	Composer,
+	ComposerProvider,
+	useComposer,
+} from "@lifewright/ui/composer";
 import { useMedia } from "@lifewright/ui/hooks";
 import { Link } from "@lifewright/ui/link";
 import { PageHeader } from "@lifewright/ui/page-header";
@@ -24,10 +29,7 @@ import {
 	Conversation,
 	ConversationContent,
 } from "#/components/ai-elements/conversation";
-import {
-	PromptInputProvider,
-	usePromptInputController,
-} from "#/components/ai-elements/prompt-input";
+import { clock } from "#/components/gym/dates";
 import {
 	regenerate,
 	resumeMissed,
@@ -65,7 +67,6 @@ import {
 	openedFromHome,
 	takeComposerFocus,
 } from "./coach-nav";
-import { Composer } from "./composer";
 import { HowItWorks } from "./how-it-works";
 import { AssistantMessage, CopyStatus, UserBubble } from "./message";
 import { NewChatButton } from "./new-chat-button";
@@ -119,9 +120,9 @@ const focusLost = () => {
 
 export function ChatApp({ threadId }: { threadId?: string }) {
 	return (
-		<PromptInputProvider>
+		<ComposerProvider>
 			<Shell threadId={threadId} />
-		</PromptInputProvider>
+		</ComposerProvider>
 	);
 }
 
@@ -135,7 +136,7 @@ function Shell({ threadId }: { threadId?: string }) {
 	const mobile = useMedia(PHONE);
 	const sheetMode = useMedia(SHEET_QUERY) || mobile;
 	const retryAt = useRetryAt();
-	const { textInput } = usePromptInputController();
+	const { text: draft, setText } = useComposer();
 	const [player, setPlayer] = useState<PlayerTarget | null>(null);
 	const [howOpen, setHowOpen] = useState(false);
 	// content under the header: it gets its edge
@@ -191,9 +192,8 @@ function Shell({ threadId }: { threadId?: string }) {
 	// Drafts are kept per conversation.
 	const draftKey = threadId ?? "new";
 	const keyRef = useRef(draftKey);
-	const setInput = useRef(textInput.setInput);
-	setInput.current = textInput.setInput;
-	const draft = textInput.value;
+	const setInput = useRef(setText);
+	setInput.current = setText;
 	// nothing is saved before the stored draft has been put back: the first run, with an empty composer,
 	// would otherwise delete it
 	const restored = useRef(false);
@@ -434,11 +434,7 @@ function Shell({ threadId }: { threadId?: string }) {
 									<p className="mb-2 flex items-center justify-center gap-1.5 text-muted-foreground text-xs tabular-nums">
 										<ClockIcon className="size-3.5" aria-hidden="true" />
 										Message limit reached. You can send again at{" "}
-										{new Date(retryAt).toLocaleTimeString([], {
-											hour: "2-digit",
-											minute: "2-digit",
-										})}
-										.
+										{clock(retryAt)}.
 									</p>
 								) : elsewhere && !busy ? (
 									<output className="mb-2 flex items-center justify-center gap-1.5 text-muted-foreground text-xs">
@@ -460,6 +456,8 @@ function Shell({ threadId }: { threadId?: string }) {
 								) : null}
 								{coach.chat ? (
 									<Composer
+										label="Your question"
+										className="composer shadow-[var(--shadow-composer)]"
 										busy={busy}
 										blocked={Boolean(retryAt)}
 										stopping={Boolean(run?.stopping)}
@@ -468,7 +466,9 @@ function Shell({ threadId }: { threadId?: string }) {
 										lastPrompt={lastPrompt}
 										compact={mobile}
 										placeholder={
-											mobile ? "Ask about training or nutrition" : undefined
+											mobile
+												? "Ask about training or nutrition"
+												: "Ask about training, nutrition, an exercise, a video…"
 										}
 									/>
 								) : (

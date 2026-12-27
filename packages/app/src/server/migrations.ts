@@ -137,6 +137,52 @@ CREATE TABLE knowledge_packs (
 );
 `,
 	},
+	{
+		name: "0004_files.sql",
+		sql: `-- The pictures an app keeps (src/server/files.ts). id: the sha256 of the bytes, in hex. No live_table: a
+-- screen follows the row of the app that names the file.
+CREATE TABLE stored_files (
+  owner        text NOT NULL,
+  id           text NOT NULL,
+  type         text NOT NULL,
+  size         integer NOT NULL,
+  kept_at      timestamptz NOT NULL DEFAULT now(),
+  -- since when nothing names it, or the app let it go: it goes away some time after
+  unused_since timestamptz,
+  PRIMARY KEY (owner, id)
+);
+
+-- The bytes, once, whoever they belong to: only stored_files says who may have them. Without a foreign
+-- key, because in a restore they arrive before the rows.
+CREATE TABLE stored_bytes (
+  id         text PRIMARY KEY,
+  bytes      bytea NOT NULL,
+  arrived_at timestamptz NOT NULL DEFAULT now()
+);
+-- as they are: a picture is compressed already, and a part of it can then be read without the rest
+ALTER TABLE stored_bytes ALTER COLUMN bytes SET STORAGE EXTERNAL;
+`,
+	},
+	{
+		name: "0005_erased_files.sql",
+		sql: `-- The pictures that a person had erased for good, by their name alone. It travels in the backup, so that the
+-- copies on the computer go too, and is forgotten after 90 days.
+CREATE TABLE erased_files (
+  id        text PRIMARY KEY,
+  erased_at timestamptz NOT NULL DEFAULT now()
+);
+`,
+	},
+	{
+		name: "0006_access_marks.sql",
+		sql: `-- Under which access code a token was given: a new code ends what the old one opened. Empty for those given
+-- before this file; the server takes them away with the others when the code changes.
+ALTER TABLE oauth_tokens ADD COLUMN mark text;
+ALTER TABLE oauth_codes ADD COLUMN mark text;
+-- A code that was exchanged stays its ten minutes: seen a second time, it was stolen, and what it gave ends.
+ALTER TABLE oauth_codes ADD COLUMN used_at timestamptz;
+`,
+	},
 ];
 
 /** The frame's migrations, then the app's; an app file that takes one of the frame's numbers is refused. */

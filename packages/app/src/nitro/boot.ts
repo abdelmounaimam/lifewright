@@ -24,6 +24,7 @@ export const boot = <T extends Schema>(server: AppServer<T>) =>
 			env: { assertValid: server.assertEnv },
 			config: server.config,
 			access: server.access,
+			sessions: server.sessions,
 			database: { getDatabase: server.getDatabase, getDb: server.getDb },
 			push: {
 				enabled: () => Boolean(server.push.vapid()),

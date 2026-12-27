@@ -4,6 +4,7 @@
 export {
 	BackupError,
 	type BackupHeader,
+	isBusy,
 	readBackupHeader,
 	restoreBackup,
 	writeBackup,

@@ -441,7 +441,10 @@ test("off: both routes answer 404, the labels and /api/access know nothing of Go
 
 test("configuration: all three or none, one label per email, a well-formed list, an https issuer", () => {
 	const check = (vars: Record<string, string>) =>
-		defineEnv({}, { source: () => vars }).problems();
+		defineEnv(
+			{},
+			{ source: () => ({ NODE_ENV: "development", ...vars }) },
+		).problems();
 	assert.deepEqual(check({}), []);
 	assert.deepEqual(
 		check({

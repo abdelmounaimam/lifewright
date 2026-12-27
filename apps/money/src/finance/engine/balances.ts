@@ -111,6 +111,11 @@ export class Balances {
 	}
 
 	emergency(day: Day): Cents {
+		// without a bank: what they say is set aside
+		if (this.#s.provider === "none")
+			return this.#s.goals
+				.filter((g) => g.kind === "emergency" && !g.archived)
+				.reduce((t, g) => Math.max(t, g.manualCents), 0);
 		return this.total(day, (a) => a.role === "emergency");
 	}
 

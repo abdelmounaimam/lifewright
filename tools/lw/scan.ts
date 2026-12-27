@@ -1,6 +1,7 @@
 // Looks for what must never be published: secrets, and traces of a real person. Two lists: patterns that
-// are wrong in any repository, and the words of `.local/private-terms.txt` (one a line, never in git),
-// where whoever publishes writes their own names, places and accounts.
+// are wrong in any repository (scan-patterns.ts), and the words of this copy: its own secrets, the names of the
+// profile, and `.local/private-terms.txt` (one a line, never in git), where whoever publishes writes their
+// own names, places and accounts.
 //
 // The report names the file, the line and the kind. It never prints what it found.
 
@@ -10,6 +11,7 @@ import { join } from "node:path";
 
 import { readLocal } from "./local.ts";
 import { personalFiles } from "./personal.ts";
+import { PATTERNS, type Pattern } from "./scan-patterns.ts";
 import { git, list, Refusal, ROOT } from "./shell.ts";
 
 export type Finding = { where: string; line: number; kind: string };
@@ -17,145 +19,110 @@ export type Finding = { where: string; line: number; kind: string };
 const TERMS = join(".local", "private-terms.txt");
 const TOO_BIG = 3 * 1024 * 1024;
 
-/** Addresses that belong to nobody: the domains reserved for examples, and robots. */
-const NOBODY =
-	/@(?:[\w-]+\.)*(?:example\.(?:com|org|net)|domain\.com|example|test|invalid|localhost)$|^(?:git|noreply|no-reply)@|@users\.noreply\.github\.com$/i;
-/** Names used as an example of a home folder, or that a server uses. */
-const EXAMPLE_HOME =
-	/^(?:you|me|user|name|username|runner|node|app|sam|alex)$/i;
-
-const ibanIsReal = (text: string) => {
-	const s = text.replaceAll(" ", "");
-	if (s.length < 15 || s.length > 34) return false;
-	const digits = (s.slice(4) + s.slice(0, 4))
-		.split("")
-		.map((c) => Number.parseInt(c, 36))
-		.join("");
-	return BigInt(digits) % 97n === 1n;
-};
-
-/** The check digit of a payment card. */
-const cardIsReal = (text: string) => {
-	const digits = text.replace(/\D/g, "").split("").reverse().map(Number);
-	if (digits.length < 13 || digits.length > 19 || new Set(digits).size < 4)
-		return false;
-	const sum = digits.reduce((total, d, i) => {
-		const n = i % 2 ? d * 2 : d;
-		return total + (n > 9 ? n - 9 : n);
-	}, 0);
-	return sum % 10 === 0;
-};
-
-type Pattern = {
-	kind: string;
-	find: RegExp;
-	/** false: it only looks like one */
-	real?: (match: RegExpMatchArray) => boolean;
-};
-
-const PATTERNS: Pattern[] = [
-	{ kind: "private key", find: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
-	{
-		kind: "access token",
-		find: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|sk-[A-Za-z0-9_-]{24,}|AKIA[A-Z0-9]{16}|AIza[\w-]{35}|xox[abprs]-[\w-]{10,}|GOCSPX-[\w-]{20,})/g,
-	},
-	{
-		kind: "signed token",
-		find: /\beyJ[\w-]{15,}\.eyJ[\w-]{15,}\.[\w-]{20,}/g,
-	},
-	{
-		kind: "email address",
-		// not after "//": the user of an address (https://user@host) is not a mailbox
-		find: /(?<!\/\/[^\s/@]*)[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/gi,
-		// a package at a version (h3@2.0.1-rc.22) or an image at a scale (icon@2x.png) is not an address
-		real: ([m]) => !NOBODY.test(m) && !/@\d/.test(m),
-	},
-	{
-		kind: "bank account",
-		find: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g,
-		real: ([m]) => ibanIsReal(m),
-	},
-	{
-		kind: "phone number",
-		find: /(?<![\w.+-])\+[1-9]\d{0,2}[ .-]?(?:\(?\d{1,4}\)?[ .-]?){2,5}\d{2,4}(?![\w.])/g,
-		real: ([m]) => {
-			const digits = m.replace(/\D/g, "").length;
-			return digits >= 10 && digits <= 15;
-		},
-	},
-	{
-		// national forms, written with the word that says what they are, or in pairs as in France
-		kind: "phone number",
-		find: /\b0[1-9](?:[ .]\d{2}){4}\b|\b(?:tel|phone|mobile|cell)\W{1,4}\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b/gi,
-	},
-	{
-		kind: "card number",
-		find: /\b\d{4}([ -]?)\d{4}\1\d{4}\1\d{1,7}\b/g,
-		real: ([m]) => cardIsReal(m),
-	},
-	{
-		kind: "password",
-		find: /\b(?:password|passwd|secret|api_?key|token)["']?\s*[:=]\s*["']([^"'\s]{8,})["']/gi,
-		// a name of a variable, a placeholder, a word of the interface: no digit mixed with letters
-		real: ([, value]) =>
-			/\d/.test(value) &&
-			/[a-z]/i.test(value) &&
-			!/^(?:your|example|test|dev|\$|<)|0123456789|(.)\1{5}/i.test(value),
-	},
-	{
-		kind: "address with a password",
-		find: /\b[a-z][a-z+]*:\/\/[^\s:/@"'`$<{]+:([^\s@/"'`$<{]+)@([\w.-]+)/gi,
-		real: ([, password, host]) =>
-			!/^(?:localhost|127\.0\.0\.1|db|postgres)$/.test(host) &&
-			password.length > 3 &&
-			!NOBODY.test(`@${host}`),
-	},
-	{
-		kind: "home folder of a real account",
-		find: /(?:\/home\/|\/Users\/|C:\\+Users\\+)([\w.-]+)/g,
-		real: (m) => !EXAMPLE_HOME.test(m[1]),
-	},
-];
-
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Whole words only, whatever the case, so that a short name does not match inside another word. */
-const termPattern = (term: string): Pattern => ({
-	kind: "private term",
+const termPattern = (term: string, kind = "private term", flags = "giu") => ({
+	kind,
 	find: new RegExp(
 		`(?<![\\p{L}\\p{N}])${escape(term)}(?![\\p{L}\\p{N}])`,
-		"giu",
+		flags,
 	),
 });
 
-/** The words to look for: those of the person who publishes, and the secrets of this very copy. */
-export function readTerms(root = ROOT): string[] {
+/** First names that the examples and the tests of this project give to people nobody is. */
+const OF_EXAMPLES = new Set(
+	"alex ana ben jo joe kim lee leo lou max maya mia noor nour robin sam yan zoe".split(
+		" ",
+	),
+);
+
+export type Terms = {
+	/** the words of the person who publishes; null: they wrote no list */
+	words: string[] | null;
+	/** the secrets of this very copy */
+	secrets: string[];
+	/** the names of the profile, whole and in parts, as they are written: many are words too */
+	names: string[];
+	/** those that the examples of the project use too: looking for them would find only these */
+	leftOut: string[];
+};
+
+/** What to look for besides the patterns. */
+export function readTerms(root = ROOT): Terms {
 	const file = join(root, TERMS);
-	const words = existsSync(file)
-		? readFileSync(file, "utf8")
-				.split("\n")
-				.map((l) => l.trim())
-				.filter((l) => l && !l.startsWith("#"))
-		: [];
 	const values = (x: unknown): string[] =>
 		typeof x === "string"
 			? [x]
 			: typeof x === "object" && x !== null
 				? Object.values(x).flatMap(values)
 				: [];
-	const secrets = ["secrets.json", "keys.json"].flatMap((name) =>
-		values(readLocal<unknown>(root, name, {})),
-	);
-	return [...words, ...secrets.filter((s) => s.length >= 8)];
+	const names = [
+		...new Set(namesOf(root).flatMap((n) => [n, ...n.split(/[\s-]+/)])),
+	].filter((n) => n.length >= 3);
+	const isExample = (n: string) => OF_EXAMPLES.has(n.toLowerCase());
+	return {
+		words: existsSync(file)
+			? readFileSync(file, "utf8")
+					.split("\n")
+					.map((l) => l.trim())
+					.filter((l) => l && !l.startsWith("#"))
+			: null,
+		secrets: ["secrets.json", "keys.json"]
+			.flatMap((name) => values(readLocal<unknown>(root, name, {})))
+			.filter((s) => s.length >= 8),
+		names: names.filter((n) => !isExample(n)),
+		leftOut: names.filter(isExample),
+	};
+}
+
+/** Read as it is: a profile with a mistake in it still says who lives here. */
+function namesOf(root: string): string[] {
+	try {
+		const { people } = JSON.parse(
+			readFileSync(join(root, "profile", "profile.json"), "utf8"),
+		) as { people: Record<string, { name?: unknown }> };
+		return Object.values(people).flatMap(({ name }) =>
+			typeof name === "string" ? [name.trim()] : [],
+		);
+	} catch {
+		return [];
+	}
+}
+
+export const patternsFor = ({ words, secrets, names }: Terms): Pattern[] => [
+	...PATTERNS,
+	...[...(words ?? []), ...secrets].map((t) => termPattern(t)),
+	...names.map((n) => termPattern(n, "a name of the profile", "gu")),
+];
+
+/** What a scan that found nothing may say: what was looked for, and no more. */
+export function lookedFor({ words, secrets, names, leftOut }: Terms): string {
+	const mine = [
+		secrets.length ? "the secrets of this copy" : "",
+		names.length ? `the names of the profile (${names.length})` : "",
+		words ? `your words in ${TERMS} (${words.length})` : "",
+	].filter(Boolean);
+	return [
+		`Nothing found of what was looked for: ${[...new Set(PATTERNS.map((p) => p.kind)), ...mine].join(", ")}.`,
+		words
+			? ""
+			: `NOT looked for: your own words. Write in ${TERMS}, one a line, the names, places, employers and accounts that must never be published.`,
+		leftOut.length
+			? `NOT looked for: ${leftOut.join(", ")}, for the examples of the project use this name too.`
+			: "",
+		"Nobody read the pictures, nor what a sentence tells about someone in ordinary words: read what you publish.",
+	]
+		.filter(Boolean)
+		.join("\n");
 }
 
 /** What one text holds. The name of the file is read too: a trace can be there. */
 export function scanText(
 	where: string,
 	content: string,
-	terms: string[],
+	patterns: Pattern[] = PATTERNS,
 ): Finding[] {
-	const patterns = [...PATTERNS, ...terms.map(termPattern)];
 	const found: Finding[] = [];
 	const look = (text: string, line: number) => {
 		for (const { kind, find, real } of patterns)
@@ -185,10 +152,10 @@ function scanBytes(
 	where: string,
 	name: string,
 	bytes: Buffer,
-	terms: string[],
+	patterns: Pattern[],
 ) {
 	const text = bytes.length > TOO_BIG ? null : textOf(bytes);
-	const found = scanText(where, text ?? "", terms);
+	const found = scanText(where, text ?? "", patterns);
 	if (text === null && !PICTURE.test(name))
 		found.push({ where, line: 0, kind: UNREAD });
 	return found;
@@ -202,7 +169,7 @@ const needed = (out: string | null) => {
 
 /** The files git has or would add. In someone's own copy, what they wrote is theirs: left out. */
 export function scanFiles(root = ROOT): Finding[] {
-	const terms = readTerms(root);
+	const patterns = patternsFor(readTerms(root));
 	const files = list(
 		needed(
 			git(
@@ -217,30 +184,35 @@ export function scanFiles(root = ROOT): Finding[] {
 		const stat = lstatSync(path, { throwIfNoEntry: false });
 		if (theirs.has(file) || !stat) return [];
 		// of a link, git keeps the address
-		if (stat.isSymbolicLink()) return scanText(file, readlinkSync(path), terms);
+		if (stat.isSymbolicLink())
+			return scanText(file, readlinkSync(path), patterns);
 		return stat.isFile()
-			? scanBytes(file, file, readFileSync(path), terms)
+			? scanBytes(file, file, readFileSync(path), patterns)
 			: [];
 	});
 }
 
 /** Every version of every file, every message and signature: what publishing a repository really shows. */
 export function scanHistory(root = ROOT): Finding[] {
-	const terms = readTerms(root);
+	const patterns = patternsFor(readTerms(root));
 	const found: Finding[] = [];
 	const objects = needed(git(["rev-list", "--objects", "--all"], root))
 		.split("\n")
 		.map((l) => /^([0-9a-f]+) (.+)$/.exec(l))
 		.filter((m) => m !== null);
+	// a picture an app kept: never public, and too many of them to read
+	const isPicture = (file: string) => /^backups\/[^/]+\.files\//i.test(file);
 	const contents = readObjects(
-		objects.map(([, id]) => id),
+		objects.filter(([, , file]) => !isPicture(file)).map(([, id]) => id),
 		root,
 	);
 	for (const [, id, file] of objects) {
+		if (isPicture(file))
+			found.push({ where: file, line: 0, kind: "picture of a person" });
 		const bytes = contents.get(id);
 		if (bytes)
 			found.push(
-				...scanBytes(`${file} (${id.slice(0, 8)})`, file, bytes, terms),
+				...scanBytes(`${file} (${id.slice(0, 8)})`, file, bytes, patterns),
 			);
 	}
 	const log = needed(
@@ -257,8 +229,8 @@ export function scanHistory(root = ROOT): Finding[] {
 			root,
 		),
 	);
-	found.push(...scanText("commit messages", log, terms));
-	found.push(...scanText("tags", tags, terms));
+	found.push(...scanText("commit messages", log, patterns));
+	found.push(...scanText("tags", tags, patterns));
 	return found;
 }
 

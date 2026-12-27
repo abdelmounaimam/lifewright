@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "id": "wardrobe",
+  "name": "Dress Code",
+  "tagline": "See an outfit on yourself before you buy it, and keep the list of what is worth buying.",
+  "kinds": ["app"],
+  "status": "draft",
+  "app": { "port": 3306, "accent": 170, "connector": true },
+  "needs": [
+    {
+      "id": "pictures",
+      "what": "A Google Gemini API key, to make the pictures of you in an outfit",
+      "why": "The picture shows the clothes on your own photos. Without it, an outfit is laid flat, and the rack, the collections and the list to buy work the same.",
+      "required": false,
+      "cost": "About 0.05 to 0.14 dollars a picture. The app says the price first, and stops at your monthly limit",
+      "url": "https://aistudio.google.com/apikey",
+      "steps": [
+        "Sign in with a Google account, and create a key.",
+        "Turn on billing for the project of that key: pictures are not in the free offer.",
+        "Copy the key here."
+      ],
+      "env": ["GEMINI_API_KEY"]
+    },
+    {
+      "id": "stylist",
+      "what": "An Anthropic API key, to talk with the stylist inside the app",
+      "why": "The Stylist tab then looks on your rack, proposes looks and compares them with you. Without it, you ask the same things in Claude, which is connected to the same rack.",
+      "required": false,
+      "cost": "A few cents a question. The app stops at 0.50 dollars an answer and 3 dollars a day",
+      "url": "https://platform.claude.com/settings/keys",
+      "env": ["ANTHROPIC_API_KEY"]
+    }
+  ],
+  "questions": [
+    {
+      "id": "side",
+      "ask": "Which clothes do you look at: women's, men's, or both?",
+      "why": "The stylist and your assistant look for pieces on that side, or on both until you say. You can change it in Settings.",
+      "type": "choice",
+      "options": [
+        { "value": "women", "label": "Women's" },
+        { "value": "men", "label": "Men's" },
+        { "value": "both", "label": "Both" }
+      ]
+    },
+    {
+      "id": "topSize",
+      "ask": "What is your usual size for a top? For example M.",
+      "why": "The sizes of a piece are read for yours. It never says whether it will fit: only trying does.",
+      "type": "text"
+    },
+    {
+      "id": "trouserSize",
+      "ask": "And for trousers? A waist such as W32, or a European size such as 40.",
+      "why": "The same, for trousers and skirts.",
+      "type": "text"
+    },
+    {
+      "id": "shoeSize",
+      "ask": "And for shoes, in European size? Two are fine: 41-42.",
+      "why": "The same, for shoes.",
+      "type": "text"
+    },
+    {
+      "id": "occasions",
+      "ask": "What do you dress for: work, going out, sport, a wedding in June?",
+      "why": "The outfits proposed are for these days, and not for others.",
+      "later": true,
+      "type": "list"
+    },
+    {
+      "id": "refuses",
+      "ask": "What do you refuse to wear? A colour, a cut, a material, anything.",
+      "why": "It is never proposed to you.",
+      "later": true,
+      "type": "list"
+    },
+    {
+      "id": "budget",
+      "ask": "How much do you want to spend on clothes for now, in all?",
+      "why": "The list to buy is held against it. Without one, the list only adds up.",
+      "later": true,
+      "type": "number",
+      "min": 0,
+      "max": 1000000
+    },
+    {
+      "id": "budgetBy",
+      "ask": "By when?",
+      "why": "It is written next to the budget.",
+      "later": true,
+      "type": "date"
+    },
+    {
+      "id": "pictureLimit",
+      "ask": "The app can make a picture of you in an outfit, 5 to 14 cents each, paid by you. How many dollars a month at most?",
+      "why": "Nothing is paid before you say it. You can wait: the app asks it before the first picture, with the price of one. When the month has reached it, no picture is made until the next one.",
+      "later": true,
+      "type": "number",
+      "unit": "dollars",
+      "min": 0,
+      "max": 1000
+    },
+    {
+      "id": "follows",
+      "ask": "Is there someone you follow for clothes, from videos, articles or a book?",
+      "why": "What they really said can be put in the app from your computer: the stylist then quotes them, with the link. Without anyone, your own eye and your friends decide.",
+      "later": true,
+      "type": "text"
+    }
+  ]
+}

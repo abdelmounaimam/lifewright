@@ -21,6 +21,7 @@ import { buyNow, goalPays, payFromGoal, shortCaveat } from "./afford/now";
 import { saveForIt } from "./afford/savings-route";
 import { datedYes, paydayCovers, waitForPayday } from "./afford/wait";
 import type { Ctx } from "./context";
+import { basisOf, sourceOf } from "./written";
 
 export type { AffordQuery };
 
@@ -71,5 +72,7 @@ export function canIAfford(c: Ctx, q: AffordQuery): AffordAnswer {
 		savingsCutCents: t.savingsCutCents,
 		savingsCutDelays: t.delays,
 		forNow: !x.future,
+		basis: basisOf(c),
+		source: sourceOf(c.s),
 	};
 }

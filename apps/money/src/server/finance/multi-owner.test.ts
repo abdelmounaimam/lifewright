@@ -56,6 +56,9 @@ import {
 	TODAY,
 } from "./test-kit";
 
+// the demo is asked for, here as anywhere
+process.env.BANK_PROVIDER ??= "mock";
+
 const A = "alice";
 const B = "bob";
 // Sunday 22 November 2026, 19:30 in London: the weekly check-in window
@@ -214,7 +217,8 @@ describe("two owners on one server", () => {
 		assert.equal(bobRow?.exceptional, false);
 		assert.equal(bobRow?.userCategorized, false);
 		assert.equal(await count(finMerchantRules, B), 0);
-		assert.equal(await count(finManualEntries, B), 0);
+		const written = (o: string) => svc(o).transactions({ q: "alice cash" });
+		assert.equal((await written(B)).totalCount, 0);
 		assert.equal(await count(finGoals, B), 2);
 		assert.equal(await count(finExpectedEvents, B), 0);
 		assert.equal(await count(finReviewAnswers, B), 0);
@@ -243,7 +247,7 @@ describe("two owners on one server", () => {
 		// ids of alice's rows mean nothing on bob's side
 		await assert.rejects(svc(B).deleteManual(manual.id), /not found/i);
 		await assert.rejects(svc(B).archiveGoal(goal.id), /not found/i);
-		assert.equal(await count(finManualEntries, A), 1);
+		assert.equal((await written(A)).totalCount, 1);
 		const [still] = await db
 			.select({ archived: finGoals.archived })
 			.from(finGoals)

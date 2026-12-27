@@ -9,6 +9,10 @@ import { ROOT } from "./shell.ts";
 export type Secrets = {
 	/** person label -> the code they sign in with, the same one in every app */
 	codes: Record<string, string>;
+	/** person label -> when their code was last renewed (milliseconds), if it ever was */
+	renewed: Record<string, string>;
+	/** the apps that run online with the code before the last renewal: nothing was sent there yet */
+	behind: string[];
 	/** app id -> the key that signs its sessions */
 	sessions: Record<string, string>;
 	/** app id -> what opens its backups to this computer */
@@ -46,9 +50,25 @@ function newVapid() {
 	};
 }
 
+/** "sam:abc,kim:def", as the apps read their codes. */
+export const asPairs = (of: Record<string, string>, people: string[]) =>
+	people
+		.filter((p) => of[p])
+		.map((p) => `${p}:${of[p]}`)
+		.join(",");
+
+const fromPairs = (text = ""): Record<string, string> =>
+	Object.fromEntries(
+		text.split(",").flatMap((pair) => {
+			const at = pair.indexOf(":");
+			return at > 0 ? [[pair.slice(0, at), pair.slice(at + 1)]] : [];
+		}),
+	);
+
 /**
  * Takes the secrets an app has online: this computer is a new one, or the app was changed from another. They
- * win over what this computer has: they are the ones people type.
+ * win over what this computer has: they are the ones people type. Unless a code was renewed after them: this
+ * app is then one that waits for it.
  */
 export function adoptSecrets(
 	app: string,
@@ -58,18 +78,25 @@ export function adoptSecrets(
 ) {
 	const mine = readLocal<Partial<Secrets>>(root, FILE, {});
 	const {
-		ACCESS_CODES: codes = "",
+		ACCESS_CODES: codes,
+		ACCESS_RENEWED: renewed,
 		SESSION_SECRET: session,
 		BACKUP_TOKEN: backup,
 		VAPID_PUBLIC_KEY: publicKey,
 		VAPID_PRIVATE_KEY: privateKey,
 	} = variables;
-	const theirs = codes.split(",").flatMap((pair) => {
-		const at = pair.indexOf(":");
-		return at > 0 ? [[pair.slice(0, at), pair.slice(at + 1)]] : [];
-	});
+	const [theirs, since] = [fromPairs(codes), fromPairs(renewed)];
+	const older = Object.keys(theirs).filter(
+		(p) => Number(mine.renewed?.[p] ?? 0) > Number(since[p] ?? 0),
+	);
+	for (const p of older) for (const all of [theirs, since]) delete all[p];
 	const all: Partial<Secrets> = {
-		codes: { ...mine.codes, ...Object.fromEntries(theirs) },
+		codes: { ...mine.codes, ...theirs },
+		renewed: { ...mine.renewed, ...since },
+		behind: [
+			...(mine.behind ?? []).filter((id) => id !== app),
+			...(older.length ? [app] : []),
+		],
 		sessions: { ...mine.sessions, ...(session && { [app]: session }) },
 		backups: { ...mine.backups, ...(backup && { [app]: backup }) },
 		online: { ...mine.online, [app]: settings },
@@ -88,6 +115,7 @@ export function secretsGiven(app: string, settings: string, root = ROOT) {
 	const mine = readLocal<Partial<Secrets>>(root, FILE, {});
 	writeLocal(root, FILE, {
 		...mine,
+		behind: mine.behind?.filter((id) => id !== app),
 		online: { ...mine.online, [app]: settings },
 	});
 }
@@ -101,6 +129,8 @@ export function secretsFor(
 	const before = readLocal<Partial<Secrets>>(root, FILE, {});
 	const secrets: Secrets = {
 		codes: { ...before.codes },
+		renewed: { ...before.renewed },
+		behind: [...(before.behind ?? [])],
 		sessions: { ...before.sessions },
 		backups: { ...before.backups },
 		online: { ...before.online },
@@ -115,4 +145,15 @@ export function secretsFor(
 	if (JSON.stringify(before) !== JSON.stringify(secrets))
 		writeLocal(root, FILE, secrets);
 	return secrets;
+}
+
+/** Another code for this person. `online`: their apps that are on the internet, where the one before still
+ * opens until they are sent. */
+export function renewCode(person: string, online: string[], root = ROOT) {
+	const mine = secretsFor([person], [], root);
+	mine.codes[person] = newCode();
+	mine.renewed[person] = String(Date.now());
+	mine.behind = [...new Set([...mine.behind, ...online])];
+	writeLocal(root, FILE, mine);
+	return mine.codes[person];
 }

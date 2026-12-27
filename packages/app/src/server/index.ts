@@ -42,11 +42,13 @@ import {
 	MCP_MAX,
 	type SecurityPolicy,
 	securityHeaders,
+	UPLOAD_MAX,
 } from "@lifewright/platform/http";
 import { createLive } from "@lifewright/platform/live";
 import { createMcpServer } from "@lifewright/platform/mcp";
 import { createOAuth } from "@lifewright/platform/oauth";
 import { createPush } from "@lifewright/platform/push/server";
+import { createSessions } from "@lifewright/platform/sessions";
 import { getTableName, type Table } from "drizzle-orm";
 import type { PgSchema } from "drizzle-orm/pg-core";
 
@@ -60,6 +62,7 @@ import {
 	readDevicePrefs,
 } from "../notifications";
 import type { Viewer } from "../viewer";
+import { handOver } from "./answers";
 import { type Job, startBackground } from "./background";
 import { createBackup } from "./backup";
 import {
@@ -73,6 +76,15 @@ import {
 } from "./computer";
 import { setCurrentServer } from "./current";
 import { createDoor } from "./door";
+import {
+	createBytes,
+	createFiles,
+	type Files,
+	type FilesOptions,
+	type FileTables,
+	fileTables,
+} from "./files";
+import { sweepFiles } from "./files-sweep";
 import {
 	createKnowledge,
 	createKnowledgeDoor,
@@ -92,12 +104,14 @@ export {
 	migrationsFromGlob,
 	readPublishedView,
 } from "@lifewright/platform/db";
-export { clientIp, UserError } from "@lifewright/platform/http";
+export type { Answers } from "@lifewright/core/module";
+export { clientIp, networkOf, UserError } from "@lifewright/platform/http";
 export type { Job } from "./background";
 export type { Notify, NotifyOptions } from "./notify";
 export { BUILD } from "../identity";
 export type { NotificationKind } from "../notifications";
 export type { ComputerOptions } from "./computer";
+export type { FilesOptions, KeptFile } from "./files";
 export {
 	type FromKnowledge,
 	type Held,
@@ -109,7 +123,8 @@ export {
 type AllTables<T extends Schema> = T &
 	InfraTables &
 	ComputerTables &
-	KnowledgeTables;
+	KnowledgeTables &
+	FileTables;
 
 /** One person using the app: whose rows, and everything their data is read and written with. */
 export type Caller<T extends Schema = Schema> = {
@@ -130,6 +145,8 @@ export type Caller<T extends Schema = Schema> = {
 	computer: Computer;
 	/** what the people they trust said, once it was given to the app (knowledge.ts): the same for everyone */
 	knowledge: Knowledge;
+	/** the pictures the app keeps for them (files.ts) */
+	files: Files;
 	/** the same person inside a transaction: `me.db.transaction((tx) => work(me.within(tx)))` */
 	within: (tx: Db<AllTables<T>>) => Caller<T>;
 };
@@ -169,12 +186,21 @@ export type AppServerOptions<T extends Schema, Item = unknown> = {
 	};
 	/** the work it takes from the person's own computer: with a worker in module.json, and only then */
 	computer?: ComputerOptions<Caller<T>, Item>;
+	/** the pictures it keeps: how one that a person sends is cleaned, how much each may keep */
+	files?: FilesOptions;
 	/** what the app may tell a person, each with its switch in Settings */
 	notifications?: readonly NotificationKind[];
 	/** work the server does on its own */
 	background?: readonly Job<JobContext<T>>[];
 	/** once per person and per process, before anything else is done for them: starting content */
 	onFirstAccess?: (me: Caller<T>) => Promise<unknown>;
+	/**
+	 * Some answers of the profile changed since the app last started: they said something new to their
+	 * assistant. Only for an app that keeps its own value over an answer (a screen of Settings): it takes the
+	 * new one, in `me.answers`, over its own. `was`: the ids of what changed, each with what it was before; what
+	 * is not in it stays as they left it in the app. In a transaction, after onFirstAccess (answers.ts).
+	 */
+	onAnswersChanged?: (me: Caller<T>, was: Answers) => Promise<unknown>;
 	/** an app that remembers computed data drops it here, on any change of the owner's rows */
 	onChange?: (owner: string) => void;
 	/** images from elsewhere, the camera, WebAssembly: nothing by default */
@@ -259,11 +285,13 @@ export function createAppServer<T extends Schema, Item = unknown>(
 	const infra = infraTables(o.pgSchema);
 	const forComputer = computerTables(o.pgSchema);
 	const forKnowledge = knowledgeTables(o.pgSchema);
+	const forFiles = fileTables(o.pgSchema);
 	const tables: AllTables<T> = {
 		...o.tables,
 		...infra,
 		...forComputer,
 		...forKnowledge,
+		...forFiles,
 	};
 	const database = createDatabase({
 		app: id,
@@ -288,6 +316,14 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		schema: database.schemaName,
 		getDatabase,
 		onChange: o.onChange,
+	});
+	const sessions = createSessions({
+		app: id,
+		access,
+		getDb,
+		meta,
+		tables: infra,
+		onEnd: live.endOf,
 	});
 	const push = createPush<AllTables<T>, DevicePrefs>({
 		config,
@@ -320,6 +356,9 @@ export function createAppServer<T extends Schema, Item = unknown>(
 	const knowledgeIn = createKnowledge(forKnowledge);
 	const knowledgeFor = (db: Db<AllTables<T>>) =>
 		knowledgeIn(db as unknown as Db<Schema>);
+	const filesIn = createFiles(forFiles, o.files);
+	const filesFor = (db: Db<AllTables<T>>, owner: string) =>
+		filesIn(db as unknown as Db<Schema>, owner);
 	const held = async () => knowledgeFor(await getDb()).held();
 
 	const within = (me: Caller<T>, db: Db<AllTables<T>>): Caller<T> => ({
@@ -327,6 +366,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		db,
 		computer: computerFor(db, me.owner),
 		knowledge: knowledgeFor(db),
+		files: filesFor(db, me.owner),
 		within: (tx) => within(me, tx),
 	});
 
@@ -341,23 +381,43 @@ export function createAppServer<T extends Schema, Item = unknown>(
 			db,
 			computer: computerFor(db, owner),
 			knowledge: knowledgeFor(db),
+			files: filesFor(db, owner),
 			subject: s,
 			timeZone: zone,
 			today: dayIn(zone),
 			answers: usableAnswers(module, s.modules[id] ?? {}),
 			within: (tx) => within(me, tx),
 		};
-		if (o.onFirstAccess) {
-			let first = firstAccess.get(owner);
-			if (!first) {
-				first = o.onFirstAccess(me);
-				firstAccess.set(owner, first);
-				// the next call tries again
-				first.catch(() => firstAccess.delete(owner));
-			}
-			await first;
+		let first = firstAccess.get(owner);
+		if (!first) {
+			first = arrival(me);
+			firstAccess.set(owner, first);
+			// the next call tries again
+			first.catch(() => firstAccess.delete(owner));
 		}
+		await first;
 		return me;
+	}
+
+	/** Once per person and per process, before anything else is done for them. */
+	async function arrival(me: Caller<T>) {
+		await o.onFirstAccess?.(me);
+		try {
+			await handOver<AllTables<T>>({
+				db: me.db,
+				appMeta: infra.appMeta,
+				owner: me.owner,
+				module,
+				answers: me.subject.modules[id] ?? {},
+				tell: async (tx, was) => o.onAnswersChanged?.(within(me, tx), was),
+			});
+		} catch (err) {
+			// the app still opens, with what it had; the next start tries again
+			console.error(
+				`[answers] what ${me.owner} said since is not in ${name}`,
+				err,
+			);
+		}
 	}
 
 	const door = createDoor(() => env("BACKUP_TOKEN"));
@@ -367,6 +427,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		getDatabase,
 		migrations: () => allMigrations(o.migrations()),
 		keepHere: keepHere(o),
+		bytes: createBytes(forFiles, getDb as unknown as () => Promise<Db<Schema>>),
 		/** Nothing the process remembers is true any more. */
 		replaced: async () => {
 			firstAccess.clear();
@@ -374,6 +435,8 @@ export function createAppServer<T extends Schema, Item = unknown>(
 			await live.endAll();
 			// the types of the tables are new too: a Postgres connection would remember the old ones
 			if ((await getDatabase()).kind === "postgres") await database.closeDb();
+			// who was signed out since that day stays out
+			await sessions.load({ restored: true });
 		},
 	});
 
@@ -433,6 +496,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		module,
 		config,
 		access,
+		sessions,
 		// database
 		...database,
 		tables,
@@ -450,6 +514,8 @@ export function createAppServer<T extends Schema, Item = unknown>(
 		backup,
 		computer,
 		knowledge,
+		/** whether a person may send a picture (POST /api/files) */
+		takesFiles: Boolean(o.files?.clean),
 		/** Tells a person something (src/server/notify.ts says when it stays quiet). */
 		notify: notifications.notify,
 		buildMcpServer,
@@ -463,6 +529,7 @@ export function createAppServer<T extends Schema, Item = unknown>(
 				"/api/backup": BACKUP_MAX,
 				"/api/computer": COMPUTER_MAX,
 				"/api/knowledge": KNOWLEDGE_MAX,
+				"/api/files": UPLOAD_MAX,
 			},
 		}),
 		errors,
@@ -477,7 +544,14 @@ export function createAppServer<T extends Schema, Item = unknown>(
 			}
 			return startBackground<JobContext<T>>({
 				...options,
-				jobs: o.background ?? [],
+				jobs: [
+					{
+						name: "files",
+						everyMinutes: 24 * 60,
+						run: async () => sweepFiles(await getDatabase()),
+					},
+					...(o.background ?? []),
+				],
 				context: {
 					owners: () => access.labelList(),
 					as,

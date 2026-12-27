@@ -10,6 +10,7 @@ import type { Entry } from "@lifewright/core/registry";
 
 import {
 	contentOf,
+	type Lost,
 	putBackup,
 	rowsOf,
 	stamp,
@@ -17,6 +18,7 @@ import {
 	takeBackup,
 } from "./backup.ts";
 import { arrived, isInDocker, takeOut, wantsDocker } from "./containers.ts";
+import { filesArrived, takeFiles, withoutFiles } from "./files.ts";
 import {
 	addressOf,
 	anyPort,
@@ -29,11 +31,20 @@ import {
 	runningApp,
 	startApp,
 	stopApp,
+	withBackups,
 	withDocker,
 } from "./run.ts";
 import { Refusal, ROOT } from "./shell.ts";
 
-/** Puts what an app holds in the same app somewhere else, and proves that all of it is there. */
+/** What an app holds, its pictures on this computer: the place they go to may not run beside this one. Those
+ * that are lost already do not keep the others from going. */
+export async function takeAll(id: string, address: string, root: string) {
+	const rows = await takeBackup(id, address, root);
+	const missing = await takeFiles(id, address, rows, root);
+	return { mine: withoutFiles(rows, missing), missing };
+}
+
+/** Puts it in the same app somewhere else, and proves that all of it is there. */
 export async function handOver(
 	{ module: { id, name } }: Entry,
 	mine: string,
@@ -45,6 +56,7 @@ export async function handOver(
 		throw new Refusal(
 			`${name}: what arrived is not what left. Nothing is lost: everything is still where it was, and the app goes on there.`,
 		);
+	filesArrived(id, root);
 }
 
 /** Gives the folder of an app a name that nothing opens. */
@@ -74,48 +86,61 @@ export const moveToChosen = (
 	entry: Entry,
 	profile: Profile,
 	root = ROOT,
-	lost: { empty?: boolean } = {},
+	lost: Lost = {},
 ) =>
 	inTurn(`${entry.module.id}.move`, root, async () => {
-		const { id } = entry.module;
 		const to: Place = wantsDocker(root) ? "docker" : "folder";
-		if (placeOf(id, root) === to) return null;
+		// most of the time: a backup that goes on is not waited for
+		if (placeOf(entry.module.id, root) === to) return null;
 		// the long part, while the app still answers
 		buildApp(entry, to, root);
-		const wasOpen = runningApp(id, root) !== null;
-		// its backup comes back first, or it is refused: an empty app is not what it held
-		if (!(await isReallyHere(id, root)))
-			await startHere(entry, profile, root, lost);
-		// on a port that nobody knows: a phone or an assistant left open writes nothing meanwhile
-		const open = async (place?: Place) =>
-			addressOf(
-				(
-					await startApp(entry, profile, root, {
-						aside: await anyPort(),
-						place,
-					})
-				).port,
-			);
-		let mine: string;
-		try {
-			await clear(id, to, root);
-			mine = await takeBackup(id, await open(), root);
-			await stopApp(id, root);
-			await handOver(entry, mine, await open(to), root);
-			await stopApp(id, root);
-		} catch (e) {
-			await stopApp(id, root);
-			// what it leaves there is not read by anyone: the next try clears it, if Docker is what failed
-			await clear(id, to, root).catch(() => {});
-			if (wasOpen) await startApp(entry, profile, root);
-			throw e;
-		}
-		// from here it is in its new place
-		const rows = rowsOf(mine);
-		if (to === "folder") {
-			const old = await withDocker(root, () => takeOut(id, root));
-			return { rows, kept: `in the database in Docker, as ${old}` };
-		}
-		await withDocker(root, () => arrived(id, root));
-		return { rows, kept: putAway(id, "before-docker", root) };
+		return withBackups(root, () => moveTo(to, entry, profile, root, lost));
 	});
+
+async function moveTo(
+	to: Place,
+	entry: Entry,
+	profile: Profile,
+	root: string,
+	lost: Lost,
+) {
+	const { id } = entry.module;
+	const wasOpen = runningApp(id, root) !== null;
+	// its backup comes back first, or it is refused: an empty app is not what it held
+	const back = (await isReallyHere(id, root))
+		? null
+		: await startHere(entry, profile, root, lost);
+	// on a port that nobody knows: a phone or an assistant left open writes nothing meanwhile
+	const open = async (place?: Place) =>
+		addressOf(
+			(
+				await startApp(entry, profile, root, {
+					aside: await anyPort(),
+					place,
+				})
+			).port,
+		);
+	let taken: Awaited<ReturnType<typeof takeAll>>;
+	try {
+		await clear(id, to, root);
+		taken = await takeAll(id, await open(), root);
+		await stopApp(id, root);
+		await handOver(entry, taken.mine, await open(to), root);
+		await stopApp(id, root);
+	} catch (e) {
+		await stopApp(id, root);
+		// what it leaves there is not read by anyone: the next try clears it, if Docker is what failed
+		await clear(id, to, root).catch(() => {});
+		if (wasOpen) await startApp(entry, profile, root);
+		throw e;
+	}
+	// from here it is in its new place
+	const missing = new Set([...taken.missing, ...(back?.lost ?? [])]);
+	const moved = { rows: rowsOf(taken.mine), missing };
+	if (to === "folder") {
+		const old = await withDocker(root, () => takeOut(id, root));
+		return { ...moved, kept: `in the database in Docker, as ${old}` };
+	}
+	await withDocker(root, () => arrived(id, root));
+	return { ...moved, kept: putAway(id, "before-docker", root) };
+}

@@ -1,5 +1,11 @@
 import { Alert, AlertAction, AlertDescription } from "@lifewright/ui/alert";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import {
+	Message,
+	MessageAction,
+	MessageActions,
+	MessageContent,
+} from "@lifewright/ui/message";
 import { toast } from "@lifewright/ui/sonner";
 import { TextareaBase } from "@lifewright/ui/textarea";
 import { cn } from "@lifewright/ui/utils";
@@ -17,16 +23,11 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
-	Message,
-	MessageAction,
-	MessageActions,
-	MessageContent,
-} from "#/components/ai-elements/message";
-import {
 	Sources,
 	SourcesContent,
 	SourcesTrigger,
 } from "#/components/ai-elements/sources";
+import { clock } from "#/components/gym/dates";
 import { editAndResend, useRetryAt, useRunning } from "#/lib/chat";
 import {
 	CITATION_RE,
@@ -528,9 +529,6 @@ function AnswerView({
 		</SourcesContext.Provider>
 	);
 }
-
-const clock = (at: number) =>
-	new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 // A quota notice, not a crash: neutral text with a clock, and no Retry that is certain to fail. Once the
 // limit lifts, Retry comes back.

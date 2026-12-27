@@ -37,7 +37,7 @@ export function ConnectorCard({
 	return (
 		<SettingsCard
 			title="Connect Claude or ChatGPT"
-			footer={`${reach} Removing your access code cuts them off.`}
+			footer={`${reach} To cut them off: Sign out everywhere, under Account.`}
 		>
 			{/* the address to paste, and Copy */}
 			<div className="flex min-h-14 items-center gap-3 px-4 py-3">

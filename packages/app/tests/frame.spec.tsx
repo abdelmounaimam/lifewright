@@ -108,6 +108,13 @@ describe("the door", () => {
 		expect(sent[0]).toBe(JSON.stringify({ code: "nope" }));
 	});
 
+	test("it says where the data is, and never a server on their own computer", () => {
+		const { rerender } = render(<AccessGate onGranted={() => {}} here />);
+		expect(screen.getByText(/kept on this computer/)).toBeTruthy();
+		rerender(<AccessGate onGranted={() => {}} />);
+		expect(screen.getByText(/kept on the server of its owner/)).toBeTruthy();
+	});
+
 	test("an invite link signs in by itself and leaves the address", async () => {
 		answer({ "POST /api/access": () => Response.json({ ok: true }) });
 		window.history.replaceState(null, "", "/signin?invite=abc&redirect=%2F");
@@ -142,6 +149,25 @@ describe("the shell", () => {
 		await waitFor(() =>
 			expect(localStorage.getItem("example:owner:v1")).toBe("alex"),
 		);
+	});
+
+	test("a page that the browser kept in its memory starts over", async () => {
+		const reload = vi.fn();
+		const { href, origin, pathname } = window.location;
+		vi.stubGlobal("location", { href, origin, pathname, reload });
+		await app(<h1>Log</h1>, (c) => (
+			<AppFrame nav={NAV} viewer={ALEX}>
+				{c}
+			</AppFrame>
+		));
+		const shown = (persisted: boolean) =>
+			window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted }));
+		shown(false);
+		expect(reload).not.toHaveBeenCalled();
+		shown(true);
+		expect(reload).toHaveBeenCalledOnce();
+		expect(document.documentElement.style.visibility).toBe("hidden");
+		document.documentElement.style.visibility = "";
 	});
 
 	test("a session that ends goes to the door and is forgotten", async () => {

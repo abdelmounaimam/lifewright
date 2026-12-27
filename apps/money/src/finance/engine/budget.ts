@@ -486,6 +486,9 @@ function plainStatuses(c: Ctx, m: BudgetMonth): EnvelopeStatus[] {
 					status = share > 0.1 ? "alert" : share > 0.03 ? "watch" : "good";
 				} else status = sp > plan ? "watch" : "good";
 			}
+			// without a bank the month is only partly written: it heads for its plan, at the least
+			if (c.written && d.isCurrent && def.kind !== "provision")
+				projected = Math.max(projected, plan);
 			return {
 				envelope: env,
 				label: def.label,

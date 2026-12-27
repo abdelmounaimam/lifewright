@@ -7,21 +7,21 @@
 export const FORM_MAX = 16 * 1024;
 
 /**
- * The body as text, "" when there is none, or null when it is over `max` bytes (answer 413). The
- * declared content-length is checked first; a body that lies about it, or streams without one, is
- * cut off as soon as it passes the cap.
+ * The body, empty when there is none, or null when it is over `max` bytes (answer 413). The declared
+ * content-length is checked first; a body that lies about it, or streams without one, is cut off as
+ * soon as it passes the cap.
  */
-export async function readTextBody(
+export async function readBody(
 	request: Request,
-	max = FORM_MAX,
-): Promise<string | null> {
+	max: number,
+): Promise<Uint8Array<ArrayBuffer> | null> {
 	const declared = Number(request.headers.get("content-length"));
 	if (Number.isFinite(declared) && declared > max) {
 		await request.body?.cancel().catch(() => {});
 		return null;
 	}
 	const reader = request.body?.getReader();
-	if (!reader) return "";
+	if (!reader) return new Uint8Array();
 	const chunks: Uint8Array[] = [];
 	let size = 0;
 	for (;;) {
@@ -40,7 +40,16 @@ export async function readTextBody(
 		bytes.set(c, at);
 		at += c.byteLength;
 	}
-	return new TextDecoder().decode(bytes);
+	return bytes;
+}
+
+/** The body as text, "" when there is none, or null when it is over `max` bytes. */
+export async function readTextBody(
+	request: Request,
+	max = FORM_MAX,
+): Promise<string | null> {
+	const bytes = await readBody(request, max);
+	return bytes && new TextDecoder().decode(bytes);
 }
 
 /** The body as a JSON object, or null: too big, not JSON, or not an object. */

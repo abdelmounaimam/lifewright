@@ -4,6 +4,7 @@
 
 import { Button, ButtonBase } from "@lifewright/ui/button";
 import { Checkbox } from "@lifewright/ui/checkbox";
+import { useComposer } from "@lifewright/ui/composer";
 import { ButtonLink } from "@lifewright/ui/link";
 import { RadioGroup, RadioGroupItem } from "@lifewright/ui/radio-group";
 import { toast } from "@lifewright/ui/sonner";
@@ -31,7 +32,6 @@ import {
 	useState,
 } from "react";
 
-import { usePromptInputController } from "#/components/ai-elements/prompt-input";
 import { REVEAL_PLAN_KEY } from "#/components/gym/plan";
 import { Moment } from "#/components/gym/source";
 import { planStays } from "#/components/gym/start-plan";
@@ -70,9 +70,9 @@ const COMPOSER = 'textarea[aria-label="Your question"]';
 
 /** Put text in the composer and focus it, cursor at the end, ready to type the rest. */
 function usePrefill() {
-	const { textInput } = usePromptInputController();
+	const { setText } = useComposer();
 	return (text: string) => {
-		textInput.setInput(text);
+		setText(text);
 		requestAnimationFrame(() => {
 			const el = document.querySelector<HTMLTextAreaElement>(COMPOSER);
 			if (!el) return;

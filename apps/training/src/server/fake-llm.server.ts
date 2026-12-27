@@ -4,52 +4,21 @@
 // conversation it is sent, picks the tool calls a coach would make for the question, and writes a short
 // answer from what the tools returned.
 
+import {
+	fakeAnthropic,
+	fakeBlocks as blocks,
+	type FakeMessage as Msg,
+	type FakeStep as Step,
+	fakeText as textOf,
+	fakeTurn,
+	type FakeTurn as Turn,
+} from "@lifewright/chat";
+
 import { appEnv } from "#/env.server";
 import type { PlanExercise } from "#/gym/program";
 import { startingPlans } from "#/gym/templates";
 
-type Block =
-	| { type: "text"; text: string }
-	| {
-			type: "tool_use";
-			id: string;
-			name: string;
-			input: Record<string, unknown>;
-	  }
-	| {
-			type: "tool_result";
-			tool_use_id: string;
-			content: unknown;
-			is_error?: boolean;
-	  }
-	| { type: string; [k: string]: unknown };
-type Msg = { role: "user" | "assistant"; content: string | Block[] };
-type Req = {
-	model?: string;
-	messages?: Msg[];
-	system?: unknown;
-	stream?: boolean;
-	tools?: { name: string }[];
-};
-
 export const fakeEnabled = () => appEnv.get("FAKE_LLM") === "1";
-
-const blocks = (m: Msg): Block[] =>
-	typeof m.content === "string"
-		? [{ type: "text", text: m.content }]
-		: m.content;
-const textOf = (c: unknown): string =>
-	typeof c === "string"
-		? c
-		: Array.isArray(c)
-			? c
-					.map((x) =>
-						x && typeof x === "object" && "text" in x
-							? String((x as { text: unknown }).text)
-							: "",
-					)
-					.join("\n")
-			: "";
 
 /** The person's words, without the log, the history and the reminders around them. */
 function question(raw: string) {
@@ -58,75 +27,6 @@ function question(raw: string) {
 	if (nm >= 0) q = q.slice(nm + "New message:\n".length);
 	return q.trim();
 }
-
-type Turn = {
-	q: string;
-	calls: {
-		name: string;
-		input: Record<string, unknown>;
-		result: string;
-		error: boolean;
-	}[];
-};
-function readTurn(messages: Msg[]): Turn {
-	let start = -1;
-	for (let i = messages.length - 1; i >= 0; i--) {
-		const m = messages[i];
-		if (
-			m.role === "user" &&
-			blocks(m).some(
-				(b) => b.type === "text" && String((b as { text: string }).text).trim(),
-			)
-		) {
-			start = i;
-			break;
-		}
-	}
-	const q =
-		start >= 0
-			? question(
-					blocks(messages[start])
-						.filter((b) => b.type === "text")
-						.map((b) => String((b as { text: string }).text))
-						.join("\n"),
-				)
-			: "";
-	const calls: Turn["calls"] = [];
-	const results = new Map<string, { text: string; error: boolean }>();
-	for (const m of messages.slice(start + 1))
-		for (const b of blocks(m))
-			if (b.type === "tool_result") {
-				const r = b as {
-					tool_use_id: string;
-					content: unknown;
-					is_error?: boolean;
-				};
-				results.set(r.tool_use_id, {
-					text: textOf(r.content),
-					error: Boolean(r.is_error),
-				});
-			}
-	for (const m of messages.slice(start + 1))
-		if (m.role === "assistant")
-			for (const b of blocks(m))
-				if (b.type === "tool_use") {
-					const u = b as {
-						id: string;
-						name: string;
-						input: Record<string, unknown>;
-					};
-					const r = results.get(u.id);
-					calls.push({
-						name: u.name,
-						input: u.input,
-						result: r?.text ?? "",
-						error: r?.error ?? false,
-					});
-				}
-	return { q, calls };
-}
-
-type Step = { tool: string; input: Record<string, unknown> } | { text: string };
 
 const first = (s: string, re: RegExp) => re.exec(s)?.[1];
 
@@ -704,169 +604,35 @@ const hitsIn = (result: string) =>
 		id: m[5],
 	}));
 
-// ---- the wire format ----
-
-let n = 0;
-const id = (p: string) =>
-	`${p}_fake${Date.now().toString(36)}${(n++).toString(36)}`;
-
-function sse(model: string, step: Step) {
-	const out: string[] = [];
-	const ev = (type: string, data: unknown) =>
-		out.push(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
-	ev("message_start", {
-		type: "message_start",
-		message: {
-			id: id("msg"),
-			type: "message",
-			role: "assistant",
-			model,
-			content: [],
-			stop_reason: null,
-			stop_sequence: null,
-			usage: {
-				input_tokens: 1200,
-				output_tokens: 1,
-				cache_creation_input_tokens: 0,
-				cache_read_input_tokens: 0,
-			},
-		},
-	});
-	if ("tool" in step) {
-		ev("content_block_start", {
-			type: "content_block_start",
-			index: 0,
-			content_block: {
-				type: "tool_use",
-				id: id("toolu"),
-				name: step.tool,
-				input: {},
-			},
-		});
-		ev("content_block_delta", {
-			type: "content_block_delta",
-			index: 0,
-			delta: {
-				type: "input_json_delta",
-				partial_json: JSON.stringify(step.input),
-			},
-		});
-		ev("content_block_stop", { type: "content_block_stop", index: 0 });
-		ev("message_delta", {
-			type: "message_delta",
-			delta: { stop_reason: "tool_use", stop_sequence: null },
-			usage: { output_tokens: 80 },
-		});
-	} else {
-		ev("content_block_start", {
-			type: "content_block_start",
-			index: 0,
-			content_block: { type: "text", text: "" },
-		});
-		// a few chunks, like a real stream
-		for (const part of step.text.match(/[\s\S]{1,40}/g) ?? [""])
-			ev("content_block_delta", {
-				type: "content_block_delta",
-				index: 0,
-				delta: { type: "text_delta", text: part },
-			});
-		ev("content_block_stop", { type: "content_block_stop", index: 0 });
-		ev("message_delta", {
-			type: "message_delta",
-			delta: { stop_reason: "end_turn", stop_sequence: null },
-			usage: { output_tokens: 120 },
-		});
-	}
-	ev("message_stop", { type: "message_stop" });
-	return out.join("");
-}
-
-/** What the client of the API calls instead of the network: a written reply, in the format of the API. */
-export async function fakeFetch(
-	_url: unknown,
-	init?: { body?: unknown },
-): Promise<Response> {
-	const body = JSON.parse(
-		typeof init?.body === "string" ? init.body : "{}",
-	) as Req;
-	const model = body.model ?? "claude-sonnet-5-6";
-	const system =
-		textOf(body.system) + (typeof body.system === "string" ? body.system : "");
-	// the small side calls: a conversation title, a reasoning rewrite
-	let step: Step;
-	if (/Write a title of 2 to 5 words/.test(system)) {
-		const q = question(textOf(body.messages?.[0]?.content));
-		step = {
-			text: /new (training )?plan|build .*plan/i.test(q)
-				? "New training plan"
-				: q
-						.split(/\s+/)
-						.slice(0, 7)
-						.join(" ")
-						.replace(/[^\w\s’']/g, "")
-						.replace(/\bi\b/g, "I")
-						.replace(/^./, (c) => c.toUpperCase()) || "Training question",
-		};
-	} else if (/rewrite the private reasoning/.test(system))
-		step = { text: "NONE" };
-	else if (!body.tools?.length) step = { text: "OK" };
-	else {
-		const messages = body.messages ?? [];
-		step = next(
-			readTurn(messages),
-			messages,
-			body.tools.some((t) => t.name === "knowledge_search"),
-		);
-	}
-	if (!body.stream) {
-		const content =
-			"tool" in step
-				? [
-						{
-							type: "tool_use",
-							id: id("toolu"),
-							name: step.tool,
-							input: step.input,
-						},
-					]
-				: [{ type: "text", text: step.text }];
-		return Response.json({
-			id: id("msg"),
-			type: "message",
-			role: "assistant",
-			model,
-			content,
-			stop_reason: "tool" in step ? "tool_use" : "end_turn",
-			stop_sequence: null,
-			usage: {
-				input_tokens: 200,
-				output_tokens: 20,
-				cache_creation_input_tokens: 0,
-				cache_read_input_tokens: 0,
-			},
-		});
-	}
-	// FAKE_LLM_DELAY_MS: a pause between events, so a test can cut the stream mid answer
-	const delay = appEnv.get("FAKE_LLM_DELAY_MS");
-	const text = sse(model, step);
-	const stream =
-		delay > 0
-			? new ReadableStream<Uint8Array>({
-					async start(c) {
-						const enc = new TextEncoder();
-						for (const ev of text.split(/(?<=\n\n)/)) {
-							c.enqueue(enc.encode(ev));
-							await new Promise((r) => setTimeout(r, delay));
-						}
-						c.close();
-					},
-				})
-			: text;
-	return new Response(stream, {
-		headers: {
-			"content-type": "text/event-stream",
-			"cache-control": "no-cache",
-			"request-id": id("req"),
-		},
-	});
-}
+/** What the client of the API calls instead of the network. */
+export const fakeFetch = fakeAnthropic({
+	delayMs: () => appEnv.get("FAKE_LLM_DELAY_MS"),
+	answer(body, system) {
+		let step: Step;
+		if (/Write a title of 2 to 5 words/.test(system)) {
+			const q = question(textOf(body.messages?.[0]?.content));
+			step = {
+				text: /new (training )?plan|build .*plan/i.test(q)
+					? "New training plan"
+					: q
+							.split(/\s+/)
+							.slice(0, 7)
+							.join(" ")
+							.replace(/[^\w\s’']/g, "")
+							.replace(/\bi\b/g, "I")
+							.replace(/^./, (c) => c.toUpperCase()) || "Training question",
+			};
+		} else if (/rewrite the private reasoning/.test(system))
+			step = { text: "NONE" };
+		else if (!body.tools?.length) step = { text: "OK" };
+		else {
+			const messages = body.messages ?? [];
+			step = next(
+				fakeTurn(messages, question),
+				messages,
+				body.tools.some((t) => t.name === "knowledge_search"),
+			);
+		}
+		return step;
+	},
+});

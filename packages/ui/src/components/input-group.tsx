@@ -1,3 +1,5 @@
+// From shadcn/ui (MIT License), changed here: THIRD_PARTY_NOTICES.md.
+
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 

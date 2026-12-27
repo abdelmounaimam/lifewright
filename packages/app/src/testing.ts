@@ -32,8 +32,14 @@ const FRAME_WITHOUT_OWNER = {
 	oauth_codes: "bound to an access label (column label), single use",
 	oauth_tokens: "bound to an access label (column label), checked on every use",
 	knowledge_packs: "the app's own: everyone who uses it reads the same",
+	erased_files: "names of pictures that are gone, for the backups",
+	stored_bytes: "bytes under their sha256: stored_files says whose they are",
 };
-const FRAME_QUIET = [...Object.keys(FRAME_WITHOUT_OWNER), "push_subscriptions"];
+const FRAME_QUIET = [
+	...Object.keys(FRAME_WITHOUT_OWNER),
+	"push_subscriptions",
+	"stored_files",
+];
 
 /**
  * What is wrong with the app's real, migrated database, in words; empty when nothing is:

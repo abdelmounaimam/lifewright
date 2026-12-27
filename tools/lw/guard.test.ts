@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
 import {
 	githubName,
+	guardAnyway,
 	guardPush,
 	installGuard,
 	personalInPush,
@@ -47,6 +48,73 @@ test("every personal folder counts, and the tools that serve them do not", () =>
 	const theirs = [...PERSONAL, "extensions"].map((f) => `${f}/x/client.ts`);
 	assert.deepEqual(neverPublic([...theirs, "tools/clients/kit.ts"]), theirs);
 	assert.ok(theirs.includes("clients/x/client.ts"));
+});
+
+test("the secrets and the data of a computer are private in any folder; the example of a file of keys is not", () => {
+	const theirs = [
+		".local/secrets.json",
+		"apps/food/.data/food/base/1",
+		"apps/food/.running/ab12/server/index.mjs",
+		".env",
+		"apps/food/.env.production",
+		"apps/food/.ENV",
+		"packages/x/.env.d/keys",
+	];
+	const fine = [
+		".env.example",
+		"apps/food/.env.example",
+		"packages/platform/src/env.server.ts",
+		"docs/the.local/x.md",
+		"apps/food/src/environment.ts",
+	];
+	assert.deepEqual(neverPublic([...theirs, ...fine]), theirs);
+});
+
+test("the same files under another path: git subtree split does not hide them", async () => {
+	const mine = testCopy();
+	after(mine.remove);
+	const push = (id: string) => `refs/heads/x ${id} refs/heads/x ${NEW}\n`;
+	const start = "the first lines that come with the project, for everyone";
+	mine.write("templates/life/about.md", start);
+	mine.write("life/about.md", start);
+	mine.write("life/empty.md", "");
+	mine.commit();
+	const fine = mine.git("subtree", "split", "--prefix", "life");
+	assert.deepEqual(personalInPush(push(fine), mine.root), []);
+
+	mine.write(
+		"life/health/notes.md",
+		"what the doctor said on that day, in full",
+	);
+	mine.commit();
+	const split = mine.git("subtree", "split", "--prefix", "life");
+	assert.deepEqual(personalInPush(push(split), mine.root), [
+		"health/notes.md (it is life/health/notes.md)",
+	]);
+	await assert.rejects(
+		guardPush("somewhere", push(split), mine.root, async () => "public"),
+		/health\/notes\.md/,
+	);
+	// only what is new there is read
+	const line = `refs/heads/x ${split} refs/heads/x ${split}\n`;
+	assert.deepEqual(personalInPush(line, mine.root), []);
+});
+
+test("put in place by any command, and a setting that switches it off is said", () => {
+	const mine = testCopy();
+	after(mine.remove);
+	assert.equal(guardAnyway(mine.root), null);
+	assert.ok(existsSync(join(mine.root, ".git/hooks/pre-push")));
+	// a setting of one worktree is stronger than the one of the copy
+	mine.git("config", "extensions.worktreeConfig", "true");
+	mine.git("config", "--worktree", "core.hooksPath", "elsewhere");
+	assert.match(
+		guardAnyway(mine.root) ?? "",
+		/OFF: .*core\.hooksPath.*elsewhere/,
+	);
+	const bare = mkdtempSync(join(tmpdir(), "lifewright-none-"));
+	after(() => rmSync(bare, { recursive: true }));
+	assert.equal(guardAnyway(bare), null, "no git, nothing to guard");
 });
 
 test("a file removed since is still in the history that is pushed", async () => {

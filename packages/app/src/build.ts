@@ -1,6 +1,8 @@
 // The build the app runs, and the rules to tell when the server has a newer one. Pure: the browser
 // side (checks, the service worker, the reload) lives in app-update.ts.
 
+import { formatMoment } from "./dates";
+
 /** One build of the app: baked into the client and the server at build time (see vite.config.ts). */
 export type Build = {
 	/** unique per build: the build time in base 36, plus the git commit when known */
@@ -40,16 +42,15 @@ export function due(last: number, now: number, gap: number) {
 /** When the build was made, in the person's format: "19 Nov, 10:32"; the year only when it is not this one. */
 export function buildLabel(
 	b: Build,
-	{ locale, timeZone }: { locale: string; timeZone: string },
+	who: { locale: string; timeZone: string },
 	now = new Date(),
 ) {
 	const at = new Date(b.builtAt);
-	return at.toLocaleString(locale, {
+	return formatMoment(at, who, {
 		day: "numeric",
 		month: "short",
 		year: at.getFullYear() === now.getFullYear() ? undefined : "numeric",
 		hour: "2-digit",
 		minute: "2-digit",
-		timeZone,
 	});
 }

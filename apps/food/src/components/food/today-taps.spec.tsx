@@ -14,7 +14,9 @@ import { useState } from "react";
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
 
 import type { FoodService, Meal } from "#/food/contract";
-import type { Db } from "#/server/food/me";
+import { offeredKcal } from "#/food/engine/start";
+import type { Db, Me } from "#/server/food/me";
+import { ROBIN } from "#/server/food/robin";
 import { closeDb, openDb, serviceFor, TODAY } from "#/server/food/test-kit";
 
 import { TodayScreen } from "./today-screen";
@@ -115,4 +117,33 @@ test("a lunch already started: yesterday's is added from the day before", async 
 	await s.tap(/^Copy to today/);
 	await waitFor(async () => expect(await s.eaten("lunch")).toHaveLength(3));
 	expect(s.taps()).toBeLessThanOrEqual(MOST);
+});
+
+test("a first target is one tap, and is not offered again", async () => {
+	const svc = serviceFor(db, "taps-target", {
+		me: { ...ROBIN, answers: {} } as Me,
+	});
+	live.svc = svc;
+	const view = await svc.day(TODAY);
+	const root = createRootRoute({
+		component: () => (
+			<TodayScreen view={view} week={[]} today={TODAY} offer={1850} />
+		),
+	});
+	await act(async () => {
+		render(
+			<RouterProvider
+				router={createRouter({
+					routeTree: root,
+					history: createMemoryHistory({ initialEntries: ["/"] }),
+				})}
+			/>,
+		);
+	});
+	expect(await screen.findByText(/An estimate, from your weight/)).toBeTruthy();
+	await userEvent.setup().click(screen.getByRole("button", { name: "Use it" }));
+	await waitFor(async () =>
+		expect((await svc.settings()).targets.kcal).toBe(1850),
+	);
+	expect(offeredKcal(await svc.settings(), 1850)).toBeNull();
 });

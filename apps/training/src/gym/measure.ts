@@ -6,6 +6,8 @@
 // for the person it works for, before each piece of work that has no await in it (withBook of
 // src/server/person.server.ts).
 
+import { wordsIn } from "@lifewright/app/dates";
+
 export type Measure = {
 	unit: "kg" | "lb";
 	length: "cm" | "in";
@@ -110,7 +112,5 @@ export function fmtNum(n: number, digits = 2) {
 export const fmtFixed = (n: number, digits = 1) =>
 	n.toFixed(digits).replace(".", decimal);
 
-/** The locale of the words: the screens are in English, so are the names of the days and months. Only
- * the order follows the person's own locale, when it is an English one. */
-export const words = () =>
-	/^en\b/i.test(current.locale) ? current.locale : "en-GB";
+/** The locale of the words: English, in the order of their country (the frame decides). */
+export const words = () => wordsIn(current.locale);

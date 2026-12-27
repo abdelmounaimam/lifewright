@@ -79,6 +79,7 @@ import {
 } from "./ops";
 import { RecipeIdeas } from "./recipe-ideas";
 import { showsIdeas } from "./recipe-logic";
+import { TargetOffer } from "./target-offer";
 import { WeekStrip } from "./week-strip";
 
 type AddState = {
@@ -338,6 +339,7 @@ export function TodayScreen({
 	week,
 	today,
 	ideas = null,
+	offer = null,
 	onDay,
 	addOnArrival = false,
 }: {
@@ -347,6 +349,8 @@ export function TodayScreen({
 	today: Day;
 	/** recipes for the next meal with nothing logged (today only) */
 	ideas?: RecipeSuggestions | null;
+	/** a first target in kcal, for someone who has none (engine/start.ts, today only) */
+	offer?: number | null;
 	/** changes the day shown (the route's ?day=) */
 	onDay?: (day: Day) => void;
 	/** the tab bar's + was tapped on another screen: the add flow opens on arrival */
@@ -529,6 +533,7 @@ export function TodayScreen({
 						<div className="lg:hidden">
 							<Totals view={view} today={today} />
 						</div>
+						{offer !== null ? <TargetOffer kcal={offer} /> : null}
 						{meals}
 					</>
 				}

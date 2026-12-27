@@ -4,6 +4,8 @@
 
 import { addDays, daysBetween } from "@lifewright/app/dates";
 
+import { isWritten } from "#/bank/written";
+
 import type { Day, MonthKey, Settings, Snapshot, TxRow } from "../contract";
 import {
 	addMonths,
@@ -49,22 +51,66 @@ export function detectSalary(
 
 export interface Payday {
 	day: Day;
-	txId: string;
-	cents: number;
+	/** null: no line shows it, the person said it lands that day (toldPaydays) */
+	cents: number | null;
+}
+
+/** detectSalary, and for a line that was written a little more. One of a bank comes from an employer; one
+ * that was written can be any large sum ("Sold my bike"): it says it is a salary, or it is near the day the
+ * pay is expected. */
+export function isPay(
+	t: TxRow,
+	s: Pick<Snapshot, "settings" | "country">,
+): boolean {
+	if (!detectSalary(t, s.settings)) return false;
+	if (!isWritten(t)) return true;
+	if (SALARY_WORD.test(norm(`${t.description} ${t.merchant}`))) return true;
+	const ym = ymOf(t.bookingDate);
+	return [-1, 0, 1].some(
+		(n) =>
+			Math.abs(
+				daysBetween(
+					t.bookingDate,
+					paydayIn(addMonths(ym, n), s.settings.payday.rule, s.country),
+				),
+			) <= 7,
+	);
+}
+
+/** Without a bank: the pay days since the month the person started in, as they told them, where no line
+ * they wrote says otherwise. */
+function toldPaydays(s: Snapshot, seen: readonly Payday[]): Payday[] {
+	if (s.provider !== "none" || !s.plans.some((p) => p.expectedNetCents > 0))
+		return [];
+	const since = s.settings.writtenSince ?? s.settings.loan.startDay;
+	const days: Day[] = [];
+	for (let ym = addMonths(ymOf(since), -1); ; ym = addMonths(ym, 1)) {
+		const day = paydayIn(ym, s.settings.payday.rule, s.country);
+		if (day > s.today) break;
+		// the month they started in began with the last one before it
+		if (day <= since) days.length = 0;
+		days.push(day);
+	}
+	return days
+		.filter((d) => !seen.some((p) => Math.abs(daysBetween(d, p.day)) <= 15))
+		.map((day) => ({ day, cents: null }));
 }
 
 /** One payday per pay cycle: a second salary less than 20 days later is not a new month. */
 export function detectPaydays(s: Snapshot): Payday[] {
 	const out: Payday[] = [];
 	const candidates = s.transactions
-		.filter((t) => detectSalary(t, s.settings))
+		.filter((t) => isPay(t, s))
 		.sort((a, b) => a.bookingDate.localeCompare(b.bookingDate));
 	for (const t of candidates) {
 		const prev = out[out.length - 1];
 		if (prev && addDays(prev.day, 20) > t.bookingDate) continue;
-		out.push({ day: t.bookingDate, txId: t.id, cents: t.amountCents });
+		out.push({ day: t.bookingDate, cents: t.amountCents });
 	}
-	return out;
+	const told = toldPaydays(s, out);
+	return told.length
+		? [...out, ...told].sort((a, b) => a.day.localeCompare(b.day))
+		: out;
 }
 
 export interface BudgetMonth {

@@ -9,7 +9,7 @@ Run them in this folder.
 |---|---|
 | `pnpm dev` | the app on the port of `module.json`, access code `dev`, data in `.data/` |
 | `pnpm test`, `pnpm typecheck` | after every change |
-| `pnpm build`, `pnpm start` | what runs in production |
+| `pnpm build`, `pnpm start` | what runs in production, by hand: on this computer only unless `HOST` says otherwise, and not without `ACCESS_CODES` and `SESSION_SECRET` (`pnpm lw start` gives them) |
 
 The checks of the whole repository (`npx vp check` at the root) must stay clean too.
 
@@ -54,7 +54,9 @@ The checks of the whole repository (`npx vp check` at the root) must stay clean 
 
 **Add work done on their computer.** Things found outside (offers, homes, prices), read and sorted there, then sent here: the `worker` skill of the repository.
 
-**Add a setup question.** An entry in `questions` of `module.json`. Its answer is in `me.answers`, or its default.
+**Keep pictures.** For the photos of a person, `files: { clean: cleanPicture }` in `src/server/app.server.ts`, with `cleanPicture` from `@lifewright/app/pictures`. The screen sends one with `fetch("/api/files", { method: "POST", body: file })`, then calls an action that writes the `id` of the answer in a row. A picture the server made: `me.files.put(bytes)`, in the transaction that writes the row. Shown with `/api/files/<id>`. A picture that no row names goes away by itself after 30 days. The rest: "Pictures" in `packages/app/CLAUDE.md`.
+
+**Add a setup question.** An entry in `questions` of `module.json`. Its answer is in `me.answers`, or its default, and null when they do not know or were not asked: the app works without it. `"later": true` when the first screen says something true without it: it is then asked the day they open the app, not before. A screen that lets them change an answer keeps its own value: `onAnswersChanged` in `src/server/app.server.ts` drops it when they tell their assistant something newer (`answersChanged` in `log.server.ts`). Without that, "I moved" changes nothing in the app.
 
 **Add a variable.** Declare it in `src/env.server.ts`, then read it with `appEnv.get("NAME")`.
 

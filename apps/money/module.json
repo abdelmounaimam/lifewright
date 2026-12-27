@@ -4,7 +4,7 @@
   "name": "Headroom",
   "tagline": "What you can spend today, once everything promised is set aside.",
   "kinds": ["app"],
-  "status": "draft",
+  "status": "ready",
   "app": {
     "port": 3302,
     "accent": 275,
@@ -14,7 +14,7 @@
     {
       "id": "bank",
       "what": "An Enable Banking account, connected to your bank",
-      "why": "It reads your bank lines for you, and can only read. Without it the app shows a demo.",
+      "why": "It reads your bank lines for you, and can only read. Without it the app counts from your pay, your home and what you write, or from the file your bank lets you download.",
       "required": false,
       "cost": "Free for your own accounts, its users report: its site gives no price for that",
       "url": "https://enablebanking.com/cp/applications",
@@ -67,14 +67,14 @@
     {
       "id": "loanLeft",
       "ask": "How much is left to pay back?",
-      "why": "It is the starting point of that card.",
+      "why": "Only with a loan. It is the starting point of that card.",
       "type": "number",
       "min": 0
     },
     {
       "id": "loanMonthly",
       "ask": "How much do you pay back each month?",
-      "why": "It is set aside with your savings, and gives the date when it is over.",
+      "why": "Only with a loan. It is set aside with your savings, and gives the date when it is over.",
       "type": "number",
       "min": 0
     },
@@ -82,6 +82,7 @@
       "id": "mealVouchers",
       "ask": "If you get meal vouchers on a separate card, how much a month?",
       "why": "They pay a part of the groceries that your bank never sees. 0 if you have none.",
+      "later": true,
       "type": "number",
       "min": 0,
       "default": 0
@@ -90,6 +91,7 @@
       "id": "interestFree",
       "ask": "Do you refuse interest, paid or received, for a reason of your own?",
       "why": "The app then never suggests an account or a loan with interest, and warns you when some lands on your account.",
+      "later": true,
       "type": "yes-no",
       "default": false
     },
@@ -97,6 +99,7 @@
       "id": "zakat",
       "ask": "Do you give zakat, and want the app to estimate it?",
       "why": "It adds a card with an estimate and the day it is due. Nothing about it shows otherwise.",
+      "later": true,
       "type": "yes-no",
       "default": false
     }

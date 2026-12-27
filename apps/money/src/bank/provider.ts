@@ -1,5 +1,7 @@
-// The one interface the app talks to, and the factory that picks the demo or Enable Banking from the
-// environment: the demo until an Enable Banking application is there (BANK_PROVIDER forces one of them).
+// The one interface the app talks to, and the factory that makes it from the environment. Enable Banking once
+// its application is there. Until then no bank at all: the app works from what the person told and wrote.
+//   BANK_PROVIDER=mock is the demo, an invented life. It is only ever chosen on purpose: by the Docker set that
+//   belongs to nobody (compose.yaml), by `pnpm dev` (vite.config.ts), by the tests. Never in somebody's copy.
 //   BANK_MOCK_SEED, BANK_MOCK_CONSENT=active|expiring|expired|none to try the reconnect flows
 //   BANK_OWNER_NAMES=comma separated names, to spot transfers to the person's own accounts elsewhere
 //   Enable Banking variables: see the header of enable-banking.ts
@@ -19,6 +21,7 @@ import {
 	type Consent,
 	type DateRange,
 	type ProviderId,
+	type ProviderKind,
 	type PsuContext,
 } from "./types";
 
@@ -73,14 +76,14 @@ export interface ProviderDeps {
 type Env = Record<string, string | undefined>;
 
 /** Which one the environment asks for. */
-export function providerKindOf(env: Env): ProviderId {
+export function providerKindOf(env: Env): ProviderKind {
 	const asked = env.BANK_PROVIDER?.trim().toLowerCase();
-	if (!asked) return env.ENABLE_BANKING_APP_ID ? "enablebanking" : "mock";
-	if (asked === "mock") return "mock";
+	if (!asked) return env.ENABLE_BANKING_APP_ID ? "enablebanking" : "none";
+	if (asked === "mock" || asked === "none") return asked;
 	if (/^enable[-_]?banking$/.test(asked)) return "enablebanking";
 	throw new BankError(
 		"config",
-		`Unknown BANK_PROVIDER "${env.BANK_PROVIDER}" (expected mock or enablebanking)`,
+		`Unknown BANK_PROVIDER "${env.BANK_PROVIDER}" (expected enablebanking, mock or none)`,
 	);
 }
 
@@ -88,7 +91,10 @@ export function createProvider(
 	env: Env,
 	deps: ProviderDeps = {},
 ): BankProvider {
-	if (providerKindOf(env) === "mock") {
+	const kind = providerKindOf(env);
+	if (kind === "none")
+		throw new BankError("config", "No bank is connected here yet.");
+	if (kind === "mock") {
 		const c = env.BANK_MOCK_CONSENT;
 		const consent =
 			c === "expiring" || c === "expired" || c === "none" ? c : "active";

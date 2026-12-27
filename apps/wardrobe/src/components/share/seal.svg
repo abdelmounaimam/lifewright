@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- the seal and the stamp of the envelope: the app's hanger, white on black, square corners -->
+  <rect width="512" height="512" fill="#000"/>
+  <g fill="none" stroke="#fff" transform="translate(64 52) scale(6)">
+    <path d="M32 25.5v-4.6c0-2.9 6-3.8 6-9.2 0-3.6-2.7-6.4-6.2-6.4-3.3 0-6 2.5-6.2 5.7" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M32 25.5 7.5 45M32 25.5 56.5 45" stroke-width="2.2"/>
+    <path d="M5.5 46.8h53" stroke-width="4.8"/>
+  </g>
+</svg>

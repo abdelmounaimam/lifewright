@@ -21,7 +21,7 @@ import type {
 	TxRow,
 } from "../contract";
 import { envelopeOf } from "../envelopes";
-import { type BudgetMonth, type Calendar, detectSalary } from "./months";
+import { type BudgetMonth, type Calendar, isPay } from "./months";
 import type { Recurring } from "./recurring";
 import { norm, scaleOf } from "./util";
 
@@ -257,7 +257,7 @@ export function matchExpected(
 				out.set(t.id, {
 					event: ev,
 					portion: Math.min(ev.amountCents, Math.abs(t.amountCents)),
-					insidePay: detectSalary(t, s.settings),
+					insidePay: isPay(t, s),
 				});
 		}
 	}
@@ -298,14 +298,12 @@ export function matchExpected(
 				(t) => t.category === "INCOME" && t.amountCents > 0,
 			);
 			best = incomes
-				.filter(
-					(t) => !detectSalary(t, s.settings) && close(t.amountCents, 0.3, t),
-				)
+				.filter((t) => !isPay(t, s) && close(t.amountCents, 0.3, t))
 				.sort(nearest)[0];
 			if (!best) {
 				// paid inside the pay: the excess over the expected net
 				best = incomes.find((t) => {
-					if (!detectSalary(t, s.settings)) return false;
+					if (!isPay(t, s)) return false;
 					const net = planFor(
 						s.plans,
 						cal.of(t.bookingDate).key,
@@ -442,7 +440,7 @@ export class Ledger {
 					e.exceptionalIn = part;
 					e.income = amt - part;
 				} else e.income = amt;
-				if (e.income > 0 && detectSalary(tx, s.settings)) e.salary = e.income;
+				if (e.income > 0 && isPay(tx, s)) e.salary = e.income;
 			} else if (env) {
 				e.envelope = env;
 				if (tx.exceptional) e.exceptionalOut = -amt;
@@ -463,6 +461,18 @@ export class Ledger {
 			} else if (m.kind === "debt_repayment") e.debtRepaid = m.amountCents;
 			else continue; // assets only count in net worth
 			entries.push(e);
+		}
+		// a pay nobody wrote, which the person said lands that day
+		for (const p of cal.paydays) {
+			if (p.cents !== null) continue;
+			const pay = planFor(s.plans, cal.of(p.day).key).expectedNetCents;
+			entries.push({
+				...blank(p.day),
+				tx: null,
+				manual: null,
+				income: pay,
+				salary: pay,
+			});
 		}
 		this.entries = entries;
 		for (const e of entries) {

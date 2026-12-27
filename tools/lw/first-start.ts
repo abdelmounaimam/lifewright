@@ -1,15 +1,23 @@
 // The first thing that `docker compose up` runs (the service first-start of compose.yaml), for someone who
 // has only Docker. It makes the secrets of the set once, in a volume of their own, and tells the code to
-// sign in with. Every start finds the same ones there.
+// sign in with. Every start finds the same ones there. Each app has a folder of its own, the only one that its
+// container sees.
 //
 // Nobody has answered a question yet: there is one person, "me", and the apps start neutral.
 
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import {
+	chownSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import { replaceFile } from "./local.ts";
-import { secretsFor } from "./secrets.ts";
+import { asPairs, renewCode, type Secrets, secretsFor } from "./secrets.ts";
 
 const PERSON = "me";
 /** The account that runs the apps in their image. */
@@ -24,6 +32,47 @@ const readApp = (text: string) => {
 	return { id, address, name: name.join(" ") };
 };
 
+const FILE = "app.env";
+
+function giveApp(folder: string, id: string, s: Secrets) {
+	const own = join(folder, id);
+	mkdirSync(own, { recursive: true, mode: 0o700 });
+	if (process.getuid?.() === 0) chownSync(own, NODE_USER, NODE_USER);
+	const renewed = asPairs(s.renewed, [PERSON]);
+	replaceFile(
+		join(own, FILE),
+		Object.entries({
+			ACCESS_CODES: asPairs(s.codes, [PERSON]),
+			...(renewed && { ACCESS_RENEWED: renewed }),
+			SESSION_SECRET: s.sessions[id],
+			DATABASE_URL: `postgres://lifewright:${s.database}@database:5432/lifewright`,
+			VAPID_PUBLIC_KEY: s.vapid.publicKey,
+			VAPID_PRIVATE_KEY: s.vapid.privateKey,
+		})
+			.map(([name, value]) => `${name}=${value}\n`)
+			.join(""),
+		NODE_USER,
+	);
+	// where it was before, beside those of the others
+	rmSync(join(folder, `${id}.env`), { force: true });
+}
+
+/** Another code: a phone is lost, or someone knows the one there was. */
+export function anotherCode(folder: string, say: (text: string) => void) {
+	const code = renewCode(PERSON, [], folder);
+	const ids = readdirSync(folder).filter((id) =>
+		existsSync(join(folder, id, FILE)),
+	);
+	const secrets = secretsFor([PERSON], ids, folder);
+	for (const id of ids) giveApp(folder, id, secrets);
+	say(
+		[
+			`The new code, the same in every app: ${code}`,
+			"NOT DONE YET. The one before, and every device and assistant it let in, are shut out when the apps start again: docker compose restart",
+		].join("\n"),
+	);
+}
+
 /** Makes what is missing in the folder, and says the code until a start went to its end. */
 export function firstStart(
 	folder: string,
@@ -31,32 +80,19 @@ export function firstStart(
 	say: (text: string) => void,
 ) {
 	const apps = given.map(readApp);
-	const { codes, sessions, vapid, database } = secretsFor(
+	const secrets = secretsFor(
 		[PERSON],
 		apps.map((a) => a.id),
 		folder,
 	);
-	replaceFile(join(folder, "database"), database, 0);
-	for (const { id } of apps)
-		replaceFile(
-			join(folder, `${id}.env`),
-			Object.entries({
-				ACCESS_CODES: `${PERSON}:${codes[PERSON]}`,
-				SESSION_SECRET: sessions[id],
-				DATABASE_URL: `postgres://lifewright:${database}@database:5432/lifewright`,
-				VAPID_PUBLIC_KEY: vapid.publicKey,
-				VAPID_PRIVATE_KEY: vapid.privateKey,
-			})
-				.map(([name, value]) => `${name}=${value}\n`)
-				.join(""),
-			NODE_USER,
-		);
+	replaceFile(join(folder, "database"), secrets.database, 0);
+	for (const { id } of apps) giveApp(folder, id, secrets);
 	if (existsSync(saidIn(folder))) return;
 	say(
 		[
 			"Lifewright starts for the first time. In a minute, open:",
 			...apps.map((a) => `  ${a.name}: ${a.address}`),
-			`The code to sign in, the same in every app: ${codes[PERSON]}`,
+			`The code to sign in, the same in every app: ${secrets.codes[PERSON]}`,
 			"It is not said again. To read it later: docker compose run --rm first-start code",
 		].join("\n"),
 	);
@@ -114,11 +150,10 @@ function main(given: string[]) {
 	if (takes)
 		return console.log("This folder has the set now: docker compose up");
 	if (given[0] !== "code") return firstStart(folder, given, console.log);
-	console.log(
-		existsSync(saidIn(folder))
-			? secretsFor([PERSON], [], folder).codes[PERSON]
-			: "Nothing was started yet: docker compose up",
-	);
+	if (!existsSync(saidIn(folder)))
+		return console.log("Nothing was started yet: docker compose up");
+	if (given[1] === "--new") return anotherCode(folder, console.log);
+	console.log(secretsFor([PERSON], [], folder).codes[PERSON]);
 }
 
 if (import.meta.main) main(process.argv.slice(2));

@@ -16,6 +16,12 @@ export const PERSONAL = [
 /** And the apps they made: their own work, which may say a lot about them. */
 const NEVER_PUBLIC = [...PERSONAL, "extensions"];
 
+/** The secrets, the data and the built apps of a computer, in whatever folder they are. git ignores them, until
+ * someone adds one by force or from a folder that has other rules. */
+const OF_A_COMPUTER =
+	/(?:^|\/)(?:\.local|\.data|\.running)\/|(?:^|\/)\.env[^/]*(?:$|\/)/i;
+const EXAMPLE = /(?:^|\/)\.env\.example$/i;
+
 const under = (path: string, folders: readonly string[]) => {
 	// "Life/" is the same folder on macOS and Windows
 	const first = path.split("/")[0].toLowerCase();
@@ -26,7 +32,10 @@ export const personalFiles = (paths: string[]) =>
 	paths.filter((p) => under(p, PERSONAL));
 
 export const neverPublic = (paths: string[]) =>
-	paths.filter((p) => under(p, NEVER_PUBLIC));
+	paths.filter(
+		(p) =>
+			under(p, NEVER_PUBLIC) || (OF_A_COMPUTER.test(p) && !EXAMPLE.test(p)),
+	);
 
 /**
  * Closes the personal folders to the other accounts of the computer. The database files in .data are

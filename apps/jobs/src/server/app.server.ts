@@ -9,7 +9,7 @@ import { appEnv } from "#/env.server";
 
 import module from "../../module.json" with { type: "json" };
 import { computer } from "./computer.server";
-import { firstCompanies, jobsOf } from "./jobs.server";
+import { answersChanged, firstCompanies, jobsOf } from "./jobs.server";
 import { instructionsFor } from "./mcp/instructions";
 import { TOOLS } from "./mcp/tools";
 import { WAITING, waitingJob } from "./notify.server";
@@ -30,4 +30,5 @@ export const server = createAppServer({
 	notifications: [WAITING],
 	background: [waitingJob],
 	onFirstAccess: firstCompanies,
+	onAnswersChanged: answersChanged,
 });

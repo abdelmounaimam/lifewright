@@ -145,6 +145,8 @@ export async function closeMonths(
 ): Promise<string[]> {
 	const { db, owner } = me;
 	const { engine } = deps;
+	// a month is judged and kept on a bank's lines: without one it holds what was written of it
+	if (s.provider === "none") return [];
 	const cur = engine.monthOf(s, s.today);
 	if (s.today <= cur.start) return [];
 	const firstDay = s.transactions.at(-1)?.bookingDate;
@@ -200,7 +202,16 @@ export async function maybeMonthlyReview(
 ): Promise<boolean> {
 	const cur = deps.engine.monthOf(s, s.today);
 	if (s.today <= cur.start || s.today > addDays(cur.start, 3)) return false;
-	const prev = deps.engine.monthOf(s, addDays(cur.start, -1)).month;
+	const last = deps.engine.monthOf(s, addDays(cur.start, -1));
+	// without a bank, a month nobody wrote in has nothing to look back on
+	if (
+		s.provider === "none" &&
+		!s.transactions.some(
+			(t) => t.bookingDate >= last.start && t.bookingDate < cur.start,
+		)
+	)
+		return false;
+	const prev = last.month;
 	const tag = `review:${prev}`;
 	return once(me, tag, () => {
 		let body = "Five minutes to look back on the month and set the next one.";
@@ -223,6 +234,9 @@ export async function maybeWeeklyCheckin(
 	deps: NotifyDeps,
 	now: Date,
 ): Promise<boolean> {
+	// no bank and no pay told: there is no figure to give
+	if (s.provider === "none" && !s.plans.some((p) => p.expectedNetCents > 0))
+		return false;
 	const c = clockIn(me.timeZone, now);
 	if (c.weekday !== 0 || c.hour < 19 || c.hour >= 22) return false;
 	const tag = `weekly:${c.day}`;

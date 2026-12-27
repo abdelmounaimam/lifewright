@@ -6,10 +6,13 @@
 //
 // It clones what is committed, into the folder for temporary files (TMPDIR to choose another one).
 
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import {
 	copyFileSync,
+	existsSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -25,6 +28,8 @@ import { writeProfileFile } from "@lifewright/core/profile/server";
 import { writeLocal } from "../lw/local.ts";
 import type { Secrets } from "../lw/secrets.ts";
 import { putPlan } from "../lw/test-plan.ts";
+import { claudeOf } from "./claude.ts";
+import { hasPicture, sendPicture, takesPictures } from "./pictures.ts";
 
 const source = resolve(import.meta.dirname, "..", "..");
 const root = mkdtempSync(join(tmpdir(), "lifewright-e2e-"));
@@ -98,6 +103,7 @@ try {
 	);
 	putPlan(join(root, "extensions", "my_garden"));
 	lw("new", ...garden);
+	takesPictures(join(root, "extensions", "my_garden"));
 	run("pnpm", ["install", "--no-frozen-lockfile", "--prefer-offline"]);
 	const profile: ProfileInput = {
 		version: 1,
@@ -142,6 +148,31 @@ try {
 	);
 	expect(/all good/i.test(smoke), "sign in, connector, live screen, privacy");
 
+	const signIn = async (code: string) => {
+		const res = await fetch(`${address}/api/access`, {
+			method: "POST",
+			headers: { "content-type": "application/json", origin: address },
+			body: JSON.stringify({ code }),
+		});
+		return (res.headers.get("set-cookie") ?? "").split(";")[0];
+	};
+	const cookie = await signIn(codes.sam);
+	const pictures: string[] = [];
+	const claude = await claudeOf(address, codes.sam);
+	for (let i = 0; i < 12; i++) {
+		pictures.push(await sendPicture(address, cookie));
+		await claude.ask("add_entry", { body: `photo ${pictures[i]}` });
+	}
+	const allThere = async () =>
+		(
+			await Promise.all(pictures.map((id) => hasPicture(address, cookie, id)))
+		).every(Boolean);
+	expect(await allThere(), "photos are kept, and shown to who sent them");
+	expect(
+		!(await hasPicture(address, await signIn(codes.kim), pictures[0])),
+		"and to nobody else",
+	);
+
 	// a build that fails leaves the app that runs alone, and is not started the next time
 	const app = join(root, "extensions", "my_garden");
 	const pid = () =>
@@ -184,6 +215,14 @@ try {
 	expect(!lw("status").includes("Not saved"), "and not asked for again");
 	const saved = readFileSync(join(root, "backups", "my_garden.ndjson"), "utf8");
 	expect(saved.includes("planted basil"), "with what was written");
+	const beside = () =>
+		readdirSync(join(root, "backups", "my_garden.files"))
+			.sort()
+			.join();
+	expect(
+		beside() === [...pictures].sort().join() && saved.length < 20_000,
+		"the photos beside it, each under its name",
+	);
 	lw("stop");
 	rmSync(join(root, ".data"), { recursive: true });
 	await assertRefused(
@@ -199,9 +238,23 @@ try {
 	lw("backup");
 	expect(content(now()) === content(saved), "everything is back");
 
-	// a new computer: the app never starts empty over its backup
+	// a new computer: the app never starts empty over its backup, even when the first start is cut
 	rmSync(join(root, ".data"), { recursive: true });
-	expect(lw("start").includes("is back"), "a new computer gets its backup");
+	const cut = spawn(process.execPath, ["tools/lw/lw.ts", "start"], {
+		cwd: root,
+		env,
+		stdio: "ignore",
+	});
+	while (!existsSync(join(root, ".local", "moving", "my_garden.files")))
+		await new Promise((done) => setTimeout(done, 5));
+	cut.kill("SIGKILL");
+	await once(cut, "exit");
+	expect(
+		existsSync(join(root, ".data", "my_garden.empty")),
+		"the first start is cut before everything is back",
+	);
+	expect(lw("start").includes("is back"), "the next one brings it all back");
+	expect(await allThere(), "with every photo");
 	lw("backup");
 	expect(content(now()) === content(saved), "whole");
 	const [head] = saved.split("\n");
@@ -222,12 +275,6 @@ try {
 	expect(content(now()) === content(saved), "and brings everything back");
 
 	// a phone left on the app: its open screen must not hold the server back
-	const signedIn = await fetch(`${address}/api/access`, {
-		method: "POST",
-		headers: { "content-type": "application/json", origin: address },
-		body: JSON.stringify({ code: codes.sam }),
-	});
-	const cookie = (signedIn.headers.get("set-cookie") ?? "").split(";")[0];
 	const screen = await fetch(`${address}/api/live`, { headers: { cookie } });
 	expect(screen.status === 200, "a screen stays open");
 	const asked = Date.now();

@@ -36,7 +36,18 @@ export function shortLabel(
 		"Exceptional income to move to the pockets": "Extra income to pockets",
 		"Left over from earlier months, to move to the emergency fund":
 			"Leftover to emergency fund",
+		"Set aside and paid back, as written": "Set aside, as written",
 	};
+	// without a bank: what comes from the plan says so under its name
+	if (label === "Everyday spending before you started, as in the plan")
+		return {
+			label: "The days before you started",
+			detail: "Everyday spending, as in the plan",
+		};
+	if (label === "Kept for family, the unexpected and giving, in the plan")
+		return { label: "Provisions & giving", detail: "In the plan" };
+	const planned = /^(.+), in the plan$/.exec(label);
+	if (planned) return { label: planned[1], detail: "In the plan" };
 	if (exact[label]) return { label: exact[label] };
 	// "Repayment to Sam still to make", and when the schedule asks for more than the plan
 	const repayment = /^Repayment to .+? still to make( \(.+\))?$/.exec(label);
@@ -164,6 +175,7 @@ export function BreakdownSheet({
 	const { loan, mealVouchers } = useShown();
 	const s = view.safeToSpend;
 	const short = s.periodCents < 0;
+	const written = view.source === "written";
 	return (
 		<ResponsiveSheet
 			open={open}
@@ -229,25 +241,43 @@ export function BreakdownSheet({
 
 				<Disclosure label="How it works">
 					<ul className="flex list-disc flex-col gap-1.5 pl-5 text-meta text-muted-foreground">
-						<li>
-							From the real balance of your main account, minus everything
-							already promised before payday (carry-over of provisions
-							included).
-						</li>
-						<li>
-							The balance is the truth: it stays right even when a transaction
-							is in the wrong category.
-						</li>
+						{written ? (
+							<>
+								<li>
+									From your pay, minus what you wrote since pay day and what
+									your plan keeps for the home, the bills and what you set
+									aside.
+								</li>
+								<li>
+									It counts only what is written: an expense you did not write
+									is still in it.
+								</li>
+							</>
+						) : (
+							<>
+								<li>
+									From the real balance of your main account, minus everything
+									already promised before payday (carry-over of provisions
+									included).
+								</li>
+								<li>
+									The balance is the truth: it stays right even when a
+									transaction is in the wrong category.
+								</li>
+							</>
+						)}
 						{mealVouchers ? (
 							<li>
 								Meal vouchers are left out: they live on a separate card, for
 								food only.
 							</li>
 						) : null}
-						<li>
-							The buffer stays untouched so a late charge never dips into
-							savings.
-						</li>
+						{written ? null : (
+							<li>
+								The buffer stays untouched so a late charge never dips into
+								savings.
+							</li>
+						)}
 						{short ? null : (
 							<li>
 								On the balance above, the middle is your plan’s pace (

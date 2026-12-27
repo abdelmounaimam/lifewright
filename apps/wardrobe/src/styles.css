@@ -1,0 +1,951 @@
+@import "@lifewright/app/styles.css";
+@import "@fontsource-variable/bodoni-moda";
+@source not "../.output";
+
+/* The accent is the ink of the text, not a hue: buttons, the chosen option and focus are near black in light, near white
+   in dark. Clothes bring the colours. A variable set in :root here is set in .dark too, or the light value would win over
+   the theme's dark one. */
+:root {
+	--primary: oklch(20% 0.008 270);
+	--primary-strong: oklch(12% 0.006 270);
+	--primary-foreground: #ffffff;
+	--accent: oklch(95.2% 0.004 270);
+	--chart-2: oklch(64% 0.01 270);
+	/* behind a photo of a piece, which often comes on white: the tile stands off the page */
+	--tile: #f4f4f4;
+	/* a heart, and nothing else */
+	--heart: #e5322d;
+}
+.dark {
+	--primary: oklch(94% 0.004 270);
+	--primary-strong: oklch(98% 0.002 270);
+	--primary-foreground: oklch(18% 0.008 270);
+	--accent: rgb(255 255 255 / 6%);
+	--chart-2: oklch(58% 0.01 270);
+	--tile: oklch(24% 0.006 270);
+	--heart: #ff6a62;
+}
+
+/* The display face of the wordmark, the page titles and the drawn text. */
+@theme inline {
+	--font-display: "Bodoni Moda Variable", "Didot", Georgia, serif;
+	--color-tile: var(--tile);
+	--color-heart: var(--heart);
+}
+
+@layer components {
+	/* Small uppercase labels over a section or a group (the item's brand, "The outfit", "Setting"). */
+	.caps {
+		@apply text-caption font-medium tracking-[0.12em] uppercase;
+	}
+	.wordmark {
+		font-family: var(--font-display);
+		@apply tracking-[0.02em] uppercase;
+	}
+}
+
+/* Launch: the fitting-room mark opens from left to right, then the outlined wordmark settles into place. */
+.launch-content {
+	display: contents;
+}
+.launch-screen {
+	position: fixed;
+	inset: 0;
+	z-index: 10000;
+	display: grid;
+	place-items: center;
+	overflow: hidden;
+	background: #000;
+	color: #fff;
+	touch-action: none;
+}
+.launch-screen[data-leaving="true"] {
+	animation: launch-dismiss 200ms ease-out both;
+}
+.launch-lockup {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 24px;
+	transform: translateY(-10px);
+}
+.launch-symbol {
+	animation: launch-open 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.launch-symbol svg {
+	display: block;
+}
+.launch-wordmark-window {
+	min-width: clamp(180px, 48vw, 240px);
+	overflow: hidden;
+}
+.launch-wordmark {
+	animation: launch-settle 600ms cubic-bezier(0.22, 1, 0.36, 1) 130ms both;
+}
+@keyframes launch-open {
+	from {
+		opacity: 0;
+		clip-path: inset(0 100% 0 0);
+		transform: translateY(6px);
+	}
+	to {
+		opacity: 1;
+		clip-path: inset(0);
+		transform: translateY(0);
+	}
+}
+@keyframes launch-settle {
+	from {
+		opacity: 0;
+		transform: translateY(110%);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+@keyframes launch-dismiss {
+	to {
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.launch-symbol,
+	.launch-wordmark {
+		animation: none;
+	}
+	.launch-screen[data-leaving="true"] {
+		animation-duration: 80ms;
+	}
+}
+
+/* Generation loader: the logo hanger draws itself, captions slide in, the bar paces the expected duration. */
+.hanger-draw path {
+	stroke-dasharray: 1;
+	stroke-dashoffset: 1;
+	animation: hanger-draw 3.6s ease-in-out infinite;
+}
+.hanger-draw .hanger-arms {
+	animation-delay: 0.35s;
+}
+.hanger-draw .hanger-bar {
+	animation-delay: 0.7s;
+}
+@keyframes hanger-draw {
+	0% {
+		stroke-dashoffset: 1;
+		opacity: 1;
+	}
+	35% {
+		stroke-dashoffset: 0;
+	}
+	78% {
+		stroke-dashoffset: 0;
+		opacity: 1;
+	}
+	92%,
+	100% {
+		stroke-dashoffset: 0;
+		opacity: 0;
+	}
+}
+.gen-progress {
+	width: 0;
+	animation-name: gen-fill;
+	animation-timing-function: cubic-bezier(0.15, 0.7, 0.25, 1);
+	animation-fill-mode: forwards;
+}
+@keyframes gen-fill {
+	from {
+		width: 0;
+	}
+	to {
+		width: 94%;
+	}
+}
+.gen-caption {
+	animation: gen-caption 0.45s ease-out both;
+}
+@keyframes gen-caption {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.hanger-draw path {
+		animation: none;
+		stroke-dashoffset: 0;
+	}
+	.gen-caption {
+		animation: none;
+	}
+}
+
+/* ---------- Frames ----------
+   The signed-in pages sit in the shell (AppFrame): the page scrolls in #page-scroll, the sidebar and the tab bar never
+   move. The pages outside it (the first visit, a link to vote) are a column of the screen's height with their own scroll,
+   the document locked. In an app installed on an iPhone 100dvh comes out short of the screen while 100lvh reaches its
+   bottom edge, so there the frame is 100lvh and the document is not locked. */
+html:has(.public-shell),
+html:has(.public-shell) body {
+	overflow: hidden;
+	overscroll-behavior: none;
+}
+.public-shell {
+	height: 100%;
+	height: 100dvh;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	position: relative;
+}
+@media (display-mode: standalone) {
+	html:has(.public-shell),
+	html:has(.public-shell) body {
+		overflow: visible;
+		height: auto;
+	}
+	.public-shell {
+		height: 100lvh;
+	}
+}
+.public-bar {
+	flex: none;
+}
+.public-scroll {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	-webkit-overflow-scrolling: touch;
+}
+/* Onboarding (App.tsx): the page's own root is the scroll container (header, step, footer in one column), the
+   footer, a row of its own, sticks to the bottom of it. */
+.onboarding-shell > div {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	-webkit-overflow-scrolling: touch;
+}
+.onboarding-footer {
+	position: sticky;
+	bottom: 0;
+}
+
+:root {
+	/* Top and bottom safe areas (status bar and notch, home indicator): variables so tests can fake them. */
+	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
+	/* Equal side gutters of a centred column outside the shell (onboarding, a shared collection). */
+	--gutter: max(
+		16px,
+		env(safe-area-inset-left, 0px),
+		env(safe-area-inset-right, 0px)
+	);
+	/* The shell's page header (PageHeader: 4rem, 5rem from 1024 px, and its hairline), under which the pinned bands of
+     a page stick (the fitting room's chips) and against which the desktop panels size themselves. */
+	--header-h: calc(var(--safe-top) + 4rem + 1px);
+}
+@media (min-width: 640px) {
+	:root {
+		--gutter: max(
+			32px,
+			env(safe-area-inset-left, 0px),
+			env(safe-area-inset-right, 0px)
+		);
+	}
+}
+@media (min-width: 1024px) {
+	:root {
+		--header-h: calc(5rem + 1px);
+	}
+}
+/* Side padding of a centred column (onboarding): the same on both sides, safe areas included. */
+@layer components {
+	.gutter-x {
+		padding-left: var(--gutter);
+		padding-right: var(--gutter);
+	}
+}
+
+@layer components {
+	/* One square glass material for the bars of a page (the fitting room's dock, an outfit's share bar, the onboarding
+     footer): edge to edge, a single hairline on top, no shadow, no radius. */
+	.bar {
+		background-color: color-mix(in srgb, var(--card) 86%, transparent);
+		-webkit-backdrop-filter: blur(20px) saturate(180%);
+		backdrop-filter: blur(20px) saturate(180%);
+		border-top: 1px solid var(--border);
+		border-radius: 0;
+	}
+	@supports not (
+		(backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+	) {
+		.bar {
+			background: var(--card);
+		}
+	}
+
+	/* A page's dock (components/Dock): cross-fades with the next page's (item transition). */
+	.dock {
+		view-transition-name: dc-dock;
+	}
+	/* Under 1024 px the dock floats above the tab bar's capsule (the shell's slot keeps the margins,
+     components/shell/app-shell.tsx): its bar is a rounded card like the capsule, and so is the copy the
+     share envelope draws over it (`over-dock`). From 1024 px it is the square bar at the foot of the page. */
+	@media (max-width: 63.98rem) {
+		.bar.dock,
+		.bar.over-dock {
+			border: 1px solid var(--border);
+			border-radius: 1.25rem;
+			box-shadow: var(--shadow-pop);
+		}
+	}
+
+	/* Onboarding's header: sticky on its frame, under the status bar. */
+	.onboarding-header {
+		background-color: color-mix(in srgb, var(--card) 86%, transparent);
+		-webkit-backdrop-filter: blur(20px) saturate(180%);
+		backdrop-filter: blur(20px) saturate(180%);
+		box-shadow: 0 1px 0 var(--border);
+		padding-top: var(--safe-top);
+	}
+
+	/* Outfit page on desktop: the photo column narrows until the 2:3 photo (1.5 widths tall) and the first row of
+     four square thumbnails under it (a quarter width each, with captions, gaps and paddings: about 4.5rem) fit
+     under the header. 1.5 + 0.25 = 7/4 widths of height in all. */
+	.outfit-layout {
+		--outfit-photo-w: min(
+			560px,
+			max(360px, calc((100svh - var(--header-h) - 4.5rem) * 4 / 7))
+		);
+		/* One column no wider than the screen: an implicit `auto` track grew to the views row's full width (five
+       thumbnails, 464 px on a 393 px phone), and the edge to edge photo, 2:3 at that width, ran off the screen
+      . The views row scrolls sideways inside it instead. */
+		grid-template-columns: minmax(0, 1fr);
+	}
+	@media (min-width: 1024px) {
+		.outfit-layout {
+			grid-template-columns: minmax(0, var(--outfit-photo-w)) minmax(0, 1fr);
+		}
+	}
+}
+
+/* The shell's bars stay put while a page cross-fades (View Transitions, lib/navigation useTabNavigate). */
+nav[aria-label="Main"]:has(> ul) {
+	view-transition-name: dc-tabbar;
+}
+aside:has(> nav[aria-label="Main"]) {
+	view-transition-name: dc-sidebar;
+}
+
+/* Page transitions (View Transitions API): the page cross-fades, the header and tab bar stay put. */
+::view-transition-old(root) {
+	animation: 140ms ease-out both dc-page-out;
+}
+::view-transition-new(root) {
+	animation: 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both dc-page-in;
+}
+::view-transition-old(dc-tabbar),
+::view-transition-old(dc-sidebar),
+::view-transition-old(dc-dock) {
+	display: none;
+}
+::view-transition-new(dc-tabbar),
+::view-transition-new(dc-sidebar),
+::view-transition-new(dc-dock) {
+	animation: none;
+}
+@keyframes dc-page-out {
+	to {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+}
+@keyframes dc-page-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+/* ---------- Tile ↔ item page morph (lib/item-transition sets <html data-vt="item"> for these navigations) ----------
+   Only the element marked data-morph carries the names (the tapped tile, or the item page), so each name is unique.
+   The photo grows from the tile into the big photo, the text blocks glide into place; the rest of the new page fades
+   in over the old one, which stays still underneath (no fade through white). The bars sit above the moving photo. */
+html[data-vt="item"] [data-morph] .vt-photo {
+	view-transition-name: item-photo;
+}
+html[data-vt="item"] [data-morph] .vt-brand {
+	view-transition-name: item-brand;
+}
+html[data-vt="item"] [data-morph] .vt-name {
+	view-transition-name: item-name;
+}
+html[data-vt="item"] [data-morph] .vt-price {
+	view-transition-name: item-price;
+}
+html[data-vt="item"] [data-morph] .vt-colours {
+	view-transition-name: item-colours;
+}
+html[data-vt="item"]::view-transition-group(*) {
+	animation-duration: 360ms;
+	animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+html[data-vt="item"]::view-transition-old(root) {
+	animation: none;
+}
+html[data-vt="item"]::view-transition-new(root) {
+	animation: 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both dc-fade-in;
+}
+/* Text: the two snapshots keep their own size and cross-fade while the box glides, anchored top left, so a line set
+   in another size never stretches. */
+html[data-vt="item"]::view-transition-old(item-brand),
+html[data-vt="item"]::view-transition-new(item-brand),
+html[data-vt="item"]::view-transition-old(item-name),
+html[data-vt="item"]::view-transition-new(item-name),
+html[data-vt="item"]::view-transition-old(item-price),
+html[data-vt="item"]::view-transition-new(item-price),
+html[data-vt="item"]::view-transition-old(item-colours),
+html[data-vt="item"]::view-transition-new(item-colours) {
+	height: 100%;
+	width: auto;
+	object-fit: none;
+	object-position: left top;
+}
+html[data-vt="item"]::view-transition-old(item-brand),
+html[data-vt="item"]::view-transition-old(item-name),
+html[data-vt="item"]::view-transition-old(item-price),
+html[data-vt="item"]::view-transition-old(item-colours) {
+	animation: 160ms ease-out both dc-fade-out;
+}
+html[data-vt="item"]::view-transition-new(item-brand),
+html[data-vt="item"]::view-transition-new(item-name),
+html[data-vt="item"]::view-transition-new(item-price),
+html[data-vt="item"]::view-transition-new(item-colours) {
+	animation: 240ms 80ms cubic-bezier(0.2, 0.8, 0.2, 1) both dc-fade-in;
+}
+/* The fitting room's dock and the item page's action bar take each other's place with a cross-fade. */
+html[data-vt="item"]::view-transition-old(dc-dock) {
+	display: block;
+	animation: 160ms ease-out both dc-fade-out;
+}
+html[data-vt="item"]::view-transition-new(dc-dock) {
+	animation: 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both dc-fade-in;
+}
+html[data-vt="item"]::view-transition-group(dc-sidebar),
+html[data-vt="item"]::view-transition-group(dc-tabbar),
+html[data-vt="item"]::view-transition-group(dc-dock) {
+	z-index: 2;
+}
+
+/* ---------- Outfit card ↔ outfit page, and the swap between views of an outfit (lib/item-transition) ----------
+   Card to page and back is a plain fade: the old page fades out
+   quickly and the new one fades in, the bars stay put. Between two views the photo cross-fades where it stands. */
+html[data-vt="outfit-view"] .vt-outfit-photo {
+	view-transition-name: outfit-photo;
+}
+html[data-vt="outfit"]::view-transition-old(root) {
+	animation: 120ms ease-out both dc-fade-out;
+}
+html[data-vt="outfit"]::view-transition-new(root) {
+	animation: 260ms cubic-bezier(0.2, 0.8, 0.2, 1) 60ms both dc-fade-in;
+}
+/* The bars stay above the moving photo. */
+html[data-vt="outfit"]::view-transition-group(dc-sidebar),
+html[data-vt="outfit"]::view-transition-group(dc-tabbar) {
+	z-index: 2;
+}
+html[data-vt="outfit-view"]::view-transition-old(root) {
+	animation: none;
+}
+html[data-vt="outfit-view"]::view-transition-new(root) {
+	animation: 200ms ease-out both dc-fade-in;
+}
+html[data-vt="outfit-view"]::view-transition-group(outfit-photo) {
+	animation-duration: 280ms;
+}
+
+@keyframes dc-fade-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes dc-fade-out {
+	to {
+		opacity: 0;
+	}
+}
+
+/* Item page on desktop: the photo column narrows until the 3:4 photo and its row of thumbnails fit under the header. */
+@layer components {
+	.item-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	@media (min-width: 1024px) {
+		.item-layout {
+			grid-template-columns: minmax(
+					0,
+					min(620px, calc((100svh - var(--header-h) - 9rem) * 3 / 4))
+				) minmax(0, 1fr);
+		}
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-old(root),
+	::view-transition-new(root) {
+		animation: none;
+	}
+	html[data-vt]::view-transition-group(*),
+	html[data-vt]::view-transition-old(*),
+	html[data-vt]::view-transition-new(*) {
+		animation: none;
+	}
+}
+
+/* Stylist section (components/icons StylistIcon): when the section becomes the page, the square takes the tap and the two
+   sparkles twinkle in, one after the other. CSS animations start when the selector starts matching, so this plays on
+   each activation and never while the tab stays active. Reduced motion: nothing moves, the sparkles only fade in. */
+.stylist-body,
+.stylist-spark {
+	transform-box: fill-box;
+	transform-origin: center;
+}
+nav[aria-label="Main"] [aria-current="page"] .stylist-body {
+	animation: stylist-press 380ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+nav[aria-label="Main"] [aria-current="page"] .stylist-spark {
+	animation: stylist-twinkle 560ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+nav[aria-label="Main"] [aria-current="page"] .stylist-spark-2 {
+	animation-delay: 140ms;
+}
+@keyframes stylist-press {
+	35% {
+		transform: scale(0.88);
+	}
+}
+@keyframes stylist-twinkle {
+	0% {
+		transform: scale(0) rotate(-90deg);
+		opacity: 0;
+	}
+	20% {
+		opacity: 1;
+	}
+	100% {
+		transform: none;
+		opacity: 1;
+	}
+}
+@keyframes stylist-fade {
+	0% {
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	nav[aria-label="Main"] [aria-current="page"] .stylist-body {
+		animation: none;
+	}
+	nav[aria-label="Main"] [aria-current="page"] .stylist-spark {
+		animation: stylist-fade 220ms ease-out both;
+	}
+}
+
+/* ---------- Onboarding: steps slide in from the side they come from, the progress fills, the photo check runs ---------- */
+.onboarding-step {
+	animation: ob-in-next 420ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.onboarding-step[data-dir="back"] {
+	animation-name: ob-in-back;
+}
+@keyframes ob-in-next {
+	from {
+		opacity: 0;
+		transform: translateX(28px);
+	}
+}
+@keyframes ob-in-back {
+	from {
+		opacity: 0;
+		transform: translateX(-28px);
+	}
+}
+.onboarding-fill {
+	transition: width 480ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.onboarding-welcome {
+	animation: dc-fade-in 500ms ease-out both;
+}
+/* The welcome title draws itself (DrawnText); the rest of the screen comes in after it, one piece after another. */
+.welcome-after {
+	opacity: 0;
+	transform: translateY(6px);
+	transition:
+		opacity 600ms ease-out,
+		transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.onboarding-welcome[data-drawn] .welcome-after {
+	opacity: 1;
+	transform: none;
+}
+.onboarding-welcome[data-drawn] p.welcome-after {
+	transition-delay: 90ms;
+}
+.onboarding-welcome[data-drawn] section > .welcome-after:last-child {
+	transition-delay: 180ms;
+}
+/* DrawnText's fallback when the outlines or the font are not there in time. */
+.drawn-text-fade {
+	animation: dc-fade-in 500ms ease-out both;
+}
+/* The check takes about 2 s: the bar paces it, then waits near the end. */
+.photo-check-bar {
+	animation: gen-fill 2.4s cubic-bezier(0.15, 0.7, 0.25, 1) forwards;
+}
+.photo-check-in {
+	animation: gen-caption 0.35s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+	.onboarding-step,
+	.onboarding-welcome,
+	.photo-check-in,
+	.drawn-text-fade {
+		animation: none;
+	}
+	.welcome-after {
+		opacity: 1;
+		transform: none;
+		transition: none;
+	}
+	.onboarding-fill {
+		transition: none;
+	}
+	.photo-check-bar {
+		animation: none;
+		width: 60%;
+	}
+}
+
+/* ---------- The fitting room's chip rail ----------
+   The rail sticks under the page header; a hairline separates it from the grid. */
+.rail {
+	box-shadow: 0 1px 0 var(--border);
+}
+
+/* Phones: the search field opens in place of the chips, with a short fade. */
+.rail-field {
+	animation: dc-fade-in 140ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+	.rail-field {
+		animation: none;
+	}
+}
+
+/* ---------- Share showcase (components/share/ShareShowcase.tsx) ----------
+   A tiny stage, 5:6, every length in cqw (the stage is 100cqw wide and 120cqw tall). Three cards fan out of a stack,
+   the middle one takes a ♥, they drop onto the podium (silver, gold, bronze) and a few squares fly off the gold one;
+   then they fade and it starts again. 6.4 s, transform and opacity only. Without animation (reduce motion) the cards
+   hold the fan over the empty podium, the ♥ on the middle one: that pose is the static style, and the paused loop
+   starts at 40 % (negative delay), the same pose. It only runs while the stage is on screen ([data-play]). */
+.share-stage {
+	position: relative;
+	aspect-ratio: 5 / 6;
+	container-type: inline-size;
+}
+.share-anim {
+	animation-duration: 6.4s;
+	animation-iteration-count: infinite;
+	animation-timing-function: linear;
+	animation-delay: -2.56s;
+	animation-play-state: paused;
+}
+.share-stage[data-play] .share-anim {
+	animation-play-state: running;
+}
+.share-step {
+	position: absolute;
+	bottom: 6cqw;
+	width: 28cqw;
+	background: #000;
+	color: #fff;
+	display: flex;
+	justify-content: center;
+	padding-top: 1.6cqw;
+	font-family: var(--font-display);
+	font-size: 6.5cqw;
+	line-height: 1;
+}
+.share-step-silver {
+	left: 7cqw;
+	height: 11cqw;
+	box-shadow: inset 0 0.9cqw 0 #a8a8a8;
+}
+.share-step-gold {
+	left: 36cqw;
+	height: 16cqw;
+	box-shadow: inset 0 0.9cqw 0 #c9a227;
+}
+.share-step-bronze {
+	left: 65cqw;
+	height: 8cqw;
+	box-shadow: inset 0 0.9cqw 0 #a8673a;
+	padding-top: 1.2cqw;
+	font-size: 5cqw;
+}
+.share-card {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 26cqw;
+	height: 39cqw;
+	transform-origin: 50% 100%;
+	background: #fff;
+	box-shadow:
+		0 0 0 max(1px, 0.5cqw) #000,
+		0 2.5cqw 5cqw -2.5cqw rgb(0 0 0 / 0.5);
+}
+.share-card-a {
+	transform: translate(13cqw, 20cqw) rotate(-14deg);
+	animation-name: share-a;
+}
+.share-card-b {
+	transform: translate(37cqw, 8cqw);
+	animation-name: share-b;
+}
+.share-card-c {
+	transform: translate(61cqw, 20cqw) rotate(14deg);
+	animation-name: share-c;
+}
+@keyframes share-a {
+	0% {
+		opacity: 0;
+		transform: translate(37cqw, 14cqw) rotate(-3deg);
+	}
+	5% {
+		opacity: 1;
+		transform: translate(37cqw, 14cqw) rotate(-3deg);
+	}
+	14% {
+		transform: translate(37cqw, 14cqw) rotate(-3deg);
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	26% {
+		transform: translate(13cqw, 20cqw) rotate(-14deg);
+	}
+	44% {
+		transform: translate(13cqw, 20cqw) rotate(-14deg);
+		animation-timing-function: cubic-bezier(0.34, 1.35, 0.5, 1);
+	}
+	58% {
+		transform: translate(8cqw, 62cqw) rotate(0deg) scale(0.86);
+	}
+	88% {
+		opacity: 1;
+		transform: translate(8cqw, 62cqw) rotate(0deg) scale(0.86);
+	}
+	96%,
+	100% {
+		opacity: 0;
+		transform: translate(8cqw, 62cqw) rotate(0deg) scale(0.86);
+	}
+}
+@keyframes share-c {
+	0% {
+		opacity: 0;
+		transform: translate(37cqw, 14cqw) rotate(3deg);
+	}
+	5% {
+		opacity: 1;
+		transform: translate(37cqw, 14cqw) rotate(3deg);
+	}
+	14% {
+		transform: translate(37cqw, 14cqw) rotate(3deg);
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	26% {
+		transform: translate(61cqw, 20cqw) rotate(14deg);
+	}
+	46% {
+		transform: translate(61cqw, 20cqw) rotate(14deg);
+		animation-timing-function: cubic-bezier(0.34, 1.35, 0.5, 1);
+	}
+	60% {
+		transform: translate(66cqw, 65cqw) rotate(0deg) scale(0.8);
+	}
+	88% {
+		opacity: 1;
+		transform: translate(66cqw, 65cqw) rotate(0deg) scale(0.8);
+	}
+	96%,
+	100% {
+		opacity: 0;
+		transform: translate(66cqw, 65cqw) rotate(0deg) scale(0.8);
+	}
+}
+@keyframes share-b {
+	0% {
+		opacity: 0;
+		transform: translate(37cqw, 12cqw) rotate(0deg);
+	}
+	5% {
+		opacity: 1;
+		transform: translate(37cqw, 12cqw) rotate(0deg);
+	}
+	14% {
+		transform: translate(37cqw, 12cqw) rotate(0deg);
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	26% {
+		transform: translate(37cqw, 8cqw) rotate(0deg);
+	}
+	30% {
+		transform: translate(37cqw, 8cqw) rotate(0deg);
+		animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+	}
+	34% {
+		transform: translate(39cqw, 7cqw) rotate(6deg);
+		animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+	}
+	40% {
+		transform: translate(37cqw, 8cqw) rotate(0deg);
+	}
+	48% {
+		transform: translate(37cqw, 8cqw) rotate(0deg);
+		animation-timing-function: cubic-bezier(0.34, 1.35, 0.5, 1);
+	}
+	62% {
+		transform: translate(37cqw, 57cqw) rotate(0deg);
+	}
+	88% {
+		opacity: 1;
+		transform: translate(37cqw, 57cqw) rotate(0deg);
+	}
+	96%,
+	100% {
+		opacity: 0;
+		transform: translate(37cqw, 57cqw) rotate(0deg);
+	}
+}
+/* The ♥ stamped on the middle card, as on the public page's swipe (same green). */
+.share-stamp {
+	position: absolute;
+	left: 2.5cqw;
+	top: 2.5cqw;
+	width: 11cqw;
+	height: 11cqw;
+	padding: 1.6cqw;
+	background: #fff;
+	color: #12a150;
+	box-shadow: 0 0 0 max(1px, 0.6cqw) #12a150;
+	transform: rotate(-14deg);
+	animation-name: share-stamp;
+}
+@keyframes share-stamp {
+	0%,
+	31% {
+		opacity: 0;
+		transform: rotate(-14deg) scale(2.2);
+		animation-timing-function: cubic-bezier(0.2, 1.5, 0.4, 1);
+	}
+	36% {
+		opacity: 1;
+		transform: rotate(-14deg) scale(1);
+	}
+	88% {
+		opacity: 1;
+		transform: rotate(-14deg) scale(1);
+	}
+	96%,
+	100% {
+		opacity: 0;
+		transform: rotate(-14deg) scale(1);
+	}
+}
+/* Squares off the gold card when it lands. */
+.share-confetti {
+	position: absolute;
+	left: 48.5cqw;
+	top: 56cqw;
+	width: 3cqw;
+	height: 3cqw;
+	background: #000;
+	opacity: 0;
+	animation-name: share-confetti;
+}
+.share-confetti-0 {
+	--dx: -24cqw;
+	--dy: -14cqw;
+	--r: -80deg;
+	background: #c9a227;
+}
+.share-confetti-1 {
+	--dx: -14cqw;
+	--dy: -26cqw;
+	--r: 60deg;
+}
+.share-confetti-2 {
+	--dx: -3cqw;
+	--dy: -32cqw;
+	--r: -40deg;
+	background: #c9a227;
+}
+.share-confetti-3 {
+	--dx: 9cqw;
+	--dy: -28cqw;
+	--r: 90deg;
+}
+.share-confetti-4 {
+	--dx: 18cqw;
+	--dy: -20cqw;
+	--r: -70deg;
+	background: #c9a227;
+}
+.share-confetti-5 {
+	--dx: 25cqw;
+	--dy: -9cqw;
+	--r: 45deg;
+}
+@keyframes share-confetti {
+	0%,
+	61% {
+		opacity: 0;
+		transform: translate(0, 0) rotate(0deg) scale(0.4);
+		animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1);
+	}
+	63% {
+		opacity: 1;
+		transform: translate(calc(var(--dx) * 0.15), calc(var(--dy) * 0.15))
+			rotate(0deg) scale(1);
+		animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1);
+	}
+	80%,
+	100% {
+		opacity: 0;
+		transform: translate(var(--dx), calc(var(--dy) + 6cqw)) rotate(var(--r))
+			scale(0.8);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.share-anim {
+		animation: none !important;
+	}
+}
+
+/* ---------- Stylist chat (pages/Stylist, pages/StylistThread) ----------
+   The shell gives these pages a column of the screen's height (`fill`): the thread scrolls in its own box
+   (MessageScroller), which follows the end while the stylist writes and keeps the composer under it. */
+.stylist-chat {
+	flex: 1 1 auto;
+	min-height: 0;
+}

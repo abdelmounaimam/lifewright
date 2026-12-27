@@ -53,7 +53,7 @@ export function paceRules(c: Ctx): Nudge[] {
 				key,
 				"alert",
 				`${c.say.money(missing)} short until payday`,
-				`You are ${c.say.money(missing)} short until payday on ${until}: the money in the account is already promised (savings transfer, envelopes, expected one-offs, buffer). ${option}`,
+				`You are ${c.say.money(missing)} short until payday on ${until}: ${c.written ? "with what you wrote, more is promised than the pay brings" : "the money in the account is already promised (savings transfer, envelopes, expected one-offs, buffer)"}. ${option}`,
 				[{ label: "See the month", href: "/month" }],
 			),
 		];

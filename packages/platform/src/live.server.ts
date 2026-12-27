@@ -41,8 +41,8 @@ type Listener = (table: string | null) => void;
 
 type Feed = {
 	listeners: Map<string, Set<Listener>>;
-	/** how to end each open stream */
-	streams: Set<() => void>;
+	/** how to end each open stream, and whose it is */
+	streams: Map<() => void, string>;
 	/** gives the way to stop listening to the database */
 	started?: Promise<() => Promise<void>>;
 };
@@ -65,7 +65,7 @@ export function createLive(o: LiveOptions) {
 	const key = `__${o.app}Live`;
 	const G = globalThis as typeof globalThis & Record<string, Feed | undefined>;
 	const feed = (): Feed =>
-		(G[key] ??= { listeners: new Map(), streams: new Set() });
+		(G[key] ??= { listeners: new Map(), streams: new Map() });
 
 	function onMessage(payload: string) {
 		let json: unknown;
@@ -170,7 +170,7 @@ export function createLive(o: LiveOptions) {
 			}
 		};
 		const endStream = () => stop();
-		feed().streams.add(endStream);
+		feed().streams.set(endStream, owner);
 		request.signal.addEventListener("abort", endStream, { once: true });
 		const body = new ReadableStream<Uint8Array>({
 			start(c) {
@@ -197,7 +197,7 @@ export function createLive(o: LiveOptions) {
 	 */
 	async function endAll() {
 		const f = feed();
-		for (const end of [...f.streams]) end();
+		for (const end of [...f.streams.keys()]) end();
 		const { started } = f;
 		f.started = undefined;
 		// a database that is gone never answers: nobody waits for it
@@ -207,5 +207,10 @@ export function createLive(o: LiveOptions) {
 		]);
 	}
 
-	return { stream, subscribe, endAll };
+	/** Ends the open streams of one person. Their browsers ask again, and only one still signed in gets in. */
+	function endOf(owner: string) {
+		for (const [end, whose] of [...feed().streams]) if (whose === owner) end();
+	}
+
+	return { stream, subscribe, endAll, endOf };
 }

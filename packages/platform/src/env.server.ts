@@ -45,13 +45,16 @@ export const numberOr = (fallback: number) =>
 
 /** The variables the platform itself reads. */
 export const platformEnvShape = {
-	/** "production" (Docker), "development" (vite dev), unset under node --test */
+	/** "production" (Docker, lw), "development" (vite dev), unset under node --test */
 	NODE_ENV: text(),
 	/** set by node --test in every test process: the database is then in memory */
 	NODE_TEST_CONTEXT: text(),
-	/** "label:CODE,label2:CODE2"; unset outside production means "dev:dev" */
+	/** "label:CODE,label2:CODE2"; unset while developing means "dev:dev" */
 	ACCESS_CODES: text(),
-	/** the HMAC key of the access cookie (16 characters or more), required in production */
+	/** "label:<when>,...": whose code was renewed, written by `lw code --new`. What it says changes what a
+	 * session is made with, so everything that was open before is closed, with a code or without one */
+	ACCESS_RENEWED: text(),
+	/** the HMAC key of the access cookie (16 characters or more), required but while developing */
 	SESSION_SECRET: text(),
 	/** the public origin; else https://RAILWAY_PUBLIC_DOMAIN; else the request's own origin */
 	PUBLIC_URL: text(),
@@ -103,16 +106,30 @@ export type PlatformEnvShape = typeof platformEnvShape;
 export type PlatformEnvReader = EnvReader<PlatformEnvShape>;
 
 /**
+ * Whether this is a built server, which anyone may reach: everything but `vite dev` and a test. Only those two
+ * have a code and a signing key of their own, which are in the public source.
+ */
+export const isBuilt = (read: PlatformEnvReader) =>
+	!["development", "test"].includes(read("NODE_ENV") ?? "") &&
+	(read("NODE_ENV") === "production" || !read("NODE_TEST_CONTEXT"));
+
+/**
  * The rules of the platform that span variables. An app with an account directory (createAccess
  * `directory`) declares it here too (`accountDirectory: true`): its Google sign-in has no guest list.
  */
 const platformRules = (google: GoogleMode): EnvRule[] => [
 	(read) => {
-		if (read("NODE_ENV") !== "production") return null;
+		if (!isBuilt(read)) return null;
 		const secret = read("SESSION_SECRET");
 		return secret && secret.length >= 16
 			? null
-			: "SESSION_SECRET: required in production (16 characters or more)";
+			: "SESSION_SECRET: the key that signs who is signed in is required, 16 characters or more";
+	},
+	(read) => {
+		if (!isBuilt(read) || !google.guestList) return null;
+		return read("ACCESS_CODES")?.trim() || read("GOOGLE_ACCOUNTS")?.trim()
+			? null
+			: "ACCESS_CODES: without a code nobody could sign in (ACCESS_CODES=me:<a long code>)";
 	},
 	(read) => {
 		const token = read("BACKUP_TOKEN");

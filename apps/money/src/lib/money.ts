@@ -5,10 +5,11 @@
 //   const { money, whole, formatDay } = useFormat();        // in a component (use-format.ts)
 //   const { money, whole, formatDay } = formatFor(style);   // anywhere else
 //
-// Numbers follow the person's own locale. The words are English like the rest of the app, so are the
-// names of the months: only their order follows the locale, when it is an English one.
+// Numbers follow the person's own locale. The words are English like the rest of the app: the names of the
+// months, the sign of a currency ("US$", never "$US") and the letter of a thousand. The order of a date is
+// the one of their country (wordsIn of the frame).
 
-import { addDays } from "@lifewright/app/dates";
+import { addDays, wordsIn } from "@lifewright/app/dates";
 import { parseNumber } from "@lifewright/app/numbers";
 
 /** How to write for one person: a part of the frame's Viewer and of its Subject. */
@@ -70,12 +71,55 @@ export const inCurrency = (f: MoneyFormat, currency: string): MoneyFormat =>
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SPACES = ` ${NBSP}${NNBSP}`;
+/** What some locales put around a number so that it reads from right to left: here the sentence is English. */
+const MARKS = /[\u061c\u200e\u200f]/g;
+
+/** The sign of a currency in an English sentence, as short as in their own language when it is the same. */
+function symbolOf(locale: string, currency: string): string {
+	const sign = (where: string, currencyDisplay: "symbol" | "narrowSymbol") =>
+		new Intl.NumberFormat(where, {
+			style: "currency",
+			currency,
+			currencyDisplay,
+		})
+			.formatToParts(1)
+			.find((p) => p.type === "currency")?.value ?? currency;
+	const own = sign(locale, "symbol");
+	const english = wordsIn(locale);
+	return own === sign(english, "narrowSymbol") ? own : sign(english, "symbol");
+}
+
+/** "1.2k", "3M", with the decimal sign of their locale and its space before the letter. The letter is the
+ * English one: "123,5 tis." says nothing here. */
+export function compactNumber(value: number, locale: string): string {
+	const options = {
+		numberingSystem: "latn",
+		notation: "compact",
+		maximumFractionDigits: 1,
+	} as const;
+	const own = new Intl.NumberFormat(locale, options).formatToParts(1_234_567.8);
+	const at = own.findIndex((p) => p.type === "compact");
+	const space = own[at - 1]?.type === "literal" ? own[at - 1]?.value : "";
+	const decimal = own.find((p) => p.type === "decimal")?.value ?? ".";
+	return new Intl.NumberFormat(wordsIn(locale), options)
+		.formatToParts(value)
+		.map((p) =>
+			p.type === "decimal"
+				? decimal
+				: p.type === "compact"
+					? // a small k is what the rest of the world writes
+						`${space}${p.value === "K" && !/^en\b/i.test(locale) ? "k" : p.value}`
+					: p.value,
+		)
+		.join("");
+}
 
 function build(style: MoneyStyle) {
 	const { locale, currency } = style;
 	const digits = currencyDigits(currency);
 	const unit = 10 ** digits;
-	const words = /^en\b/i.test(locale) ? locale : "en-GB";
+	const words = wordsIn(locale);
+	const symbol = symbolOf(locale, currency);
 
 	const formats = new Map<string, Intl.NumberFormat>();
 	const nf = (key: string, o: Intl.NumberFormatOptions) => {
@@ -87,13 +131,17 @@ function build(style: MoneyStyle) {
 		}
 		return f;
 	};
-	const inFull = (cents: boolean) =>
+	const inFull = (value: number, cents: boolean) =>
 		nf(`m:${cents}`, {
 			style: "currency",
 			currency,
 			minimumFractionDigits: cents ? digits : 0,
 			maximumFractionDigits: cents ? digits : 0,
-		});
+		})
+			.formatToParts(value)
+			.map((p) => (p.type === "currency" ? symbol : p.value))
+			.join("")
+			.replace(MARKS, "");
 
 	const parts = nf("parts", {
 		style: "currency",
@@ -106,7 +154,6 @@ function build(style: MoneyStyle) {
 		nf("d1", { maximumFractionDigits: 1 })
 			.formatToParts(1.5)
 			.find((p) => p.type === "decimal")?.value ?? ".";
-	const symbol = part("currency") ?? currency;
 	const symbolFirst =
 		parts.findIndex((p) => p.type === "currency") <
 		parts.findIndex((p) => p.type === "integer");
@@ -118,20 +165,19 @@ function build(style: MoneyStyle) {
 		// "−0" never shows: a value that rounds to zero is zero
 		const smallest = withCents ? 0.5 : unit / 2;
 		const value = Math.abs(cents) < smallest ? 0 : cents / unit;
-		let body = opts.compact
-			? nf("compact", {
-					style: "currency",
-					currency,
-					notation: "compact",
-					minimumFractionDigits: 0,
-					maximumFractionDigits: 1,
-				}).format(Math.abs(value))
-			: inFull(withCents).format(Math.abs(value));
-		// "1,2 k€": the unit glued to its suffix (Intl gives "1,2 k €")
-		if (opts.compact)
-			body = body.replace(/(\p{L})[\u00a0\u202f ](\p{Sc})/u, "$1$2");
+		const body = opts.compact
+			? short(Math.abs(value))
+			: inFull(Math.abs(value), withCents);
 		if (value < 0) return `${MINUS}${body}`;
 		return opts.signed && value > 0 ? `+${body}` : body;
+	}
+
+	/** "£1.2k", "1,2 k€": a sign glued to the letter, a word (CHF) with its space. */
+	function short(value: number): string {
+		const n = compactNumber(value, locale);
+		const word = /\p{L}/u.test(symbol);
+		if (symbolFirst) return `${symbol}${word ? NBSP : ""}${n}`;
+		return `${n}${word || !/\p{L}$/u.test(n) ? NBSP : ""}${symbol}`;
 	}
 
 	/** Whole units, no cents: headline figures and charts. */
@@ -172,6 +218,7 @@ function build(style: MoneyStyle) {
 			minimumFractionDigits: decimals,
 		})
 			.format(ratio)
+			.replace(MARKS, "")
 			.replace(/^-/, MINUS);
 	}
 

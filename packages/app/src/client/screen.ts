@@ -15,5 +15,5 @@ export {
 export { pageHead } from "./root";
 export { Source, type SourceWords } from "./source";
 export { endSessionIf, ScreenError, useOffline } from "./states";
-export { useViewer } from "./viewer";
+export { useViewer, ViewerProvider } from "./viewer";
 export { errorText, useWrite, type WriteOptions } from "./write";

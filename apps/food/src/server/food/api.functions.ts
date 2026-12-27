@@ -9,6 +9,7 @@
 import { currentOwner } from "@lifewright/app/owner";
 import { createServerFn } from "@tanstack/react-start";
 
+import { offeredKcal } from "#/food/engine/start";
 import { server } from "#/server/app.server";
 
 import { personOf } from "./me";
@@ -78,6 +79,17 @@ export const getSettingsPage = createServerFn({ method: "GET" }).handler(
 			startingKcal,
 			never: { said: [...neverEat], unknown: [...unknownNever(neverEat)] },
 		};
+	},
+);
+
+/** For Today: a first target in kcal to take or leave, null for someone who decided or cannot have one. */
+export const getTargetOffer = createServerFn({ method: "GET" }).handler(
+	async () => {
+		const whose = await me();
+		return offeredKcal(
+			await foodOf(whose).settings(),
+			personOf(whose).startingKcal,
+		);
 	},
 );
 

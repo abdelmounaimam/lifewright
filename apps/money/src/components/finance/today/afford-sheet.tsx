@@ -125,7 +125,10 @@ function verdictText(a: AffordAnswer, f: MoneyFormat) {
 			};
 		default:
 			return {
-				title: "Not without the emergency fund",
+				title:
+					a.source === "written"
+						? "Not with what is left"
+						: "Not without the emergency fund",
 				status: "alert" as const,
 			};
 	}
@@ -221,6 +224,12 @@ export function AffordVerdict({
 			{sentence ? (
 				<p className="text-pretty text-body text-muted-foreground">
 					{sentence}
+				</p>
+			) : null}
+			{/* the demo, or only what was written: a verdict never looks surer than it is */}
+			{answer.basis ? (
+				<p className="text-pretty text-meta text-muted-foreground">
+					{answer.basis}
 				</p>
 			) : null}
 			{/* swaps this sheet's content (no new sheet, no screen change): no glyph */}

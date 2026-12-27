@@ -640,7 +640,7 @@ export const toolsWith = (serviceOf: (me: Me) => HousingService) => [
 		name: "update_search",
 		title: "Change what they look for",
 		description:
-			"Changes their criteria, on their words only: say first what changes and wait for their yes. A field left out stays, null means no limit. dailyLat and dailyLng are the point of where they go every day, when they or a page gave it. The answer gives what was there: write it back to undo.",
+			"Changes their criteria, on their words only: say first what changes and wait for their yes. A field left out stays, null means no limit. dailyLat and dailyLng are the point of dailyPlace, from them, from a page, or looked up on a map once they agreed to it and confirmed the name found: another dailyPlace without them forgets the point. The answer gives what was there: write it back to undo.",
 		inputSchema: { search: searchPatchSchema },
 		annotations: WRITE,
 		run: async ({ search }, me) => {

@@ -26,6 +26,7 @@ import {
 	PayCard,
 	PlanCard,
 	type SettingsBundle,
+	TwiceCard,
 } from "./finance-cards";
 import { ExpectedCard, ManualCard } from "./one-offs";
 import { RulesCard } from "./rules-card";
@@ -103,10 +104,14 @@ export function SettingsScreen({
 					left: (
 						<>
 							<BankCard bundle={bundle} />
-							<AccountsCard
-								accounts={bundle.accounts}
-								others={bundle.otherAccounts}
-							/>
+							<TwiceCard twice={bundle.twice} />
+							{/* without a bank there is no account to list */}
+							{bundle.provider === "none" ? null : (
+								<AccountsCard
+									accounts={bundle.accounts}
+									others={bundle.otherAccounts}
+								/>
+							)}
 						</>
 					),
 					right: (

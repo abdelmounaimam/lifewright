@@ -15,6 +15,7 @@ import { lastLogDay } from "#/food/bounds";
 import type { DayPoint } from "#/food/contract";
 import { diaryDay } from "#/food/engine";
 import { liveFood } from "#/lib/food-live";
+import { getTargetOffer } from "#/server/food/api.functions";
 
 // Today (/?day=2026-11-20 for another day): the day's view, and the statuses of its week for the strip.
 // ?add=1 (the tab bar's + from another screen) opens the add flow on arrival, then leaves the URL.
@@ -37,7 +38,7 @@ export const Route = createFileRoute("/_app/")({
 		const first = weekStart(day, context.viewer.weekStartsOn);
 		const end = addDays(first, 6);
 		const to = end < today ? end : today;
-		const [view, strip, ideas] = await Promise.all([
+		const [view, strip, ideas, offer] = await Promise.all([
 			liveFood.day(day).catch((e: unknown) => {
 				if (networkFailure(e)) return null;
 				throw e;
@@ -49,6 +50,9 @@ export const Route = createFileRoute("/_app/")({
 			day === today
 				? liveFood.suggestRecipes({ day }).catch(() => null)
 				: Promise.resolve(null),
+			day === today
+				? getTargetOffer().catch(() => null)
+				: Promise.resolve(null),
 		]);
 		const week: DayPoint[] = strip?.points ?? [];
 		// the offline note's "as of": when the device copy was kept (the day's, else the strip's), else now
@@ -56,7 +60,7 @@ export const Route = createFileRoute("/_app/")({
 		const asOf = kept ?? Date.now();
 		// answered from the copy on this device: the note shows even when the phone says it is online
 		const fromCache = kept !== undefined;
-		return { view, week, ideas, today, day, asOf, fromCache };
+		return { view, week, ideas, offer, today, day, asOf, fromCache };
 	},
 	head: pageHead("Today"),
 	pendingComponent: () => <PageSkeleton title="Today" kind="hero" />,
@@ -65,7 +69,7 @@ export const Route = createFileRoute("/_app/")({
 });
 
 function Today() {
-	const { view, week, ideas, today, day } = Route.useLoaderData();
+	const { view, week, ideas, offer, today, day } = Route.useLoaderData();
 	const { add } = Route.useSearch();
 	const navigate = useNavigate();
 	// the add flow opened from the tab bar elsewhere: open it once, and take ?add off the URL (a reload
@@ -84,6 +88,7 @@ function Today() {
 			week={week}
 			today={today}
 			ideas={ideas}
+			offer={offer}
 			addOnArrival={Boolean(add)}
 		/>
 	) : (

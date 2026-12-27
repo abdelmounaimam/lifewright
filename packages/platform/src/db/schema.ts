@@ -54,6 +54,8 @@ export function infraTables(schema: PgSchema<string>) {
 			expiresAt: ts("expires_at").notNull(),
 			/** refresh tokens: when it was exchanged (a later use is a reuse) */
 			rotatedAt: ts("rotated_at"),
+			/** the access code it was given under, as access.server.ts marks it; null: before there were marks */
+			mark: text("mark"),
 		},
 		(t) => [
 			index("oauth_tokens_expires_at_idx").on(t.expiresAt),
@@ -62,7 +64,8 @@ export function infraTables(schema: PgSchema<string>) {
 		],
 	);
 
-	/** Authorization codes (sha256 hex), single use, ten minutes. */
+	/** Authorization codes (sha256 hex), single use, ten minutes. A used one stays until then: seen again, it
+	 * revokes what it gave. */
 	const oauthCodes = schema.table(
 		"oauth_codes",
 		{
@@ -75,6 +78,8 @@ export function infraTables(schema: PgSchema<string>) {
 			label: text("label").notNull(),
 			resource: text("resource").notNull(),
 			expiresAt: ts("expires_at").notNull(),
+			mark: text("mark"),
+			usedAt: ts("used_at"),
 		},
 		(t) => [index("oauth_codes_expires_at_idx").on(t.expiresAt)],
 	);

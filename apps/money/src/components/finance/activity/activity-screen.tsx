@@ -27,6 +27,7 @@ import {
 	InboxIcon,
 	ListFilterIcon,
 	ReceiptTextIcon,
+	PlusIcon,
 	SearchIcon,
 	XIcon,
 } from "lucide-react";
@@ -49,6 +50,7 @@ import { getMonth } from "#/server/finance/api.functions";
 import { EnvelopeGlyph } from "../icons";
 import { Money } from "../ui";
 import { activeFilters, FiltersSheet } from "./filters-sheet";
+import { LineSheet } from "./line-sheet";
 import { needsReview, TxDetail, useTxDetailState } from "./tx-detail";
 
 /** The search bar is pinned right under the sticky page header (its height: the safe area, 4 rem and
@@ -361,6 +363,7 @@ export function ActivityScreen({
 	const [moreError, setMoreError] = useState<string | null>(null);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [filtersOpen, setFiltersOpen] = useState(false);
+	const [writing, setWriting] = useState(false);
 	const [search, setSearch] = useState(query.q ?? "");
 	const lastKey = useRef(queryKey);
 	// The pay period Month shows (its first day): the "To review" chip counts the lines of this period
@@ -414,7 +417,14 @@ export function ActivityScreen({
 				return fresh.get(t.id) ?? t;
 			});
 			const added = page.items.filter((t) => !seen.has(t.id));
-			return added.length ? [...added, ...merged] : merged;
+			// one that is new takes its place among the days: a line can be written for last week
+			return added.length
+				? [...added, ...merged].sort(
+						(a, b) =>
+							b.bookingDate.localeCompare(a.bookingDate) ||
+							b.id.localeCompare(a.id),
+					)
+				: merged;
 		});
 	}, [page, queryKey]);
 
@@ -509,6 +519,11 @@ export function ActivityScreen({
 	};
 	const replace = (t: TxRow) =>
 		setItems((old) => old.map((x) => (x.id === t.id ? t : x)));
+	/** a written line that was removed leaves the list, and its detail closes */
+	const drop = (id: string) => {
+		setSelectedId(null);
+		setItems((old) => old.filter((x) => x.id !== id));
+	};
 	const accountName = (id: string) => {
 		const a = accounts.find((x) => x.id === id);
 		return a && a.role !== "main" ? a.name : null;
@@ -715,7 +730,22 @@ export function ActivityScreen({
 			{/* no line under the title: a filtered set's count is the list's first line, so typing never
 			    moves the page */}
 			{/* reached from another screen's "Its transactions ›" (state.from): a back button on a phone */}
-			<PageHeader title="Activity" back={Boolean(cameFrom)} />
+			<PageHeader
+				title="Activity"
+				back={Boolean(cameFrom)}
+				actions={
+					<Button
+						variant="quiet"
+						size="sm"
+						aria-label="Write an expense or an income"
+						aria-haspopup="dialog"
+						onClick={() => setWriting(true)}
+					>
+						<PlusIcon data-icon="inline-start" />
+						Write
+					</Button>
+				}
+			/>
 			<div
 				ref={wrap}
 				style={{ "--bar-h": `${barHeight}px` } as React.CSSProperties}
@@ -855,7 +885,7 @@ export function ActivityScreen({
 									? "Every line has a category."
 									: filtered
 										? "Try fewer filters or another word."
-										: "Once your bank has synced, every movement lands here, already sorted."
+										: "What you write lands here, already sorted, and so does every movement of your bank once it is connected."
 							}
 							action={
 								filtered ? (
@@ -868,7 +898,11 @@ export function ActivityScreen({
 									>
 										Clear filters
 									</Button>
-								) : undefined
+								) : (
+									<Button onClick={() => setWriting(true)}>
+										Write an expense
+									</Button>
+								)
 							}
 						/>
 					) : desktop ? (
@@ -913,6 +947,7 @@ export function ActivityScreen({
 											tx={selected}
 											accounts={accounts}
 											onChange={replace}
+											onRemoved={drop}
 											state={detail}
 											onCommit={nextInQueue}
 											compact
@@ -947,12 +982,14 @@ export function ActivityScreen({
 							tx={selected}
 							accounts={accounts}
 							onChange={replace}
+							onRemoved={drop}
 							state={detail}
 							onCommit={nextInQueue}
 						/>
 					) : null}
 				</ResponsiveSheet>
 			) : null}
+			<LineSheet open={writing} onOpenChange={setWriting} />
 			<FiltersSheet
 				open={filtersOpen}
 				onOpenChange={setFiltersOpen}

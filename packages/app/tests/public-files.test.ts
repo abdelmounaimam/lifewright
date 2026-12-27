@@ -81,13 +81,25 @@ function worker(network: Record<string, string>, buildId: string) {
 	const caches = fakeCaches();
 	const fetched: string[] = [];
 	const state = { offline: false };
+	const on = new Map<string, (event: unknown) => void>();
 	const ctx = vm.createContext({
-		self: { addEventListener() {}, location: { origin: "http://x" } },
+		self: {
+			addEventListener: (name: string, does: (event: unknown) => void) =>
+				on.set(name, does),
+			location: { origin: "http://x" },
+		},
 		caches: caches.api,
-		fetch: async (url: string) => {
+		fetch: async (asked: string | Request) => {
 			if (state.offline) throw new TypeError("Failed to fetch");
-			const { pathname } = new URL(url, "http://x");
+			const { pathname } = new URL(
+				typeof asked === "string" ? asked : asked.url,
+				"http://x",
+			);
 			fetched.push(pathname);
+			if (pathname.startsWith("/looks/"))
+				return new Response("someone", {
+					headers: { "cache-control": "private, no-cache" },
+				});
 			if (pathname === "/api/version")
 				return new Response(JSON.stringify({ id: buildId }));
 			return pathname in network
@@ -105,6 +117,18 @@ function worker(network: Record<string, string>, buildId: string) {
 		seed: async (paths: string[]) => {
 			const c = await caches.api.open("example-assets-v1");
 			for (const path of paths) await c.put(path, new Response("kept"));
+		},
+		/** What a page gets for a file; undefined: the worker leaves it to the browser. */
+		get: async (path: string) => {
+			let given: Promise<Response> | undefined;
+			on.get("fetch")?.({
+				request: new Request(`http://x${path}`),
+				respondWith: (r: Promise<Response>) => (given = r),
+				waitUntil: () => {},
+			});
+			const text = await (await given)?.text();
+			await new Promise((done) => setTimeout(done, 5));
+			return text;
 		},
 		refs: (text: string) => [...(ctx.assetRefs(text) as string[])].sort(),
 		prune: (html: string) => ctx.pruneAssets(html) as Promise<void>,
@@ -172,4 +196,12 @@ test("offline half way: nothing is deleted, the next page tries again", async ()
 	w.state.offline = false;
 	await w.prune(HTML);
 	assert.ok(!w.caches.paths(ASSETS).includes("/assets/index-OLD.js"));
+});
+
+test("a picture given to one person is never kept for the next one", async () => {
+	const w = worker({ "/icon-192.png": "icon" }, "b2");
+	assert.equal(await w.get("/api/files/1"), undefined);
+	assert.equal(await w.get("/looks/1.png"), "someone");
+	assert.equal(await w.get("/icon-192.png"), "icon");
+	assert.deepEqual(w.caches.paths(ASSETS), ["/icon-192.png"]);
 });

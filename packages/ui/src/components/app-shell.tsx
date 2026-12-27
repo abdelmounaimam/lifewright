@@ -75,20 +75,6 @@ function NavBadge({
 	);
 }
 
-/** The session check run when a page comes back (see AppShell's `session`). */
-export type ShellSession = {
-	/** answers `{ ok: boolean, label?: string }` for the session of this browser */
-	url: string;
-	/** where to go when the session ended, given the path to come back to */
-	signIn: (here: string) => string;
-	/**
-	 * The person this page was opened for, when the app keeps per person data on the device. Given,
-	 * the check also runs each time the tab is shown again, and a page whose session now belongs to
-	 * someone else reloads (it never shows or writes the previous person's data).
-	 */
-	owner?: () => string | null;
-};
-
 export const PAGE_SCROLL_ID = "page-scroll";
 /** The element that scrolls the page. */
 export const pageScroller = () => document.getElementById(PAGE_SCROLL_ID);
@@ -97,6 +83,8 @@ type Shell = {
 	nav: readonly ShellNavItem[];
 	settings: ShellNavItem | null;
 	timeZone: string | undefined;
+	/** how days and hours are written: English words, their order and their clock */
+	words: string;
 	/** see AppShell's `account` */
 	account: React.ReactNode;
 };
@@ -105,6 +93,7 @@ const ShellContext = React.createContext<Shell>({
 	nav: [],
 	settings: null,
 	timeZone: undefined,
+	words: "en-GB",
 	account: null,
 });
 
@@ -362,54 +351,6 @@ export function ShellTabBar({
 }
 
 /**
- * Back to a page kept whole by the browser (the back-forward cache) after signing out, or (with an
- * `owner`) back to a tab while someone else signed in from another one: hidden until the session is
- * checked again, then the sign in page if it ended, a reload if it changed hands. Offline, it stays
- * as it was.
- */
-function useSessionCheck(session: ShellSession | undefined) {
-	React.useEffect(() => {
-		if (!session) return;
-		const check = (hide: boolean) => {
-			const root = document.documentElement;
-			if (hide) root.style.visibility = "hidden";
-			fetch(session.url, { credentials: "same-origin", cache: "no-store" })
-				.then((res) => (res.ok ? res.json() : null))
-				.then((body: { ok?: unknown; label?: unknown } | null) => {
-					if (body && body.ok !== true) {
-						const here = `${window.location.pathname}${window.location.hash}`;
-						window.location.replace(session.signIn(here));
-						return;
-					}
-					const owner = session.owner?.();
-					if (body && owner && body.label !== owner) {
-						// another person signed in on this browser: never show or write the old owner's page
-						root.style.visibility = "hidden";
-						window.location.reload();
-						return;
-					}
-					root.style.visibility = "";
-				})
-				.catch(() => {
-					root.style.visibility = "";
-				});
-		};
-		const onShow = (e: PageTransitionEvent) => {
-			if (e.persisted) check(true);
-		};
-		const onVisible = () => {
-			if (document.visibilityState === "visible") check(false);
-		};
-		window.addEventListener("pageshow", onShow);
-		if (session.owner) document.addEventListener("visibilitychange", onVisible);
-		return () => {
-			window.removeEventListener("pageshow", onShow);
-			document.removeEventListener("visibilitychange", onVisible);
-		};
-	}, [session]);
-}
-
-/**
  * The height of the dock (see AppShell's `dock`) on <html> as --dock-h while it shows, so the page, a
  * screen that scrolls its own box and the app's toasts keep clear of it. Not while the on-screen
  * keyboard is up (the dock is hidden then): the room stays as it was, so nothing jumps.
@@ -442,7 +383,7 @@ export function AppShell({
 	logo,
 	label,
 	timeZone,
-	session,
+	words = "en-GB",
 	tabBarEnd,
 	retapNavigates,
 	onSectionClick,
@@ -466,8 +407,8 @@ export function AppShell({
 	label: string | null;
 	/** the app's time zone, for the times the shell writes ("Offline · as of 08:14") */
 	timeZone: string;
-	/** checked again when a page comes back from the browser's cache (keep it stable: a constant) */
-	session?: ShellSession;
+	/** the English locale of days and hours: wordsIn of the frame */
+	words?: string;
 	/**
 	 * A round button right of the tab bar's capsule (an add button, New chat: `tabBarButton` for the
 	 * glass one). Given, it reserves the capsule's gutters on every screen: an app whose button shows on
@@ -522,8 +463,8 @@ export function AppShell({
 	const path = useRouterState({ select: (s) => s.location.pathname });
 	const viewport = React.useRef<HTMLDivElement>(null);
 	const shell = React.useMemo(
-		() => ({ nav, settings: settings ?? null, timeZone, account }),
-		[nav, settings, timeZone, account],
+		() => ({ nav, settings: settings ?? null, timeZone, words, account }),
+		[nav, settings, timeZone, words, account],
 	);
 
 	// a new screen starts at the top (the router then does the same through scrollToTopSelectors, and
@@ -562,7 +503,6 @@ export function AppShell({
 	);
 
 	useLiveRefresh(live);
-	useSessionCheck(session);
 	const dockRef = useDockHeight();
 	const docked = dock !== undefined;
 	// --gutter: the side padding, which the sticky header bleeds through to stay full width; never less

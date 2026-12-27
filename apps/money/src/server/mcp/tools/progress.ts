@@ -9,7 +9,6 @@ import { lifestyleCreep as engineCreep } from "#/finance/engine/close";
 import { ctxOf } from "#/finance/engine/context";
 
 import { data, defineTool, fail, READ } from "../define";
-import { DEMO_LINE } from "./overview";
 import {
 	accountNames,
 	BANK_TEXT_NOTE,
@@ -139,62 +138,62 @@ export const getTrends = (k: Kit) => {
 					byEnvelope[e.envelope] = series;
 				}
 			const creep = lifestyleCreep(k, snap, all);
-			const summary = trendsSummary(k, points, creep);
-			return data(
-				snap.provider === "mock" ? `${summary} ${DEMO_LINE}` : summary,
-				{
-					note: BANK_TEXT_NOTE,
-					net_worth_reading: `net_worth: on the budget month's last day (before payday), plus exceptional income paid with its closing pay (paid leave), the salary of that payday left out; planned_net_worth: the plan's trajectory on the same basis (from its starting point, each month adds the savings ${shown.loan ? "and loan targets" : "target"} of its plan version and its exceptional expected one-offs), so following the plan reads on plan`,
-					months: points.map((p) => ({
-						month: p.month,
-						income: units(p.incomeCents),
-						spent: units(p.spentCents),
-						set_aside: units(p.savedCents),
-						...(shown.loan ? { loan_repaid: units(p.debtRepaidCents) } : {}),
-						savings_rate: ratio(p.savingsRate),
-						net_worth: units(p.netWorthCents),
-						planned_net_worth: units(p.plannedNetWorthCents),
-						emergency_months: ratio(p.emergencyMonths, 1),
-						verdict: p.verdict,
-						...(p.label ? { label: p.label } : {}),
+			const summary =
+				snap.provider === "none"
+					? `There is no history without a bank: months are compared on its lines. ${review.verdict.sentence}`
+					: trendsSummary(k, points, creep);
+			return data(summary, {
+				note: BANK_TEXT_NOTE,
+				net_worth_reading: `net_worth: on the budget month's last day (before payday), plus exceptional income paid with its closing pay (paid leave), the salary of that payday left out; planned_net_worth: the plan's trajectory on the same basis (from its starting point, each month adds the savings ${shown.loan ? "and loan targets" : "target"} of its plan version and its exceptional expected one-offs), so following the plan reads on plan`,
+				months: points.map((p) => ({
+					month: p.month,
+					income: units(p.incomeCents),
+					spent: units(p.spentCents),
+					set_aside: units(p.savedCents),
+					...(shown.loan ? { loan_repaid: units(p.debtRepaidCents) } : {}),
+					savings_rate: ratio(p.savingsRate),
+					net_worth: units(p.netWorthCents),
+					planned_net_worth: units(p.plannedNetWorthCents),
+					emergency_months: ratio(p.emergencyMonths, 1),
+					verdict: p.verdict,
+					...(p.label ? { label: p.label } : {}),
+				})),
+				average_savings_rate: ratio(averageSavingsRate(points)),
+				good_months: review.successCount,
+				last_review: {
+					month: review.month,
+					verdict: review.verdict.status,
+					sentence: review.verdict.sentence,
+					win: review.win,
+					// may quote a merchant name: then inside bank_text
+					lesson: review.lesson
+						? engineText(review.lesson, review.lessonUntrusted, 300)
+						: null,
+					suggested_decision: review.suggestedDecision,
+					// the plan change behind it, ready for update_plan (null: advice only)
+					suggested_change: review.suggestedChange
+						? {
+								from_month: review.suggestedChange.fromMonth,
+								envelope: review.suggestedChange.envelope,
+								amount: units(review.suggestedChange.amountCents),
+								donor: review.suggestedChange.donor,
+								donor_amount: units(review.suggestedChange.donorAmountCents),
+							}
+						: null,
+					worth_it_questions: review.questions.map((q) => ({
+						envelope: q.envelope,
+						label: q.label,
+						plan: units(q.planCents),
+						spent: units(q.spentCents),
+						hours_of_work: ratio(q.hours, 1),
+						their_answer: q.answer,
 					})),
-					average_savings_rate: ratio(averageSavingsRate(points)),
-					good_months: review.successCount,
-					last_review: {
-						month: review.month,
-						verdict: review.verdict.status,
-						sentence: review.verdict.sentence,
-						win: review.win,
-						// may quote a merchant name: then inside bank_text
-						lesson: review.lesson
-							? engineText(review.lesson, review.lessonUntrusted, 300)
-							: null,
-						suggested_decision: review.suggestedDecision,
-						// the plan change behind it, ready for update_plan (null: advice only)
-						suggested_change: review.suggestedChange
-							? {
-									from_month: review.suggestedChange.fromMonth,
-									envelope: review.suggestedChange.envelope,
-									amount: units(review.suggestedChange.amountCents),
-									donor: review.suggestedChange.donor,
-									donor_amount: units(review.suggestedChange.donorAmountCents),
-								}
-							: null,
-						worth_it_questions: review.questions.map((q) => ({
-							envelope: q.envelope,
-							label: q.label,
-							plan: units(q.planCents),
-							spent: units(q.spentCents),
-							hours_of_work: ratio(q.hours, 1),
-							their_answer: q.answer,
-						})),
-						to_confirm: review.toConfirm.length,
-						progress_line: review.progressLine,
-					},
-					spending_by_envelope: byEnvelope,
-					lifestyle_creep: creep,
+					to_confirm: review.toConfirm.length,
+					progress_line: review.progressLine,
 				},
-			);
+				spending_by_envelope: byEnvelope,
+				lifestyle_creep: creep,
+			});
 		},
 	});
 };
@@ -231,7 +230,7 @@ export const getGoals = (k: Kit) => {
 			const parts: string[] = [];
 			for (const s of active.slice(0, 3))
 				parts.push(
-					`${s.goal.name}: ${money(s.currentCents)} of ${money(s.goal.targetCents)} (${pct(s.progress)})${s.projectedDay ? (s.projectedBasis === "plan" ? `, reached in ${monthText(s.projectedDay.slice(0, 7))} on the plan` : `, around ${monthText(s.projectedDay.slice(0, 7))} at this pace (estimate)`) : ""}${s.goal.targetDay ? ` for a target of ${dayText(s.goal.targetDay)}` : ""}${s.neededText && s.neededPerMonthCents ? `; needs ${s.neededText}` : ""}.`,
+					`${s.goal.name}: ${s.savedUnknown ? `a target of ${money(s.goal.targetCents)}, what is saved already is not known here` : `${money(s.currentCents)} of ${money(s.goal.targetCents)} (${pct(s.progress)})`}${s.projectedDay ? (s.projectedBasis === "plan" ? `, reached in ${monthText(s.projectedDay.slice(0, 7))} on the plan` : `, around ${monthText(s.projectedDay.slice(0, 7))} at this pace (estimate)`) : ""}${s.goal.targetDay ? ` for a target of ${dayText(s.goal.targetDay)}` : ""}${s.neededText && s.neededPerMonthCents ? `; needs ${s.neededText}` : ""}.`,
 				);
 			const d = g.debt;
 			if (d)
@@ -256,8 +255,8 @@ export const getGoals = (k: Kit) => {
 						...(s.goal.activeFrom ? { starts: s.goal.activeFrom } : {}),
 						target: units(s.goal.targetCents),
 						target_date: s.goal.targetDay,
-						reached: units(s.currentCents),
-						share: ratio(s.progress),
+						reached: s.savedUnknown ? null : units(s.currentCents),
+						share: s.savedUnknown ? null : ratio(s.progress),
 						needed_per_month: units(s.neededPerMonthCents),
 						// what needed_per_month means: for emergency goals, on top of the plan's own transfers
 						needed_text: s.neededText,
@@ -434,7 +433,8 @@ export const getZakat = (k: Kit) => {
 			if (!z)
 				return fail("Zakat is not followed: it is turned on in Settings.");
 			const s = settings.zakat;
-			return data(zakatSummary(k, z), {
+			// without a bank there is no wealth to read: the engine says it
+			return data(z.readings.length ? zakatSummary(k, z) : z.message, {
 				decided: z.decided,
 				their_choices: {
 					nisab: s.nisab ?? "not decided",

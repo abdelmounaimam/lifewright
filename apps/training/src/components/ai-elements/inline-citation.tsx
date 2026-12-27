@@ -1,5 +1,7 @@
 "use client";
 
+// From Vercel's AI Elements (Apache License 2.0), changed here: THIRD_PARTY_NOTICES.md.
+
 import { Badge } from "@lifewright/ui/badge";
 import { ButtonBase } from "@lifewright/ui/button";
 import type { CarouselApi } from "@lifewright/ui/carousel";

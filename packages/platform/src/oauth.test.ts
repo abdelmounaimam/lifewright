@@ -112,18 +112,6 @@ test("register, sign in, exchange with PKCE, refresh, revoke", async () => {
 		access_token: string;
 		refresh_token: string;
 	};
-	// single use
-	const again = await token(
-		form({
-			grant_type: "authorization_code",
-			code,
-			client_id,
-			redirect_uri: REDIRECT,
-			code_verifier: verifier,
-		}),
-	);
-	assert.equal(again.status, 400);
-
 	// stored hashed: the raw token is nowhere in the table
 	const rows = await (await getDb()).select().from(oauthTokens);
 	assert.equal(rows.length, 2);
@@ -394,7 +382,7 @@ test("a connected client survives 250 anonymous registrations, and eviction spar
 	assert.equal(await evictStaleClients(), 0);
 });
 
-test("authorization codes live hashed in Postgres and are deleted on use", async () => {
+test("authorization codes live hashed in Postgres, and one used twice ends what it gave", async () => {
 	const reg = await registerReq({ redirect_uris: [REDIRECT] });
 	const { client_id } = (await reg.json()) as { client_id: string };
 	const { verifier, challenge } = pkce();
@@ -412,28 +400,22 @@ test("authorization codes live hashed in Postgres and are deleted on use", async
 	assert.equal(rows[0].codeHash.length, 64);
 	const ttl = rows[0].expiresAt.getTime() - Date.now();
 	assert.ok(ttl > 9 * 60_000 && ttl <= 10 * 60_000, String(ttl));
-	assert.equal(
-		(
-			await token(
-				form({
-					grant_type: "authorization_code",
-					code,
-					client_id,
-					code_verifier: verifier,
-				}),
-			)
-		).status,
-		200,
-	);
-	assert.equal(
-		(
-			await db
-				.select()
-				.from(oauthCodes)
-				.where(eq(oauthCodes.clientId, client_id))
-		).length,
-		0,
-	);
+	const exchange = () =>
+		token(
+			form({
+				grant_type: "authorization_code",
+				code,
+				client_id,
+				code_verifier: verifier,
+			}),
+		);
+	const first = await exchange();
+	assert.equal(first.status, 200);
+	const { access_token } = (await first.json()) as { access_token: string };
+	const mcp = new Request(`${BASE}/api/mcp`, { method: "POST" });
+	assert.equal(await labelForToken(`Bearer ${access_token}`, mcp), "me");
+	assert.equal((await exchange()).status, 400);
+	assert.equal(await labelForToken(`Bearer ${access_token}`, mcp), null);
 });
 
 test("a rotated refresh token used again later revokes every token of its client", async () => {
@@ -561,14 +543,18 @@ test("wrong access codes on the OAuth sign-in page share the app's limit", async
 	assert.match(await res.text(), /Too many attempts\. Wait a few minutes\./);
 });
 
-test("past the global ceiling, the OAuth sign-in page says the app is refusing everyone", async () => {
+test("past the ceiling of an app with a short code, the OAuth sign-in page says the app is refusing everyone", async () => {
 	const warn = console.warn;
 	console.warn = () => {};
 	try {
 		const reg = await registerReq({ redirect_uris: [REDIRECT] });
 		const { client_id } = (await reg.json()) as { client_id: string };
 		for (let i = 0; i < 200; i++)
-			access.accessCodeFailures.hit(`100.64.${i >> 8}.${i & 255}`);
+			access.accessCodeFailures.hit(
+				new Request(BASE, {
+					headers: { "x-real-ip": `100.64.${i >> 8}.${i & 255}` },
+				}),
+			);
 		const res = await signIn(client_id, pkce().challenge);
 		assert.match(
 			await res.text(),

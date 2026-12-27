@@ -67,11 +67,14 @@ export function monthSummary(k: Kit, m: MonthView): string {
 		`${head}: ${money(m.flow.inCents)} in, ${money(m.flow.outCents)} spent, ${money(m.flow.setAsideCents)} set aside.`,
 	);
 	const r = m.savingsRate;
-	parts.push(
-		m.isCurrent
-			? `Savings rate ${pct(r.actual)} so far, ${pct(r.projected)} projected, target ${pct(r.target)}.`
-			: `Savings rate ${pct(r.actual)} against a target of ${pct(r.target)}.`,
-	);
+	// a rate on a month that is only partly written would say they save everything
+	const written = m.source === "written";
+	if (!written)
+		parts.push(
+			m.isCurrent
+				? `Savings rate ${pct(r.actual)} so far, ${pct(r.projected)} projected, target ${pct(r.target)}.`
+				: `Savings rate ${pct(r.actual)} against a target of ${pct(r.target)}.`,
+		);
 	const over = m.envelopes
 		.filter((e) => e.status === "alert" || e.status === "watch")
 		.sort((a, b) => b.spentCents - b.planCents - (a.spentCents - a.planCents))
@@ -80,7 +83,12 @@ export function monthSummary(k: Kit, m: MonthView): string {
 		parts.push(
 			`To watch: ${listText(over.map((e) => `${e.label} (${money(e.spentCents)} of ${money(e.kind === "provision" ? e.availableCents : e.planCents)})`))}.`,
 		);
-	else if (m.envelopes.length) parts.push("Every envelope is within plan.");
+	else if (m.envelopes.length)
+		parts.push(
+			written
+				? "Nothing that was written goes over the plan."
+				: "Every envelope is within plan.",
+		);
 	const exceptional = m.flow.exceptionalInCents + m.flow.exceptionalOutCents;
 	if (exceptional)
 		parts.push(
@@ -129,8 +137,10 @@ export const getMonth = (k: Kit) => {
 					exceptional_out: units(m.flow.exceptionalOutCents),
 				},
 				savings_rate: {
-					actual: ratio(m.savingsRate.actual),
-					projected: ratio(m.savingsRate.projected),
+					// not known on what was only partly written
+					actual: m.source === "written" ? null : ratio(m.savingsRate.actual),
+					projected:
+						m.source === "written" ? null : ratio(m.savingsRate.projected),
 					target: ratio(m.savingsRate.target),
 					status: m.savingsRate.status,
 				},

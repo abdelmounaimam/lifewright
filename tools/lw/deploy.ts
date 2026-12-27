@@ -40,7 +40,7 @@ import {
 	thisComputer,
 	writeHosting,
 } from "./hosting.ts";
-import { handOver, setAside } from "./move.ts";
+import { handOver, setAside, takeAll } from "./move.ts";
 import {
 	adoptFromServer,
 	configure,
@@ -66,6 +66,7 @@ import {
 	sourcesOf,
 	startApp,
 	stopApp,
+	withBackups,
 } from "./run.ts";
 import { secretsGiven } from "./secrets.ts";
 import { git, list, Refusal, ROOT } from "./shell.ts";
@@ -347,15 +348,20 @@ async function deployApp(
 		done();
 	} else await healthy(url, name);
 
-	let moved: number | null = null;
-	if (!app.live) {
-		if (hasDataHere(id, root)) {
-			say(`${name}: moving what it holds. It is closed on this computer`);
-			moved = await moveData(entry, profile, url, root, o.replace);
+	// until this copy knows where the app is now, a backup would read the place it has left
+	const { live } = app;
+	const moved = await withBackups(root, async () => {
+		let moved: Moved | null = null;
+		if (!live) {
+			if (hasDataHere(id, root)) {
+				say(`${name}: moving what it holds. It is closed on this computer`);
+				moved = await moveData(entry, profile, url, root, o.replace);
+			}
+			keep({ service, live: true, from: null });
 		}
-		keep({ service, live: true, from: null });
-	}
-	await setAside(id, root);
+		await setAside(id, root);
+		return moved;
+	});
 	return { url, moved };
 }
 
@@ -382,6 +388,8 @@ async function databaseReference(h: Hosting) {
 	return `\${{${database.name}.DATABASE_URL}}`;
 }
 
+type Moved = { rows: number; missing: Set<string> };
+
 /** What the app holds on this computer, taken there. Returns how many rows. It is stopped here when it
  * worked, and as it was before when it did not. */
 export async function moveData(
@@ -390,7 +398,7 @@ export async function moveData(
 	url: string,
 	root: string,
 	replace = false,
-): Promise<number> {
+): Promise<Moved> {
 	const { id, name } = entry.module;
 	const wasOpen = runningApp(id, root) !== null;
 	// brought back from its backup first, if this computer does not have it yet
@@ -400,11 +408,11 @@ export async function moveData(
 		const { port } = await startApp(entry, profile, root, {
 			aside: await anyPort(),
 		});
-		const mine = await takeBackup(id, addressOf(port), root);
+		const { mine, missing } = await takeAll(id, addressOf(port), root);
 		const there = await takeBackup(id, url, root);
 		const more = rowsOnlyIn(there, mine);
 		if (rowsOf(there) > 0) {
-			const kept = keepAside(id, there, root);
+			const { kept } = await keepAside(id, url, there, root);
 			if (more && !replace)
 				throw new Refusal(
 					`The ${name} that is on the internet already holds ${more} rows that this computer does not have (saved in ${kept}). Nothing was replaced. Find out with the person which one is right. If it is this computer: pnpm lw deploy ${id} --replace`,
@@ -412,7 +420,7 @@ export async function moveData(
 		}
 		await handOver(entry, mine, url, root);
 		await stopApp(id, root);
-		return rowsOf(mine);
+		return { rows: rowsOf(mine), missing };
 	} catch (e) {
 		await stopApp(id, root);
 		if (wasOpen) await startApp(entry, profile, root);
@@ -436,7 +444,7 @@ export async function deploy(
 ) {
 	return inTurn("_deploy", root, async () => {
 		const h = await prepare(profile, o, root, o.say);
-		const done: { entry: Entry; url: string; moved: number | null }[] = [];
+		const done: { entry: Entry; url: string; moved: Moved | null }[] = [];
 		for (const entry of entries)
 			done.push({
 				entry,

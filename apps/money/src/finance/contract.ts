@@ -11,7 +11,7 @@ import type {
 	BankAccount,
 	BankTransaction,
 	Consent,
-	ProviderId,
+	ProviderKind,
 } from "#/bank/types";
 import type { MoneyStyle } from "#/lib/money";
 
@@ -200,6 +200,9 @@ export interface Settings {
 		minSalaryCents: Cents;
 		employerHints: string[]; // who pays, as the bank writes it. Empty: any regular pay large enough
 	};
+	/** the day the app started to count for them: without a bank, a month begun before it is not all theirs
+	 * to spend */
+	writtenSince?: Day;
 	bufferCents: Cents; // kept out of safe-to-spend, default 10000
 	mealVouchersMonthlyCents: Cents; // meal vouchers, counted in income and in groceries (spent on the separate card)
 	/** the meal vouchers of one budget month when they differ from mealVouchersMonthlyCents (days off, leftover
@@ -282,6 +285,61 @@ export interface ManualEntry {
 	note: string | null;
 }
 
+/** A change to a line that was written here (never one of the bank); what is left out stays. */
+export interface EditLineInput {
+	txId: string;
+	kind?: "income" | "expense";
+	day?: Day;
+	amountCents?: Cents; // positive
+	label?: string;
+}
+
+/** Many lines at once, from a file the bank let the person download. */
+export interface ImportInput {
+	lines: {
+		day: Day;
+		/** signed, as on the bank's statement: negative is money out */
+		amountCents: Cents;
+		label: string;
+		/** left out: the app sorts the line as it sorts the bank's */
+		category?: CategoryCode | null;
+		note?: string | null;
+	}[];
+	/** says what would be written, writes nothing */
+	dryRun?: boolean;
+	/** write the ones that look like a line already here too */
+	addSimilar?: boolean;
+}
+
+/** A line of the file with the amount and the days of another one: likely the same payment. */
+export interface SimilarLine {
+	day: Day;
+	amountCents: Cents;
+	label: string;
+	like: { id: string; day: Day; label: string };
+}
+
+export interface ImportResult {
+	dryRun: boolean;
+	read: number;
+	/** written now, or that would be */
+	newCount: number;
+	/** the very same line, from the same file read before */
+	knownCount: number;
+	similar: SimilarLine[];
+	/** of the new ones */
+	inCents: Cents;
+	outCents: Cents;
+	from: Day;
+	to: Day;
+}
+
+/** One payment the person wrote and their bank brought too. */
+export interface TwiceWritten {
+	written: TxRow;
+	bank: TxRow;
+}
+
 export interface ExpectedEvent {
 	id: string;
 	direction: "in" | "out";
@@ -330,7 +388,8 @@ export interface Snapshot {
 	style: MoneyStyle;
 	/** ISO 3166: which days are bank holidays, when a payday falls on one */
 	country: string;
-	provider: ProviderId;
+	/** none: no bank, only what the person told and wrote */
+	provider: ProviderKind;
 	consent: Consent;
 	lastSyncAt: string | null;
 	accounts: AccountRow[];
@@ -358,7 +417,7 @@ export interface Snapshot {
 export type StatusLevel = "good" | "watch" | "alert" | "neutral" | "info";
 
 export interface Metric {
-	id: string; // "safe_to_spend", "savings_rate", "emergency_months", "debt_left", "net_worth"
+	id: string; // "savings_rate", "emergency_months", "debt_left", "net_worth"; no bank: "spent_written", "to_set_aside"
 	label: string;
 	valueCents?: Cents;
 	value?: number; // ratio or months
@@ -406,6 +465,9 @@ export interface UpcomingCharge {
 	source: "recurring" | "expected" | "plan";
 }
 
+/** Where the figures come from: their bank, the demo's invented one, or what they told and wrote. */
+export type MoneySource = "bank" | "demo" | "written";
+
 export interface TodayView {
 	month: MonthKey;
 	monthStart: Day;
@@ -423,12 +485,35 @@ export interface TodayView {
 		 * rule reads it (no reserved pot pays for another envelope). Always set by the engine. */
 		short?: boolean;
 	};
-	stars: Metric[]; // savings_rate (projected), emergency_months, debt_left or net_worth
+	/** savings_rate (projected), emergency_months, debt_left or net_worth; without a bank only what is known */
+	stars: Metric[];
 	nudges: Nudge[]; // at most 3, by severity, wins included when no alert
 	upcoming: UpcomingCharge[]; // next 7 days
 	freshness: { lastSyncAt: string | null; consent: Consent; stale: boolean };
 	/** the demo bank: nobody's real money */
 	isDemo: boolean;
+	source: MoneySource;
+	/** without a bank and without a pay there is no figure to give: the breakdown is then empty */
+	needsPay: boolean;
+	/** what the person wrote or gave from a file this month: how many lines, the last day of one, and those
+	 * of today */
+	written: {
+		count: number;
+		lastDay: Day | null;
+		/** nothing was ever written, this month or before */
+		never: boolean;
+		today: Pick<
+			TxRow,
+			| "id"
+			| "merchant"
+			| "description"
+			| "amountCents"
+			| "bookingDate"
+			| "category"
+		>[];
+	};
+	/** what the plan of the month starts from: 0 when it was never said */
+	told: { payCents: Cents; homeCents: Cents };
 	/** money in other currencies this month, in no figure here: a sentence, null when there is none */
 	leftOut: string | null;
 }
@@ -474,6 +559,8 @@ export interface MonthFlow {
 }
 
 export interface MonthView {
+	/** written: only what was told and written, so a month of the past is not judged */
+	source?: MoneySource;
 	month: MonthKey;
 	start: Day;
 	end: Day; // day before next payday (expected)
@@ -517,6 +604,8 @@ export interface MonthView {
 }
 
 export interface GoalStatus {
+	/** no bank, and nothing said to be set aside: what is saved already is not known, not zero */
+	savedUnknown?: boolean;
 	goal: Goal;
 	currentCents: Cents;
 	progress: number;
@@ -619,6 +708,8 @@ export interface HistoryPoint {
 
 export interface ReviewView {
 	month: MonthKey; // the month being reviewed (last closed, or current if asked)
+	/** without a bank, nothing was written of this month: there is nothing to look back on */
+	unwritten?: boolean;
 	verdict: { status: StatusLevel; sentence: string };
 	questions: {
 		envelope: EnvelopeId;
@@ -716,6 +807,10 @@ export interface AffordAnswer {
 	savingsCutDelays?: string | null;
 	/** the purchase is for the current budget month (not a later date) */
 	forNow?: boolean;
+	/** what the answer rests on when it is not their bank: the demo, or what they told and wrote. Always set
+	 * by the engine. */
+	basis?: string | null;
+	source?: MoneySource;
 }
 
 export interface TransactionQuery {
@@ -843,8 +938,17 @@ export interface FinanceService {
 		to: EnvelopeId;
 		amountCents: Cents;
 	}): Promise<PlanVersion>;
-	recordManual(input: Omit<ManualEntry, "id">): Promise<ManualEntry>;
+	/** An income or an expense becomes a line of Activity, on no account; the others are kept apart. The
+	 * category is more precise than the envelope. */
+	recordManual(
+		input: Omit<ManualEntry, "id"> & { category?: CategoryCode | null },
+	): Promise<ManualEntry>;
 	deleteManual(id: string): Promise<void>;
+	/** The three below touch only lines that were written here, never one of the bank. */
+	editLine(input: EditLineInput): Promise<TxRow>;
+	/** how many went */
+	removeLines(input: { ids: string[] }): Promise<number>;
+	importLines(input: ImportInput): Promise<ImportResult>;
 	setGoal(
 		input: Partial<Goal> & { name: string; targetCents: Cents; kind: GoalKind },
 	): Promise<Goal>;

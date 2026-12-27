@@ -8,7 +8,7 @@ import {
 	MockBankProvider,
 	steadyLife,
 } from "./mock";
-import { createProvider } from "./provider";
+import { createProvider, providerKindOf } from "./provider";
 import { BankError } from "./types";
 
 const NOW = new Date("2026-11-17T10:00:00Z");
@@ -249,9 +249,17 @@ describe("MockBankProvider", () => {
 });
 
 describe("createProvider", () => {
-	it("defaults to the mock", () => {
-		assert.equal(createProvider({}).id, "mock");
+	it("is the demo only when it is asked for", () => {
 		assert.equal(createProvider({ BANK_PROVIDER: "mock" }).id, "mock");
+		assert.equal(providerKindOf({}), "none");
+		assert.equal(
+			providerKindOf({ ENABLE_BANKING_APP_ID: "x" }),
+			"enablebanking",
+		);
+		assert.throws(
+			() => createProvider({}),
+			(e: unknown) => e instanceof BankError && e.code === "config",
+		);
 	});
 	it("needs Enable Banking credentials", () => {
 		assert.throws(

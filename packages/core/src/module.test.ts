@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { answerProblems, moduleSchema, usableAnswers } from "./module.ts";
+import {
+	answerProblems,
+	givenAnswers,
+	moduleSchema,
+	notAsked,
+	usableAnswers,
+} from "./module.ts";
 
 const food = {
 	version: 1,
@@ -136,4 +142,30 @@ test("a date, and a measure asked in the person's units", () => {
 		answerProblems(m, { ...answers }).map((p) => p.id);
 	assert.deepEqual(ids({ by: "2026-02-28", weight: 70.5 }), []);
 	assert.deepEqual(ids({ by: "2026-02-30" }), ["by"]);
+});
+
+test('a question that can wait is told apart, and "I don\'t know" is an answer', () => {
+	const [goal, height, avoid] = food.questions;
+	const m = moduleSchema.parse({
+		...food,
+		questions: [goal, height, { ...avoid, later: true }],
+	});
+	const ids = (answers: object) => {
+		const { first, later } = notAsked(m, { ...answers });
+		return [first.map((q) => q.id), later.map((q) => q.id)];
+	};
+	assert.deepEqual(ids({}), [["goal", "heightCm"], ["avoid"]]);
+	assert.deepEqual(ids({ goal: "lose", heightCm: null }), [[], ["avoid"]]);
+	assert.deepEqual(ids({ goal: "lose", heightCm: 170, avoid: null }), [[], []]);
+	assert.deepEqual(invalid({ questions: [{ ...goal, later: true }] }), [
+		"questions.0.later",
+	]);
+});
+
+test("what was said is told apart from a default and from a mistake", () => {
+	const m = moduleSchema.parse(food);
+	assert.deepEqual(givenAnswers(m, { heightCm: 900 }), {
+		goal: null,
+		avoid: null,
+	});
 });

@@ -74,7 +74,12 @@ test("a tool that writes is annotated WRITE, a READ tool never writes", async ()
 				false,
 				`${t.name} calls ${writes.join(",")} but is not annotated as a write`,
 			);
-			assert.equal(t.annotations?.destructiveHint, false, t.name);
+			// only the one that removes a written line destroys anything
+			assert.equal(
+				t.annotations?.destructiveHint,
+				writes.includes("removeLines"),
+				t.name,
+			);
 		} else
 			assert.equal(
 				t.annotations?.readOnlyHint,

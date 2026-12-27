@@ -16,9 +16,12 @@ export const DATABASE = "database";
 export const DB_NAME = "lifewright";
 export const COMPOSE_FILE = "compose.yaml";
 /** The volume of the secrets, and where the containers find it. They are files and never variables: Docker
- * shows the variables of a container to anyone who asks (docker inspect, docker compose config). */
+ * shows the variables of a container to anyone who asks (docker inspect, docker compose config). An app sees
+ * the folder of its name in it, and nothing of the others. They still share one account of the database. */
 export const SECRETS_VOLUME = "secrets";
 export const SECRETS = "/run/lifewright";
+/** What `docker compose up` alone gives an app, in its folder. */
+export const APP_ENV = "app.env";
 const PORT = 3000;
 
 type Json = string | number | boolean | Json[] | { [key: string]: Json };
@@ -41,6 +44,13 @@ const looks = (test: string[], startPeriod: string) => ({
 });
 
 const secretsVolume = (more = "") => `${SECRETS_VOLUME}:${SECRETS}${more}`;
+const ownSecrets = (id: string) => ({
+	type: "volume",
+	source: SECRETS_VOLUME,
+	target: SECRETS,
+	read_only: true,
+	volume: { subpath: id },
+});
 
 export const databaseService = (more: Service = {}): Service => ({
 	image: "postgres:18",
@@ -61,13 +71,14 @@ export const databaseService = (more: Service = {}): Service => ({
 });
 
 export const appService = (
+	id: string,
 	/** as compose writes it: a number, or a variable with its default */
 	port: string,
 	more: Service,
 ): Service => ({
 	...ALWAYS,
 	...more,
-	volumes: [secretsVolume(":ro")],
+	volumes: [ownSecrets(id)],
 	// this computer only: nobody on the same Wi-Fi can reach it
 	ports: [`127.0.0.1:${port}:${PORT}`],
 	depends_on: { [DATABASE]: { condition: "service_healthy" } },
@@ -121,17 +132,19 @@ function neutralSet(entries: Entry[]) {
 			...Object.fromEntries(
 				apps.map(({ id, path, port }) => [
 					id,
-					appService(port, {
+					appService(id, port, {
 						build: { context: ".", args: { APP: path } },
 						command: [
 							"node",
-							`--env-file=${SECRETS}/${id}.env`,
+							`--env-file=${SECRETS}/${APP_ENV}`,
 							"server/index.mjs",
 						],
 						environment: {
 							PUBLIC_URL: `http://127.0.0.1:${port}`,
 							VAPID_SUBJECT: "mailto:nobody@example.com",
 							APP_TZ: "${APP_TZ:-}",
+							// nobody's set shows the demo; someone's own copy never does (apps/money/src/bank/provider.ts)
+							...(id === "money" ? { BANK_PROVIDER: "mock" } : {}),
 						},
 					}),
 				]),
@@ -144,6 +157,8 @@ function neutralSet(entries: Entry[]) {
 const HEAD = `# Every app of apps/ with Docker alone: docker compose up
 # The code to sign in is said once, at the first start. To read it later:
 #   docker compose run --rm first-start code
+# A phone is lost, or someone knows the code: another one, and what the one before opened is closed:
+#   docker compose run --rm first-start code --new
 #
 # Written by \`pnpm lw compose\` from the module.json files. Do not change it here: a test compares the two.
 # One database for all, a schema per app. To look inside:
@@ -168,7 +183,11 @@ function yaml(value: Json, indent = ""): string {
 		? value.map((v) => ["-", v] as const)
 		: Object.entries(value).map(([k, v]) => [`${k}:`, v] as const);
 	if (!inside.length) return " {}\n";
-	return `\n${inside.map(([key, v]) => `${indent}${key}${yaml(v, `${indent}  `)}`).join("")}`;
+	const more = `${indent}  `;
+	// the first line of an object in a list is on the line of its dash
+	const after = (key: string, v: Json) =>
+		key === "-" ? yaml(v, more).replace(`\n${more}`, " ") : yaml(v, more);
+	return `\n${inside.map(([key, v]) => `${indent}${key}${after(key, v)}`).join("")}`;
 }
 
 export const composeText = (entries: Entry[]) =>

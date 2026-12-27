@@ -32,7 +32,7 @@ import {
 	wantDocker,
 	wantsDocker,
 } from "./containers.ts";
-import { belongsElsewhere, firstStart } from "./first-start.ts";
+import { anotherCode, belongsElsewhere, firstStart } from "./first-start.ts";
 import { replaceFile, writeLocal } from "./local.ts";
 import { holdsHere, placeOf, runningApp, runningApps } from "./run.ts";
 import { ROOT } from "./shell.ts";
@@ -62,6 +62,16 @@ test("nothing is open to the network, and the database not even to this computer
 	assert.ok(database && !database[1].includes("ports:"));
 });
 
+test("an app sees its own secrets, and those of no other", () => {
+	const text = readCompose();
+	for (const { module: m, origin } of readRegistry(ROOT).entries) {
+		if (origin !== "apps" || !m.app) continue;
+		const service = new RegExp(`\n {2}${m.id}:\n([^]*?)\n {2}?\\w`).exec(text);
+		assert.match(service?.[1] ?? "", new RegExp(`subpath: ${m.id}\\n`));
+		assert.doesNotMatch(service?.[1] ?? "", /secrets:\/run/);
+	}
+});
+
 test("the first start makes the secrets once, says the code alone, and only the first time", () => {
 	const folder = mkdtempSync(join(tmpdir(), "lifewright-first-"));
 	const apps = [
@@ -69,7 +79,7 @@ test("the first start makes the secrets once, says the code alone, and only the 
 		"money http://127.0.0.1:3302 Head room",
 	];
 	const env = (id: string) =>
-		parseEnv(readFileSync(join(folder, `${id}.env`), "utf8"));
+		parseEnv(readFileSync(join(folder, id, "app.env"), "utf8"));
 	const start = (given: string[]) => {
 		let said = "";
 		firstStart(folder, given, (text) => (said += text));
@@ -78,10 +88,13 @@ test("the first start makes the secrets once, says the code alone, and only the 
 	try {
 		// a start before it was cut, or found the disk full: its files are empty, and nobody heard the code
 		writeFileSync(join(folder, "database"), "");
-		writeFileSync(join(folder, "food.env"), "");
-		mkdirSync(join(folder, "money.env"));
+		mkdirSync(join(folder, "food"));
+		writeFileSync(join(folder, "food/app.env"), "");
+		// where the version before kept it, open to every app
+		writeFileSync(join(folder, "food.env"), "SESSION_SECRET=x");
+		writeFileSync(join(folder, "money"), "");
 		assert.throws(() => start(apps));
-		rmSync(join(folder, "money.env"), { recursive: true });
+		rmSync(join(folder, "money"));
 
 		const said = start(apps);
 		const food = env("food");
@@ -105,6 +118,18 @@ test("the first start makes the secrets once, says the code alone, and only the 
 		assert.equal(start([...apps, "home http://127.0.0.1:3305 Home"]), "");
 		assert.deepEqual(env("food"), food);
 		assert.equal(env("home").ACCESS_CODES, food.ACCESS_CODES);
+		assert.equal(existsSync(join(folder, "food.env")), false);
+
+		// a lost phone
+		let again = "";
+		anotherCode(folder, (text) => (again += text));
+		const { ACCESS_CODES, ACCESS_RENEWED, ...same } = env("food");
+		assert.notEqual(ACCESS_CODES, food.ACCESS_CODES);
+		assert.ok(again.includes((ACCESS_CODES ?? "me:").slice(3)));
+		assert.match(again, /docker compose restart/);
+		assert.match(ACCESS_RENEWED ?? "", /^me:\d+$/);
+		assert.deepEqual({ ...same, ACCESS_CODES: food.ACCESS_CODES }, { ...food });
+		assert.equal(env("home").ACCESS_CODES, ACCESS_CODES);
 	} finally {
 		rmSync(folder, { recursive: true, force: true });
 	}
@@ -253,12 +278,12 @@ test(
 			);
 			return said;
 		};
-		assert.equal(problem("1.48", "2.20.3"), null);
+		assert.equal(problem("1.48", "2.26.0"), null);
 		assert.equal(problem("1.52", "v5.0.0-desktop.1"), null);
 		assert.equal(problem("1.48", "2.33"), null);
 		assert.match(problem("1.47", "2.33.1") ?? "", /version 28/);
-		assert.match(problem("1.48", "2.20.2") ?? "", /2\.20\.3/);
-		assert.match(problem("1.48", "v2.17.3") ?? "", /2\.20\.3/);
+		assert.match(problem("1.48", "2.25.9") ?? "", /2\.26\.0/);
+		assert.match(problem("1.48", "v2.17.3") ?? "", /2\.26\.0/);
 	},
 );
 

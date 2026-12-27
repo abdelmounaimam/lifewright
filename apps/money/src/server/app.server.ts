@@ -8,6 +8,7 @@ import { db, tables } from "#/db/schema";
 import { appEnv } from "#/env.server";
 
 import module from "../../module.json" with { type: "json" };
+import { answersChanged } from "./finance/answers.server";
 import { invalidateSnapshot } from "./finance/core.server";
 import { NOTIFICATIONS } from "./finance/notify.server";
 import { bankSync } from "./finance/scheduler.server";
@@ -28,6 +29,7 @@ export const server = createAppServer({
 	},
 	notifications: NOTIFICATIONS,
 	background: [bankSync],
+	onAnswersChanged: answersChanged,
 	onChange: invalidateSnapshot,
 	// what opens the person's bank stays on the server that holds it
 	notInBackups: ["finBankSessions"],

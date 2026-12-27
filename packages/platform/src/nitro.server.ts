@@ -10,6 +10,7 @@ import type { PlatformAccess } from "./access.server";
 import type { PlatformConfig } from "./config.server";
 import { DatabaseInUse, type Db, type Schema } from "./db/client.server";
 import { purgeUnknownOwners } from "./db/purge.server";
+import { EnvError } from "./env.server";
 import { cacheControlFor } from "./http/cache";
 
 /**
@@ -56,8 +57,8 @@ export const cachePlugin = () =>
  * Returning nothing lets the request go on. `guard` is the gate's serverFnGuard.
  */
 export const serverFnMiddleware = (
-	guard: (request: Request) => Response | null,
-) => defineHandler((event) => guard(event.req) ?? undefined);
+	guard: (request: Request) => Response | null | Promise<Response | null>,
+) => defineHandler(async (event) => (await guard(event.req)) ?? undefined);
 
 /**
  * At server start: check the environment (an EnvError naming every variable that is wrong, never its
@@ -70,6 +71,8 @@ export function bootPlugin<S extends Schema>(o: {
 	env: { assertValid(): void };
 	config: PlatformConfig;
 	access: Pick<PlatformAccess, "warnWeakAccessCodes" | "labelList">;
+	/** reads who was signed out, once the database is there (sessions.server.ts) */
+	sessions?: { ready(): Promise<unknown> };
 	database: {
 		/** the app's database, with its Postgres schema (the purge stays inside it) */
 		getDatabase: () => Promise<{ kind: string; schema: string }>;
@@ -85,11 +88,29 @@ export function bootPlugin<S extends Schema>(o: {
 	version?: string;
 }) {
 	return definePlugin(() => {
-		o.env.assertValid();
+		try {
+			o.env.assertValid();
+		} catch (err) {
+			if (!(err instanceof EnvError) || !o.config.isBuilt()) throw err;
+			// whoever started it by hand reads the sentence, not where in the code it was written
+			console.error(
+				[
+					"The app does not start:",
+					...err.problems.map((p) => `  ${p}`),
+					"pnpm lw start gives an app all it needs. Started by hand, it needs them from you.",
+				].join("\n"),
+			);
+			process.exit(1);
+		}
 		o.access.warnWeakAccessCodes();
 		const { getDatabase, getDb } = o.database;
 		getDatabase().then(
-			(d) => console.log(`[db] ready (${d.kind})`),
+			(d) => {
+				console.log(`[db] ready (${d.kind})`);
+				o.sessions
+					?.ready()
+					.catch((err) => console.error("[access] not ready", err));
+			},
 			(err) => {
 				console.error(
 					"[db] not ready",

@@ -23,6 +23,7 @@ import { createPortal } from "react-dom";
 
 import type { CategoryCode } from "#/bank/categorize";
 import { isDerivedPocket, takesPocket } from "#/bank/pockets";
+import { isFromFile, isWritten } from "#/bank/written";
 import type { AccountRow, TxRow } from "#/finance/contract";
 import { actions } from "#/lib/actions";
 import { figureParts } from "#/lib/amounts";
@@ -33,6 +34,7 @@ import { useFormat } from "#/lib/use-format";
 
 import { CategoryPicker } from "../form";
 import { EnvelopeGlyph } from "../icons";
+import { WrittenActions } from "./line-sheet";
 
 export function needsReview(t: TxRow) {
 	return (
@@ -77,6 +79,7 @@ export function TxDetail({
 	tx,
 	accounts,
 	onChange,
+	onRemoved,
 	compact,
 	state: given,
 	onCommit,
@@ -87,6 +90,8 @@ export function TxDetail({
 	accounts: AccountRow[];
 	/** the updated row after a write (the list shows it at once) */
 	onChange: (t: TxRow) => void;
+	/** a line that was written here is gone */
+	onRemoved: (id: string) => void;
 	compact?: boolean;
 	/** the view state, held by the parent's sheet (useTxDetailState); without it the detail keeps its own */
 	state?: TxDetailState;
@@ -224,6 +229,7 @@ export function TxDetail({
 			</div>
 		);
 
+	const written = isWritten(tx);
 	const account = accounts.find((a) => a.id === tx.accountId);
 	// money back from a Pocket the bank does not name ("To EUR"): the person says which
 	const pockets = takesPocket(tx) ? accounts.filter(isDerivedPocket) : [];
@@ -269,6 +275,11 @@ export function TxDetail({
 					{formatDay(tx.bookingDate, true)}
 					{tx.status === "pending" ? " · Pending" : ""}
 					{account ? ` · ${account.name}` : ""}
+					{written
+						? isFromFile(tx)
+							? " · From a file of your bank"
+							: " · Written here"
+						: ""}
 					{foreign ? " · Not counted, in another currency" : ""}
 				</p>
 				{/* untrusted text from the bank: shown verbatim as text, never as markup or a link */}
@@ -424,6 +435,10 @@ export function TxDetail({
 					</label>
 				</RowList>
 			</Well>
+
+			{written ? (
+				<WrittenActions tx={tx} onChange={onChange} onRemoved={onRemoved} />
+			) : null}
 		</div>
 	);
 }

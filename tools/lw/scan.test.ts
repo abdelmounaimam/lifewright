@@ -10,12 +10,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { scanFiles, scanHistory, scanText } from "./scan.ts";
+import {
+	lookedFor,
+	readTerms,
+	scanFiles,
+	scanHistory,
+	scanText,
+} from "./scan.ts";
 import { Refusal } from "./shell.ts";
 import { testCopy } from "./test-copy.ts";
 
-const kinds = (text: string, terms: string[] = []) =>
-	scanText("file.md", text, terms).map((f) => f.kind);
+const kinds = (text: string) => scanText("file.md", text).map((f) => f.kind);
 
 // written in two parts: this file is scanned too
 const real = {
@@ -58,10 +63,88 @@ test("leaves examples and look-alikes alone", () => {
 		assert.deepEqual(kinds(fine), [], fine);
 });
 
-test("private terms: whole words, any case, in the name of a file too", () => {
-	assert.deepEqual(kinds("Ask ZOÉ about it", ["zoé"]), ["private term"]);
-	assert.deepEqual(kinds("zoology", ["zoo"]), []);
-	assert.equal(scanText("docs/zoé.md", "", ["zoé"]).length, 1);
+test("twenty lines that someone may leave behind, all invented", () => {
+	const a = (...parts: string[]) => parts.join("");
+	const lines: [string, string][] = [
+		[
+			"secret in a setting",
+			a("RAILWAY_TOKEN=", "7d1f8a52-0c3e-4b69-9f27-51e6d0c8ab34"),
+		],
+		["secret in a setting", a("SESSION_SECRET=", "kQ7vT2mXz9LrB4nWc8HfYs3J")],
+		["secret in a setting", a("export BACKUP_TOKEN=", "Zp4xR8wNq2VtK6mJ")],
+		["secret in a setting", a("ACCESS_CODES=", "sam:tulip-4471-harbour")],
+		["access code", a("the code is ", "tk4m-", "w9xh-c7pd-3rfn")],
+		["password", a("Password: ", "blue-Kettle-42")],
+		["password", a("mot de passe est ", "Tournesol1987")],
+		["password", a("api_key = ", "9f8e7d6c5b4a39281706")],
+		["access token", a("glpat", "-Xk29sLmQ7rTvBn4WcY8z")],
+		["access token", a("npm", "_8sKd72hGfLqPzXcVbNmA91QwErTyUiOp24Jk")],
+		["access token", a("hf", "_QwErTyUiOpAsDfGhJkLzXcVbNmQwErTyUi")],
+		["access token", a("sk", "_live_51Hx82KzLmNoPqRsTuVwXyZa")],
+		["access token", a("whsec", "_9sJd82kLmPqRsTuVwXyZaBcDeFgHiJk3")],
+		["cookie", a("Cookie: food_access=", "eyJsIjoic2FtIn0.k28fJd91LsPq")],
+		["session token", a("Authorization: Bearer ", "q8Zk31LmTx92VbNc74RsWd")],
+		["number of an identity paper", a("passport no: ", "19AK", "47382")],
+		["number of an identity paper", a("n\u00b0 ", "2 85 04 69 123 457 ", "71")],
+		["postal address", a("12 rue des Lilas, 690", "03 Lyon")],
+		["postal address", a("48 Harbour ", "Street, Leeds LS1 4DY")],
+		["phone number", real.national],
+	];
+	for (const [kind, line] of lines)
+		assert.ok(
+			kinds(line).includes(kind),
+			`${kind}: ${line} gave ${kinds(line).join()}`,
+		);
+});
+
+test("and what looks like them is left alone", () => {
+	for (const fine of [
+		"SESSION_SECRET=$(openssl rand -base64 32) and ACCESS_CODES=me:<a long code>",
+		"dast-util-from-mark, hast-util-from-html, 2222-4333-8444-5555",
+		"7d1f8a52-0c3e-4b69-9f27-51e6d0c8ab34",
+		"password: string; const token = tokens.access; the password is wrong",
+		"cookie: food_access=<signed>, `cookie: ${name}=${value}`",
+		"the passport of 2026-12-26, passport size 35 x 45 mm",
+		"12 rue des Lilas, and 5 places left in 75011",
+		'const TURKEY = "ciqual:36304", ACCESS_CODES="me:CODE1,partner:CODE2"',
+		"Bearer ${token} and Bearer realm=example",
+	])
+		assert.deepEqual(kinds(fine), [], fine);
+});
+
+test("the words of a copy: their list, their names, and what is not looked for is said", () => {
+	const copy = testCopy();
+	after(copy.remove);
+	copy.write(".gitignore", ".local/");
+	copy.write(
+		"profile/profile.json",
+		JSON.stringify({
+			people: { me: { name: "Zo\u00e9 Rivi\u00e8re" }, sam: { name: "Sam" } },
+		}),
+	);
+	copy.write("a.md", "ask Zo\u00e9\nzoology\nask sam, and Sam");
+	const found = () =>
+		scanFiles(copy.root).map((f) => `${f.where}:${f.line} ${f.kind}`);
+	assert.deepEqual(found(), ["a.md:1 a name of the profile"]);
+	const none = lookedFor(readTerms(copy.root));
+	assert.match(
+		none,
+		/^Nothing found of what was looked for: private key, .*names of the profile \(3\)/,
+	);
+	assert.match(none, /NOT looked for: your own words/);
+	assert.match(none, /NOT looked for: Sam/);
+
+	copy.write(".local/private-terms.txt", "# mine\nzoo\nHarbour Caf\u00e9\n");
+	assert.deepEqual(
+		found(),
+		["a.md:1 a name of the profile"],
+		"a part of a word is not it",
+	);
+	copy.write("docs/harbour caf\u00e9.md", "");
+	assert.ok(found().includes("docs/harbour caf\u00e9.md:0 private term"));
+	const all = lookedFor(readTerms(copy.root));
+	assert.match(all, /private-terms\.txt \(2\)/);
+	assert.doesNotMatch(all, /your own words/);
 });
 
 test("a copy: its personal folders are left out, the rest is read, untracked files too", () => {
@@ -119,8 +202,8 @@ test("the secrets of this very copy are looked for", () => {
 	const copy = testCopy();
 	after(copy.remove);
 	copy.write(".gitignore", ".local/");
-	copy.write(".local/secrets.json", '{"codes":{"sam":"abcd-efgh-jkmn-pqrs"}}');
-	copy.write("notes.md", "the code is abcd-efgh-jkmn-pqrs");
+	copy.write(".local/secrets.json", '{"codes":{"sam":"tulips-of-may"}}');
+	copy.write("notes.md", "the code is tulips-of-may");
 	assert.deepEqual(
 		scanFiles(copy.root).map((f) => f.kind),
 		["private term"],

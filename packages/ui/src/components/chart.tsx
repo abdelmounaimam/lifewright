@@ -1,3 +1,5 @@
+// From shadcn/ui (MIT License), changed here: THIRD_PARTY_NOTICES.md.
+//
 // Charts: shadcn's chart on recharts. A chart declares its series once in
 // a `ChartConfig` (label, colour), and `ChartContainer` turns each colour into a `--color-<key>` variable
 // on its box, for the light and the dark theme, that the recharts marks use (`fill="var(--color-saved)"`).

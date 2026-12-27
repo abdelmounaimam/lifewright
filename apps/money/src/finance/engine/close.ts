@@ -44,7 +44,8 @@ export function monthLabel(c: Ctx, m: BudgetMonth): string | null {
  * 20 %) and the loan's line paid when the plan has one, else close to plan.
  */
 export function monthVerdict(c: Ctx, m: BudgetMonth): StatusLevel {
-	if (monthLabel(c, m) === NO_SALARY) return "neutral";
+	// without a bank a month holds what was written of it: nothing to judge
+	if (c.written || monthLabel(c, m) === NO_SALARY) return "neutral";
 	const n = monthNumbers(c, m);
 	if (n.status !== "good" || m.end >= c.s.today) return n.status;
 	const t = c.ledger.month(m);
@@ -166,6 +167,8 @@ export function pastMonths(c: Ctx, n: number): BudgetMonth[] {
 }
 
 export function history(c: Ctx, months = 12): HistoryPoint[] {
+	// a year of balances is the bank's to tell
+	if (c.written) return [];
 	return c.cached(`history:${months}`, () =>
 		pastMonths(c, months)
 			.reverse()

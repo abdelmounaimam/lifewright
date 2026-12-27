@@ -23,6 +23,7 @@
       "id": "energyTarget",
       "ask": "Do you already have a daily energy target? How much?",
       "why": "Today shows what is left of it. Without one, the app still works: it shows what you ate.",
+      "later": true,
       "type": "number",
       "measure": "energy",
       "min": 800,
@@ -32,6 +33,7 @@
       "id": "proteinTarget",
       "ask": "And a daily protein target, in grams?",
       "why": "It is followed next to the energy. Leave it out if you do not count protein.",
+      "later": true,
       "type": "number",
       "unit": "g",
       "min": 20,
@@ -67,12 +69,14 @@
       "id": "neverEat",
       "ask": "What do you never eat? Name foods or families, as many as you like: pork, alcohol, red meat, dairy, vegetarian, mushrooms.",
       "why": "The recipe book and the ideas leave those dishes out, and your assistant never suggests them. Settings shows the words the app does not know: no dish is left out for those. It is not an allergy check.",
+      "later": true,
       "type": "list"
     },
     {
       "id": "kitchen",
       "ask": "What do you cook with?",
       "why": "The recipes show the way you can make them. You can change it in Settings.",
+      "later": true,
       "type": "choices",
       "options": [
         { "value": "pan", "label": "Pan" },

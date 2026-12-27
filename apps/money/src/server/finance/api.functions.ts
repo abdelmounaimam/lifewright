@@ -11,10 +11,10 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 import { shownFor } from "#/finance/contract";
-import { engine } from "#/finance/engine";
+import { engine, writtenTwice } from "#/finance/engine";
 import { server } from "#/server/app.server";
 
-import { bankStatus } from "./bank.server";
+import { bankStatus, providerKind } from "./bank.server";
 import { psuOf } from "./client-ip";
 import { unallocatedOf } from "./plans";
 import { financeOf } from "./service.server";
@@ -79,9 +79,13 @@ export const getSettingsBundle = createServerFn({ method: "GET" }).handler(
 			otherAccounts: s.foreign.accounts,
 			consent: s.consent,
 			provider: s.provider,
+			/** the keys of a bank are here: it can be connected from Settings */
+			canConnect: providerKind() !== "none",
 			lastSyncAt: s.lastSyncAt,
 			expected: s.expected,
 			manual: s.manual,
+			/** what they wrote and their bank brought too: both count until they choose */
+			twice: writtenTwice(s),
 			/** the plan in force this month: expected pay minus envelopes, savings and loan targets;
 			 * negative when the plan promises more than the pay */
 			unallocatedCents: unallocatedOf(plan),
@@ -134,6 +138,14 @@ export const recordManual = createServerFn({ method: "POST" })
 export const deleteManual = createServerFn({ method: "POST" })
 	.validator(v.idInput)
 	.handler(async ({ data }) => (await svc()).deleteManual(data.id));
+
+export const editLine = createServerFn({ method: "POST" })
+	.validator(v.editLineInput)
+	.handler(async ({ data }) => (await svc()).editLine(data));
+
+export const removeLines = createServerFn({ method: "POST" })
+	.validator(v.removeLinesInput)
+	.handler(async ({ data }) => (await svc()).removeLines(data));
 
 export const setGoal = createServerFn({ method: "POST" })
 	.validator(v.goalInput)

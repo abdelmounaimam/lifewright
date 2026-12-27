@@ -33,7 +33,7 @@ They say yes to that, not to silence. A site where losing the account would hurt
 
 ## 3. Record
 
-The tool is [agent-browser](https://github.com/vercel-labs/agent-browser): `npx agent-browser@latest`, written `ab` below. Its own skill says how traffic becomes a client: read it now with `ab skills get derive-client`. This page adds the limits, and wins where the two differ: no copied `user-agent` or `referer` (the kit refuses them), no recording kept, and not its `flow run`, which has no limit.
+The tool is [agent-browser](https://github.com/vercel-labs/agent-browser): `npx agent-browser@0.45.1`, this version and no other (it sees their open session: a new one is read first, then written here), written `ab` below. Its own skill says how traffic becomes a client: read it now with `ab skills get derive-client`. This page adds the limits, and wins where the two differ: no copied `user-agent` or `referer` (the kit refuses them), no recording kept, and not its `flow run`, which has no limit.
 
 `<site>` is one word in small letters. Everything recorded goes in `.local/clients/<site>/`, which git ignores: create `.local/clients/<site>/recording` first. Name the browser session each time, or you may drive another one. `ab ... install` gets a browser when the computer has none.
 

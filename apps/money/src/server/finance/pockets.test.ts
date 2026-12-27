@@ -27,6 +27,9 @@ import type { Me } from "./me";
 import { runSync } from "./sync.server";
 import { person } from "./test-kit";
 
+// the demo is asked for, here as anywhere
+process.env.BANK_PROVIDER ??= "mock";
+
 // the bank is a real one: its name says whether it has pockets
 process.env.BANK_PROVIDER = "enablebanking";
 after(server.closeDb);

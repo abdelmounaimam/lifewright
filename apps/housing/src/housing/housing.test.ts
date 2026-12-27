@@ -10,7 +10,7 @@ import { server } from "#/server/app.server";
 
 import type { FoundHome, NewHome } from "./contract";
 import { eveOf } from "./eve";
-import { housingOf } from "./service.server";
+import { answersChanged, housingOf } from "./service.server";
 import { textsFor } from "./text";
 
 after(server.closeDb);
@@ -328,6 +328,49 @@ test("every write has its way back", async () => {
 		...to,
 		by: "you",
 	});
+});
+
+test("what they tell their assistant goes over Settings, and only that", async () => {
+	const me = await server.as("moved");
+	const said = (answers: object) => ({
+		...me,
+		answers: { ...me.answers, ...answers },
+	});
+	const first = { rentMax: 1100, places: ["Harbour"], dailyPlace: "The mill" };
+	// nothing saved in the app: the answers are read as they are, and nothing is written
+	await answersChanged(said(first), { rentMax: null });
+	const lower = housingOf(said({ rentMax: 1000 }));
+	assert.equal((await lower.search()).rentMax, 1000);
+
+	await housingOf(said(first)).saveSearch({
+		rentMax: 1200,
+		dailyLat: 45,
+		dailyLng: 4,
+	});
+	const now = said({
+		...first,
+		places: ["Harbour", "Hill"],
+		dailyPlace: "The school",
+	});
+	await answersChanged(now, { places: ["Harbour"], dailyPlace: "The mill" });
+	const s = await housingOf(now).search();
+	assert.deepEqual([s.rentMax, s.places], [1200, ["Harbour", "Hill"]]);
+	assert.deepEqual(
+		[s.dailyPlace, s.dailyLat, s.dailyLng],
+		["The school", null, null],
+		"no home is measured from the place before",
+	);
+});
+
+test("another daily place forgets the point of the one before, and Undo brings it back", async () => {
+	const me = await of("point");
+	const mill = { dailyPlace: "The mill", dailyLat: 45, dailyLng: 4 };
+	await me.saveSearch(mill);
+	const s = await me.saveSearch({ dailyPlace: "The school" });
+	assert.equal((await me.search()).dailyLat, null);
+	await me.saveSearch(s.before);
+	const { dailyPlace, dailyLat, dailyLng } = await me.search();
+	assert.deepEqual({ dailyPlace, dailyLat, dailyLng }, mill);
 });
 
 test("a visit is accepted by the assistant, after a yes, and only once", async () => {

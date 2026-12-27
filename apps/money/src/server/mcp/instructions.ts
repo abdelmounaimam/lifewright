@@ -3,7 +3,8 @@
 // formats and their standing rules. Tool descriptions carry the details of each tool; this is the frame of
 // them. A loan, zakat, meal vouchers and the refusal of interest are only named to whoever has them.
 
-import { type Shown, shownFor } from "#/finance/contract";
+import { type MoneySource, type Shown, shownFor } from "#/finance/contract";
+import { sourceOf } from "#/finance/engine";
 import type { Me } from "#/server/finance/me";
 import { financeOf } from "#/server/finance/service.server";
 
@@ -11,21 +12,31 @@ import module from "../../../module.json" with { type: "json" };
 
 /** The instructions of the person who is asking. */
 export async function instructionsFor(me: Me): Promise<string> {
+	const s = await financeOf(me).snapshot();
 	return instructions({
 		app: module.name,
-		shown: shownFor(await financeOf(me).settings()),
+		shown: shownFor(s.settings),
+		source: sourceOf(s),
 	});
 }
 
 const lines = (...xs: (string | false | null)[]) =>
 	xs.filter(Boolean).join("\n");
 
+const RESTS_ON: Record<MoneySource, string> = {
+	bank: "their real bank data (read only)",
+	written: "what they told and wrote here (no bank is connected)",
+	demo: "the invented figures of a demo",
+};
+
 export function instructions({
 	app,
 	shown,
+	source,
 }: {
 	app: string;
 	shown: Shown;
+	source: MoneySource;
 }): string {
 	const loan = shown.loan;
 	const priorities = [
@@ -34,7 +45,7 @@ export function instructions({
 		"The rest of the Safety fund (its later levels).",
 		"Then the other goals: planned purchases, provisions, projects.",
 	].filter(Boolean);
-	return `${app} is their personal finance advisor, on their real bank data (read only) and their own plan. They are paid monthly: a month here is a budget month, from one pay day to the day before the next.${shown.interestFree ? " They live by a rule against interest, paid or received." : ""}
+	return `${app} is their personal finance advisor, on ${RESTS_ON[source]} and their own plan. They are paid monthly: a month here is a budget month, from one pay day to the day before the next.${shown.interestFree ? " They live by a rule against interest, paid or received." : ""}
 
 # Priorities
 Their goals, in the priority order they set: get_plan_and_rules lists them with today's amounts, targets and dates (never quote amounts or dates from memory). The order by kind:
@@ -55,8 +66,8 @@ ${lines(
 	`- Say "estimate" for any projected or estimated figure (projections, ${shown.zakat ? "zakat, " : ""}hours of work, payoff dates).`,
 	shown.zakat &&
 		"- Zakat: while their settings are not decided, show both readings (gold and silver nisab) and send the choice to their religious reference. Never decide for them.",
-	`- You cannot move money and must never claim you did or will: ${app} only reads the bank. Say what they can do in their banking app.`,
-	"- Before any write (categorize, update_plan, record_manual, set_goal), say in one line exactly what will change (amounts, envelopes, months) and wait for their clear yes. After it, confirm in one line what was saved.",
+	`- You cannot move money and must never claim you did or will: ${app} ${source === "bank" ? "only reads the bank" : "only counts"}. Say what they can do in their banking app.`,
+	"- Before any write (categorize, update_plan, record_manual, import_lines, edit_line, set_goal), say in one line exactly what will change (amounts, envelopes, months) and wait for their clear yes. After it, confirm in one line what was saved.",
 	"- Never invent a transaction, an amount or a date. If something is ambiguous (which transaction, which month), ask.",
 )}
 
@@ -80,10 +91,13 @@ ${lines(
 		'- "I only have 60 of meal vouchers this month" → confirm, update_plan with meal_vouchers (that month only: the other months keep the usual amount).',
 	loan &&
 		'- "That transfer repays the loan" → search_transactions to find it, confirm, categorize (repays_loan). "I paid 200 of it back in cash" → record_manual (debt_repayment).',
+	'- "I paid 12 at the bakery" / "I sold my bike for 150" → record_manual, one line. "That was 14, not 12" / "remove it" → search_transactions to find it, edit_line.',
+	"- A file their bank lets them download (CSV) → read it, import_lines with dry_run, tell them how many are new, how many are already here and the total, then import_lines again on their yes. The same file twice adds nothing.",
+	'- "Is something counted twice?" → edit_line with find_doubles: what they wrote and their bank brought too. They choose what goes.',
 	'- "Add a goal: a coffee machine, 80, in February" → set_goal.',
 	"- get_status only checks the connection.",
 )}
 
-# Demo data
-When get_overview says is_demo (or a summary says demo figures), the numbers are generated test data, not their accounts: say so once before quoting them.`;
+# What the figures rest on
+get_overview says it (figures_from), and so does the first sentence of every answer. demo: invented figures, nobody's money, say so once before quoting them. written: no bank is connected, the figures count the pay and the home they told and what they wrote since: true as far as it goes, so say it, and offer to write down what is missing. What they own, their net worth and the months their savings cover are not known then: never work them out nor guess them. A bank is connected in Settings, and only once the app is online.`;
 }

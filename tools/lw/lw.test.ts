@@ -29,6 +29,8 @@ test("the command: help, an unknown command, a wrong option", () => {
 	assert.match(lw("nope").stdout, /pnpm lw <command>/);
 	assert.equal(lw("nope").status, 1);
 	assert.equal(lw("constructor").status, 1);
+	assert.equal(JSON.parse(lw("modules", "food").stdout).module.id, "food");
+	assert.equal(lw("modules", "nope").status, 1);
 	const wrong = lw("modules", "--nope");
 	assert.equal(wrong.status, 1);
 	assert.doesNotMatch(wrong.stderr, /at .*lw\.ts/);
@@ -68,6 +70,40 @@ test("set up: who the assistant is, for whom, and the principles", async () => {
 	const checks = await doctor(copy.root);
 	assert.equal(isHealthy(checks), false);
 	assert.ok(checks.some((c) => c.what === 'Module "gone"' && !c.ok));
+});
+
+test("the questions nobody asked are said, those that wait apart, until they are answered", async () => {
+	copy.write(
+		"apps/food/module.json",
+		readFileSync(join(ROOT, "apps/food/module.json"), "utf8"),
+	);
+	const file = join(copy.root, "profile/profile.json");
+	const before = readFileSync(file, "utf8");
+	const answered = (food: object) => {
+		const profile = JSON.parse(before);
+		profile.modules = ["food"];
+		profile.people.sam.modules = { food };
+		copy.write("profile/profile.json", JSON.stringify(profile));
+	};
+	const first = { goal: "lose", weight: 68, height: null, birthYear: 1992 };
+	answered({ ...first, goal: undefined });
+	assert.match(await status(copy.root), /needs them: food \(goal\)/);
+	answered(first);
+	const said = await status(copy.root);
+	assert.doesNotMatch(said, /first screen of the app needs/, "null was asked");
+	assert.match(said, /wait for the day.*food \(energyTarget, .*kitchen\)/);
+	const waits = (await doctor(copy.root)).find((c) => c.what.includes("wait"));
+	assert.equal(waits?.optional, true, "a set up copy is healthy with them");
+	answered({
+		...first,
+		energyTarget: null,
+		proteinTarget: null,
+		neverEat: ["pork"],
+		kitchen: null,
+	});
+	assert.doesNotMatch(await status(copy.root), /wait for the day/);
+	copy.write("profile/profile.json", before);
+	rmSync(join(copy.root, "apps"), { recursive: true });
 });
 
 test("the repository of the project is not a copy of one's own; privacy is proven, not assumed", async () => {

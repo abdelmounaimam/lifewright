@@ -40,8 +40,8 @@ const OURS = /^(?:# lw:|COMPOSE_FILE=|LIFEWRIGHT_WITHOUT_DOCKER=)/;
 /** Before 28, a computer of the same network can reach the ports that are open to this one only:
  * https://docs.docker.com/engine/network/port-publishing/ */
 const ENGINE = { version: 28, api: 48 };
-/** The first that knows "start_interval". */
-const COMPOSE = [2, 20, 3];
+/** The first that gives a container one folder of a volume ("subpath"). */
+const COMPOSE = [2, 26, 0];
 const MOVING = ["moving"];
 const HELD = { "x-held": true };
 /** The account that runs the apps in their image. */
@@ -269,11 +269,16 @@ export const likeOf = (o: Wanted, root: string) =>
 		.digest("hex")
 		.slice(0, 16);
 
-/** Puts a file in the volume of the secrets, for one account of the containers. It goes through the input of
- * the command: nothing shows it. A file of this computer could be closed to them (another account number, a
- * Docker without root). */
-function putSecret(file: string, text: string, user: number, root: string) {
-	const to = `${SECRETS}/${file}`;
+/** Puts a file in the volume of the secrets, for one account of the containers: in the folder of an app, the only
+ * one that its container sees, or beside them. It goes through the input of the command: nothing shows it. A
+ * file of this computer could be closed to them (another account number, a Docker without root). */
+function putSecret(
+	folder: string,
+	file: string,
+	text: string,
+	user: number,
+	root: string,
+) {
 	must(
 		"Docker could not keep a secret of the apps",
 		compose(
@@ -282,14 +287,15 @@ function putSecret(file: string, text: string, user: number, root: string) {
 			...["--volume", `${SECRETS_VOLUME}:/keep`, "--entrypoint", "sh"],
 			DATABASE,
 			"-c",
-			`umask 077 && cat > "/keep/$1.new" && chown ${user} "/keep/$1.new" && mv "/keep/$1.new" "/keep/$1"`,
+			// before, the file of an app was beside those of the others
+			`umask 077 && cd /keep && mkdir -p "./$1" && chown ${user} "./$1" && cat > "./$1/$2.new" && chown ${user} "./$1/$2.new" && mv "./$1/$2.new" "./$1/$2" && rm -f "./$1.cjs"`,
 			"sh",
+			folder,
 			file,
 		),
 		root,
 		text,
 	);
-	return to;
 }
 
 /** Starts the container of an app, and the database before it. */
@@ -299,17 +305,13 @@ export function startContainer(
 	root: string,
 ) {
 	startDatabase(root);
-	const settings = putSecret(
-		`${id}.cjs`,
-		settingsFile(o, root),
-		NODE_USER,
-		root,
-	);
+	const settings = "settings.cjs";
+	putSecret(id, settings, settingsFile(o, root), NODE_USER, root);
 	const set = setOf(root) as ContainerSet;
 	const moving = !isInDocker(id, root) && existsSync(join(root, ".data", id));
-	set.services[id] = appService(String(o.port), {
+	set.services[id] = appService(id, String(o.port), {
 		image: o.image,
-		command: ["node", `--require=${settings}`, "server/index.mjs"],
+		command: ["node", `--require=${SECRETS}/${settings}`, "server/index.mjs"],
 		"x-like": likeOf(o, root),
 		...(hasHeld(id, root) && HELD),
 		...(moving && { profiles: MOVING }),
@@ -399,7 +401,7 @@ export function startDatabase(root = ROOT) {
 	writeSet(set, root);
 	// it reads its password when it starts
 	if (!stateOf(`${set.name}-${DATABASE}-1`).running)
-		putSecret(DATABASE, passwordOf(root), 0, root);
+		putSecret("", DATABASE, passwordOf(root), 0, root);
 	must(
 		"The database did not start",
 		compose(root, "up", "-d", "--wait", DATABASE),

@@ -30,12 +30,22 @@ export const getViewer = createIsomorphicFn()
 		return ok === true && isViewer(viewer) ? viewer : null;
 	});
 
-/** What the sign-in page offers besides the access code. Offline, the code only. */
+export type SignInOptions = {
+	google: boolean;
+	/** the app runs on the computer it is opened on, not on a server */
+	here: boolean;
+};
+
+/** What the sign-in page offers besides the access code, and where the app is. Offline, the code only. */
 export const getSignInOptions = createIsomorphicFn()
-	.server(async (): Promise<{ google: boolean }> => ({
-		google: currentServer().access.googleEnabled(),
-	}))
-	.client(async (): Promise<{ google: boolean }> => {
+	.server(async (): Promise<SignInOptions> => {
+		const { access, config } = currentServer();
+		return { google: access.googleEnabled(), here: config.onThisComputer() };
+	})
+	.client(async (): Promise<SignInOptions> => {
 		const answer = await askAccess().catch(() => null);
-		return { google: answer?.google === true };
+		return {
+			google: answer?.google === true,
+			here: /^(?:127\.0\.0\.1|localhost)$/.test(window.location.hostname),
+		};
 	});

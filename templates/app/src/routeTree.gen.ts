@@ -21,6 +21,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as ApiAccessRouteImport } from './routes/api/access'
 import { Route as ApiBackupRouteImport } from './routes/api/backup'
 import { Route as ApiComputerRouteImport } from './routes/api/computer'
+import { Route as ApiFilesRouteImport } from './routes/api/files'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiKnowledgeRouteImport } from './routes/api/knowledge'
 import { Route as ApiLiveRouteImport } from './routes/api/live'
@@ -33,6 +34,7 @@ import { Route as OauthTokenRouteImport } from './routes/oauth/token'
 import { Route as DotwellKnownOauthAuthorizationServerSplatRouteImport } from './routes/[.]well-known/oauth-authorization-server.$'
 import { Route as DotwellKnownOauthProtectedResourceSplatRouteImport } from './routes/[.]well-known/oauth-protected-resource.$'
 import { Route as ApiAuthGoogleRouteImport } from './routes/api/auth.google'
+import { Route as ApiFilesIdRouteImport } from './routes/api/files.$id'
 import { Route as ApiPushSendTestRouteImport } from './routes/api/push.send-test'
 import { Route as ApiAuthGoogleCallbackRouteImport } from './routes/api/auth.google.callback'
 
@@ -98,6 +100,11 @@ const ApiComputerRoute = ApiComputerRouteImport.update({
   path: '/api/computer',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFilesRoute = ApiFilesRouteImport.update({
+  id: '/api/files',
+  path: '/api/files',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
@@ -160,6 +167,11 @@ const ApiAuthGoogleRoute = ApiAuthGoogleRouteImport.update({
   path: '/api/auth/google',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFilesIdRoute = ApiFilesIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiFilesRoute,
+} as any)
 const ApiPushSendTestRoute = ApiPushSendTestRouteImport.update({
   id: '/send-test',
   path: '/send-test',
@@ -183,6 +195,7 @@ export interface FileRoutesByFullPath {
   '/api/access': typeof ApiAccessRoute
   '/api/backup': typeof ApiBackupRoute
   '/api/computer': typeof ApiComputerRoute
+  '/api/files': typeof ApiFilesRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/api/knowledge': typeof ApiKnowledgeRoute
   '/api/live': typeof ApiLiveRoute
@@ -195,6 +208,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/oauth-authorization-server/$': typeof DotwellKnownOauthAuthorizationServerSplatRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/api/auth/google': typeof ApiAuthGoogleRouteWithChildren
+  '/api/files/$id': typeof ApiFilesIdRoute
   '/api/push/send-test': typeof ApiPushSendTestRoute
   '/api/auth/google/callback': typeof ApiAuthGoogleCallbackRoute
 }
@@ -209,6 +223,7 @@ export interface FileRoutesByTo {
   '/api/access': typeof ApiAccessRoute
   '/api/backup': typeof ApiBackupRoute
   '/api/computer': typeof ApiComputerRoute
+  '/api/files': typeof ApiFilesRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/api/knowledge': typeof ApiKnowledgeRoute
   '/api/live': typeof ApiLiveRoute
@@ -222,6 +237,7 @@ export interface FileRoutesByTo {
   '/.well-known/oauth-authorization-server/$': typeof DotwellKnownOauthAuthorizationServerSplatRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/api/auth/google': typeof ApiAuthGoogleRouteWithChildren
+  '/api/files/$id': typeof ApiFilesIdRoute
   '/api/push/send-test': typeof ApiPushSendTestRoute
   '/api/auth/google/callback': typeof ApiAuthGoogleCallbackRoute
 }
@@ -238,6 +254,7 @@ export interface FileRoutesById {
   '/api/access': typeof ApiAccessRoute
   '/api/backup': typeof ApiBackupRoute
   '/api/computer': typeof ApiComputerRoute
+  '/api/files': typeof ApiFilesRouteWithChildren
   '/api/health': typeof ApiHealthRoute
   '/api/knowledge': typeof ApiKnowledgeRoute
   '/api/live': typeof ApiLiveRoute
@@ -251,6 +268,7 @@ export interface FileRoutesById {
   '/.well-known/oauth-authorization-server/$': typeof DotwellKnownOauthAuthorizationServerSplatRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/api/auth/google': typeof ApiAuthGoogleRouteWithChildren
+  '/api/files/$id': typeof ApiFilesIdRoute
   '/api/push/send-test': typeof ApiPushSendTestRoute
   '/api/auth/google/callback': typeof ApiAuthGoogleCallbackRoute
 }
@@ -268,6 +286,7 @@ export interface FileRouteTypes {
     | '/api/access'
     | '/api/backup'
     | '/api/computer'
+    | '/api/files'
     | '/api/health'
     | '/api/knowledge'
     | '/api/live'
@@ -280,6 +299,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server/$'
     | '/.well-known/oauth-protected-resource/$'
     | '/api/auth/google'
+    | '/api/files/$id'
     | '/api/push/send-test'
     | '/api/auth/google/callback'
   fileRoutesByTo: FileRoutesByTo
@@ -294,6 +314,7 @@ export interface FileRouteTypes {
     | '/api/access'
     | '/api/backup'
     | '/api/computer'
+    | '/api/files'
     | '/api/health'
     | '/api/knowledge'
     | '/api/live'
@@ -307,6 +328,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server/$'
     | '/.well-known/oauth-protected-resource/$'
     | '/api/auth/google'
+    | '/api/files/$id'
     | '/api/push/send-test'
     | '/api/auth/google/callback'
   id:
@@ -322,6 +344,7 @@ export interface FileRouteTypes {
     | '/api/access'
     | '/api/backup'
     | '/api/computer'
+    | '/api/files'
     | '/api/health'
     | '/api/knowledge'
     | '/api/live'
@@ -335,6 +358,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server/$'
     | '/.well-known/oauth-protected-resource/$'
     | '/api/auth/google'
+    | '/api/files/$id'
     | '/api/push/send-test'
     | '/api/auth/google/callback'
   fileRoutesById: FileRoutesById
@@ -350,6 +374,7 @@ export interface RootRouteChildren {
   ApiAccessRoute: typeof ApiAccessRoute
   ApiBackupRoute: typeof ApiBackupRoute
   ApiComputerRoute: typeof ApiComputerRoute
+  ApiFilesRoute: typeof ApiFilesRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
   ApiKnowledgeRoute: typeof ApiKnowledgeRoute
   ApiLiveRoute: typeof ApiLiveRoute
@@ -448,6 +473,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiComputerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/files': {
+      id: '/api/files'
+      path: '/api/files'
+      fullPath: '/api/files'
+      preLoaderRoute: typeof ApiFilesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -532,6 +564,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthGoogleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/files/$id': {
+      id: '/api/files/$id'
+      path: '/$id'
+      fullPath: '/api/files/$id'
+      preLoaderRoute: typeof ApiFilesIdRouteImport
+      parentRoute: typeof ApiFilesRoute
+    }
     '/api/push/send-test': {
       id: '/api/push/send-test'
       path: '/send-test'
@@ -591,6 +630,18 @@ const DotwellKnownOauthProtectedResourceRouteWithChildren =
     DotwellKnownOauthProtectedResourceRouteChildren,
   )
 
+interface ApiFilesRouteChildren {
+  ApiFilesIdRoute: typeof ApiFilesIdRoute
+}
+
+const ApiFilesRouteChildren: ApiFilesRouteChildren = {
+  ApiFilesIdRoute: ApiFilesIdRoute,
+}
+
+const ApiFilesRouteWithChildren = ApiFilesRoute._addFileChildren(
+  ApiFilesRouteChildren,
+)
+
 interface ApiPushRouteChildren {
   ApiPushSendTestRoute: typeof ApiPushSendTestRoute
 }
@@ -627,6 +678,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAccessRoute: ApiAccessRoute,
   ApiBackupRoute: ApiBackupRoute,
   ApiComputerRoute: ApiComputerRoute,
+  ApiFilesRoute: ApiFilesRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,
   ApiKnowledgeRoute: ApiKnowledgeRoute,
   ApiLiveRoute: ApiLiveRoute,

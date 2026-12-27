@@ -91,6 +91,55 @@ test("an answer costs what it used, whether it ends, is stopped or fails", async
 	assert.ok(failed.events.some((e) => e.type === "error"));
 	assert.equal(failed.usd, (5000 * 2) / 1e6);
 
+	// the reader leaves while the words are still coming: what came in, and what was written until then
+	const event = (e: { type: string }) =>
+		`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`;
+	const words = "some words of an answer that is long enough to be shown. ";
+	globalThis.fetch = async (_, init) =>
+		new Response(
+			new ReadableStream({
+				start(c) {
+					const text = { type: "text", text: "" };
+					const say = (e: { type: string }) =>
+						c.enqueue(new TextEncoder().encode(event(e)));
+					say({
+						...begun,
+						message: {
+							...begun.message,
+							usage: { input_tokens: 100_000, output_tokens: 1 },
+						},
+					} as typeof begun);
+					say({
+						type: "content_block_start",
+						index: 0,
+						content_block: text,
+					} as { type: string });
+					for (let i = 0; i < 40; i++)
+						say({
+							type: "content_block_delta",
+							index: 0,
+							delta: { type: "text_delta", text: words },
+						} as { type: string });
+					init?.signal?.addEventListener("abort", () =>
+						c.error(new DOMException("stopped", "AbortError")),
+					);
+				},
+			}),
+			{ headers: { "content-type": "text/event-stream" } },
+		);
+	let seen = 0;
+	const left = await costOfAnswer(
+		(e) => e.type === "text_delta" && ++seen === 3,
+	);
+	const shown = left.events
+		.map((e) => (e.type === "text_delta" ? e.text : ""))
+		.join("");
+	assert.ok(shown.length >= words.length * 3);
+	assert.equal(
+		left.usd.toFixed(6),
+		((100_000 * 2 + Math.ceil(shown.length / 3) * 10) / 1e6).toFixed(6),
+	);
+
 	// refused before a word: nothing was sold
 	globalThis.fetch = async () =>
 		Response.json({ type: "error", error: {} }, { status: 401 });

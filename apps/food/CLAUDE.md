@@ -47,7 +47,8 @@ Run them in this folder.
 
 ## Traps
 - **A line of the log keeps the values of its day.** Correcting a food does not change what was logged with it.
-- **An answer to a setup question stops counting once Settings were saved.** `food_settings` then holds everything. An edit of `module.json` reaches only those without that row.
+- **Once Settings were saved, `food_settings` holds everything**, and an edit of `module.json` reaches only those without that row. A new answer in the profile goes over it, that answer alone (`src/server/food/answers.server.ts`).
+- **A first target is offered, never set.** Today shows the estimate once, to take or to leave; the weight said at setup is a first weigh-in of the day the app first opened.
 - **A value of 0 and a value nobody gave are not the same.** Fibre, sugars, saturated fat and salt are null when unknown, and a sum says it is partial.
 - **A product may give kJ in the kcal field, or no energy at all.** `engine/energy.ts` decides, `energyCheck` and `kcalOrigin` keep what it decided. Values that cannot be (2,000 kcal in 100 g) make a product incomplete: shown, never logged.
 - **Open Food Facts allows few calls a minute for an address.** `limiter.ts` counts them, answers are kept in `remote_search_cache`, and typing never asks before local results are thin.

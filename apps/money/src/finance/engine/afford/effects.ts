@@ -93,31 +93,35 @@ export function effectsOf(
 			beforeCents: realLeft(take.e),
 			afterCents: realLeft(take.e) - take.take,
 		});
-	effects.push(
-		t.fundDelayed
-			? {
-					// a smaller savings transfer this month: the fund ends the month with that much less
-					label: "Emergency fund after this month's transfer",
-					kind: "emergency",
-					// the transfer as the projection counts it: less the part of the gap R3 asks of it first
-					beforeCents: emergency + emergencyPath(x.c).savingsLeftCents,
-					afterCents:
-						emergency + emergencyPath(x.c).savingsLeftCents - t.savingsCutCents,
-				}
-			: {
-					label: "Emergency fund",
-					kind: "emergency",
-					beforeCents: emergency,
-					afterCents:
-						// the fund cannot give more than it holds: never below zero
-						d.verdict === "no"
-							? Math.max(
-									Math.min(emergency, 0),
-									emergency - Math.max(0, amount - Math.max(0, period)),
-								)
-							: emergency,
-				},
-	);
+	// without a bank nobody knows what the fund holds: no row about it
+	if (!x.c.written)
+		effects.push(
+			t.fundDelayed
+				? {
+						// a smaller savings transfer this month: the fund ends the month with that much less
+						label: "Emergency fund after this month's transfer",
+						kind: "emergency",
+						// the transfer as the projection counts it: less the part of the gap R3 asks of it first
+						beforeCents: emergency + emergencyPath(x.c).savingsLeftCents,
+						afterCents:
+							emergency +
+							emergencyPath(x.c).savingsLeftCents -
+							t.savingsCutCents,
+					}
+				: {
+						label: "Emergency fund",
+						kind: "emergency",
+						beforeCents: emergency,
+						afterCents:
+							// the fund cannot give more than it holds: never below zero
+							d.verdict === "no"
+								? Math.max(
+										Math.min(emergency, 0),
+										emergency - Math.max(0, amount - Math.max(0, period)),
+									)
+								: emergency,
+					},
+		);
 	if (x.gs && x.goal)
 		// a goal cannot give more than it holds: never a negative goal
 		effects.push({

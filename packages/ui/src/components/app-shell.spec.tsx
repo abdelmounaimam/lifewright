@@ -382,6 +382,10 @@ describe("helpers", () => {
 				Date.parse("2026-06-21T08:00:00Z"),
 			),
 		).toBe("00:30");
+		// their clock and the order of their country, in English words
+		expect(
+			asOfText(saved, london, Date.parse("2026-06-21T07:14:00Z"), "en-US"),
+		).toBe("Sat Jun 20, 08:57 PM");
 	});
 });
 

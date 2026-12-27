@@ -110,7 +110,40 @@ export const manualInput = z.object({
 	amountCents: positiveCents,
 	label: shortText(120).min(1),
 	envelope: envelope.nullable().default(null),
+	category: category.nullable().optional(),
 	note: shortText(500).nullable().default(null),
+});
+
+export const editLineInput = z.object({
+	txId: id,
+	kind: z.enum(["income", "expense"]).optional(),
+	day: day.optional(),
+	amountCents: positiveCents.min(1).optional(),
+	label: shortText(120).min(1).optional(),
+});
+
+export const removeLinesInput = z.object({
+	ids: z.array(id).min(1).max(1000),
+});
+
+/** What one call may bring: a year of an ordinary account is two or three calls. */
+export const MAX_IMPORT_LINES = 500;
+
+export const importInput = z.object({
+	lines: z
+		.array(
+			z.object({
+				day,
+				amountCents: cents.refine((v) => v !== 0, "an amount of zero"),
+				label: shortText(200).min(1),
+				category: category.nullable().optional(),
+				note: shortText(500).nullable().optional(),
+			}),
+		)
+		.min(1)
+		.max(MAX_IMPORT_LINES),
+	dryRun: z.boolean().optional(),
+	addSimilar: z.boolean().optional(),
 });
 
 export const goalInput = z.object({
@@ -198,6 +231,7 @@ const mealVouchersByMonth = z
 
 export const settingsSchema = z.object({
 	payday,
+	writtenSince: day.optional(),
 	bufferCents: positiveCents,
 	mealVouchersMonthlyCents: positiveCents,
 	// a patch merged into the stored settings keeps its nulls: dropped here, never stored
@@ -213,7 +247,8 @@ export const settingsSchema = z.object({
 	loan,
 	rules,
 	zakat,
-	emergencyLevels,
+	// none while the pay is not known: the other settings must still save
+	emergencyLevels: z.union([z.array(z.never()).length(0), emergencyLevels]),
 });
 
 export const settingsPatch = z.object({

@@ -1,7 +1,9 @@
 // Private access: codes -> signed HttpOnly cookie. ACCESS_CODES="me:CODE1,partner:CODE2": the label
 // before the colon is who the person is everywhere on the server (their data, push subscriptions, MCP
 // tokens); the code is what they type. Removing a pair from ACCESS_CODES revokes that label at once:
-// its cookie and its MCP tokens stop working on the next request.
+// its cookie and its MCP tokens stop working on the next request. Changing the code does the same to
+// what the old one opened: a session and a token say which code they were made under (`mark`).
+// "Sign out everywhere" ends them all without a new code (sessions.server.ts, `endedAt`).
 //
 // Three questions are kept apart so another way to sign in can join (a Google account mapped to a
 // label, google/google.server.ts): who is a valid label (accessLabels, isAccessLabel), which label a
@@ -27,15 +29,18 @@ import type { PlatformConfig } from "./config.server";
 import type { GoogleErrorCode } from "./google/errors";
 import { googleSettings } from "./google/settings";
 import { FORM_MAX, jsonResponse, readTextBody } from "./http/json-body";
-import { clientIp, createLimiter } from "./http/rate-limit";
+import { clientNetwork, createLimiter } from "./http/rate-limit";
 import { crossSiteRefusal } from "./http/same-origin";
 
 const MAX_AGE = 60 * 60 * 24 * 60; // 60 days, the default life of the session cookie
-/** Shorter production codes get a warning at boot (not a refusal: the owner must never be locked out). */
+/** How long a device that signed in once is known, in seconds: the longest a browser keeps a cookie. */
+const DEVICE_MAX_AGE = 60 * 60 * 24 * 400;
+/** Shorter production codes get a warning at boot (not a refusal: the owner must never be locked out),
+ * and a ceiling on the wrong codes of every address together: they can be guessed. */
 export const MIN_CODE_LENGTH = 16;
 
 /** The 429 of a refused sign in: this address over its count, or every address together over the
- * global ceiling (then a right code from anywhere waits too, so it says so). */
+ * ceiling of an app with a short code (then a new device waits too, whatever its code). */
 export const TOO_MANY = {
 	address: "Too many attempts. Wait a few minutes.",
 	app: "Too many attempts on this app. Try again in a while.",
@@ -85,9 +90,23 @@ export type AccessOptions = {
 /** A valid session cookie: whose, and until when (ms). */
 export type AccessSession = { label: string; expiresAt: number };
 
+/** What a cookie carries. `i` (when it was made) and `m` (under which code) came later: one without them is
+ * older, and ends as the others do. */
+type Signed = { l: string; e: number; i?: number; m?: string };
+
+const isSigned = (x: unknown): x is Signed => {
+	const s = x as Partial<Record<keyof Signed, unknown>> | null;
+	return (
+		typeof s?.l === "string" &&
+		typeof s.e === "number" &&
+		["undefined", "number"].includes(typeof s.i) &&
+		["undefined", "string"].includes(typeof s.m)
+	);
+};
+
 export function createAccess(o: AccessOptions) {
 	const COOKIE = o.cookieName ?? `${o.app}_access`;
-	const { env, isProduction, secureCookies, sessionSecret } = o.config;
+	const { env, isBuilt, isProduction, secureCookies, sessionSecret } = o.config;
 	const directory = o.directory ?? null;
 	const maxAge = o.maxAgeSeconds ?? MAX_AGE;
 
@@ -99,29 +118,45 @@ export function createAccess(o: AccessOptions) {
 			);
 	}
 
-	/**
-	 * Wrong access codes, on /api/access and on the OAuth sign-in page alike (they guess the same
-	 * secret): 20 per address per 10 minutes, 200 per hour from everyone. A refused address is refused
-	 * before its code is even looked at, so the count cannot be used to test guesses.
-	 */
-	const accessCodeFailures = createLimiter({
-		name: "wrong access codes",
-		perKey: 20,
-		windowMs: 10 * 60 * 1000,
-		globalPerHour: 200,
-	});
+	/** When every session of a label was last ended. One per process: the pages and the plugins of a
+	 * built server load their own copy of this module. sessions.server.ts keeps it in the database. */
+	const G = globalThis as typeof globalThis &
+		Record<string, Map<string, number> | undefined>;
+	const ended = (G[`__${COOKIE}_ended`] ??= new Map<string, number>());
+	const endedAt = (label: string) => ended.get(label) ?? 0;
+	const setEnded = (label: string, at: number) =>
+		void ended.set(label, Math.max(at, endedAt(label)));
 
 	/** code -> label, in the order of ACCESS_CODES (none with an account directory) */
 	function codes(): Map<string, string> {
 		const m = new Map<string, string>();
 		if (directory) return m;
 		for (const pair of (
-			env("ACCESS_CODES") ?? (isProduction() ? "" : "dev:dev")
+			env("ACCESS_CODES") ?? (isBuilt() ? "" : "dev:dev")
 		).split(",")) {
 			const [label, code] = pair.split(":").map((x) => x?.trim());
 			if (label && code) m.set(code, label);
 		}
 		return m;
+	}
+
+	/** "label:<when>" of ACCESS_RENEWED */
+	const renewed = (label: string) =>
+		(env("ACCESS_RENEWED") ?? "")
+			.split(",")
+			.find((pair) => pair.startsWith(`${label}:`));
+
+	/**
+	 * What a session or a token of this label is made under: it changes with the code, and when lw says it was
+	 * renewed, which also holds for someone who only signs in with Google. Keyed: it tells nothing of the code.
+	 */
+	function mark(label: string): string {
+		const own = [...codes()].filter(([, l]) => l === label).map(([c]) => c);
+		return crypto
+			.createHmac("sha256", sessionSecret("access"))
+			.update(JSON.stringify([label, own.sort(), renewed(label) ?? null]))
+			.digest("base64url")
+			.slice(0, 16);
 	}
 
 	/** The Google settings in this app's mode (no guest list with an account directory), or null when off. */
@@ -179,22 +214,34 @@ export function createAccess(o: AccessOptions) {
 			);
 	}
 
-	function sign(payload: string) {
+	const DEVICE_COOKIE = `${COOKIE}_device`;
+	/** What the key of a signature is for: the cookie of a device never passes for a session. */
+	const PURPOSE = { [COOKIE]: undefined, [DEVICE_COOKIE]: "device" } as const;
+
+	function sign(name: string, payload: string) {
 		return crypto
-			.createHmac("sha256", sessionSecret())
+			.createHmac("sha256", sessionSecret(PURPOSE[name]))
 			.update(payload)
 			.digest("base64url");
 	}
 
-	/** The Set-Cookie value of a session for `label` (who it is was decided by the caller). */
-	function issueCookie(label: string): string {
+	function signedCookie(name: string, label: string, seconds: number): string {
+		// after the end of the ones before, even on a computer whose clock went back
+		const now = Math.max(Date.now(), endedAt(label) + 1);
 		const payload = Buffer.from(
-			JSON.stringify({ l: label, e: Date.now() + maxAge * 1000 }),
+			JSON.stringify({
+				l: label,
+				e: now + seconds * 1000,
+				i: now,
+				m: mark(label),
+			} satisfies Signed),
 		).toString("base64url");
-		const value = `${payload}.${sign(payload)}`;
 		const secure = secureCookies() ? "; Secure" : "";
-		return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+		return `${name}=${payload}.${sign(name, payload)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secure}`;
 	}
+
+	/** The Set-Cookie value of a session for `label` (who it is was decided by the caller). */
+	const issueCookie = (label: string) => signedCookie(COOKIE, label, maxAge);
 
 	/** The session of the label a code opens, or null for a wrong code. */
 	function issue(code: string): { cookie: string; label: string } | null {
@@ -206,29 +253,37 @@ export function createAccess(o: AccessOptions) {
 	const clearCookie = () =>
 		`${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 
-	/** The access cookie's label and expiry when its signature holds and it has not expired; the label unchecked. */
-	function verifyCookie(cookieHeader: string | null): AccessSession | null {
-		if (!cookieHeader) return null;
-		const raw = cookieHeader
-			.split(";")
+	const valueOf = (cookieHeader: string | null, name: string) =>
+		cookieHeader
+			?.split(";")
 			.map((c) => c.trim())
-			.find((c) => c.startsWith(`${COOKIE}=`))
-			?.slice(COOKIE.length + 1);
+			.find((c) => c.startsWith(`${name}=`))
+			?.slice(name.length + 1);
+
+	/** Label and expiry of a cookie whose signature holds and that nothing has ended: not its time, not a new
+	 * code, not "Sign out everywhere". Whether the label is still someone is for the caller. */
+	function verifyCookie(
+		cookieHeader: string | null,
+		name: string = COOKIE,
+	): AccessSession | null {
+		const raw = valueOf(cookieHeader, name);
 		if (!raw) return null;
 		const [payload, sig] = raw.split(".");
 		if (!payload || !sig) return null;
-		const expected = sign(payload);
+		const expected = sign(name, payload);
 		if (
 			sig.length !== expected.length ||
 			!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))
 		)
 			return null;
 		try {
-			const { l, e } = JSON.parse(
+			const said: unknown = JSON.parse(
 				Buffer.from(payload, "base64url").toString(),
-			) as { l: unknown; e: unknown };
-			if (typeof l !== "string" || typeof e !== "number") return null;
-			if (Date.now() > e) return null;
+			);
+			if (!isSigned(said)) return null;
+			const { l, e, i = e - maxAge * 1000, m } = said;
+			if (Date.now() > e || i <= endedAt(l)) return null;
+			if (m !== undefined && m !== mark(l)) return null;
 			return { label: l, expiresAt: e };
 		} catch {
 			return null;
@@ -260,18 +315,68 @@ export function createAccess(o: AccessOptions) {
 	const requestLabel = (request: Request) =>
 		readAccess(request.headers.get("cookie"))?.label ?? null;
 
+	// ---- wrong codes ----
+
+	/** 20 per address per 10 minutes, the whole home in IPv6. */
+	const wrongCodes = createLimiter({
+		name: "wrong access codes",
+		perKey: 20,
+		windowMs: 10 * 60 * 1000,
+	});
+	/** From every address together, for an app with a short code. */
+	const wrongShortCodes = createLimiter({
+		name: "wrong access codes, on an app with a short one",
+		// they are all one key: the ceiling comes first
+		perKey: 1000,
+		windowMs: 10 * 60 * 1000,
+		globalPerHour: 200,
+	});
+	const hasShortCode = () => weakAccessLabels().length > 0;
+
+	/** The cookie of a device that signed in once: signed out or expired, it is still known. */
+	function knownDevice(request: Request): string | undefined {
+		const cookies = request.headers.get("cookie");
+		return verifyCookie(cookies, DEVICE_COOKIE)
+			? valueOf(cookies, DEVICE_COOKIE)
+			: undefined;
+	}
+	const countedAs = (request: Request) => {
+		const device = knownDevice(request);
+		return device ? `device ${device}` : clientNetwork(request);
+	};
+
+	/**
+	 * Wrong access codes, on /api/access and on the OAuth sign-in page alike: they guess the same secret. Who
+	 * is over the count is refused before the code is even looked at, so it cannot be used to test guesses.
+	 *
+	 * A code of `lw` is one in 2 to the 79: guessing it is hopeless from any number of addresses, so there is
+	 * no ceiling common to everyone, which anyone could reach to keep the person out. A short code, chosen by
+	 * hand, needs one. A device that signed in before is counted alone, so nobody locks it out.
+	 */
+	const accessCodeFailures = {
+		blockedBy(request: Request): "key" | "global" | null {
+			if (wrongCodes.blocked(countedAs(request))) return "key";
+			if (!hasShortCode() || knownDevice(request)) return null;
+			return wrongShortCodes.blockedBy("");
+		},
+		hit(request: Request) {
+			wrongCodes.hit(countedAs(request));
+			if (hasShortCode() && !knownDevice(request)) wrongShortCodes.hit("");
+		},
+		/** forget one (a success), or everything (tests) */
+		clear(request?: Request) {
+			wrongCodes.clear(request && countedAs(request));
+			if (!request) wrongShortCodes.clear();
+		},
+	};
+
 	// ---- /api/access ----
 
 	const answer = jsonResponse;
 
-	/**
-	 * POST /api/access {code}: the cookie for a right code. Wrong codes are counted per client address
-	 * (the one the host's edge saw, see http/rate-limit.ts) and from everyone together; an address over
-	 * its count is refused before its code is looked at, so the limit cannot be used to test guesses.
-	 */
+	/** POST /api/access {code}: the cookie for a right code. */
 	async function accessPost(request: Request) {
-		const ip = clientIp(request);
-		const blocked = accessCodeFailures.blockedBy(ip);
+		const blocked = accessCodeFailures.blockedBy(request);
 		if (blocked)
 			return answer(
 				429,
@@ -288,14 +393,19 @@ export function createAccess(o: AccessOptions) {
 		} catch {}
 		const res = typeof code === "string" && code ? issue(code) : null;
 		if (res) {
-			accessCodeFailures.clear(ip);
-			return answer(
+			accessCodeFailures.clear(request);
+			const ok = answer(
 				200,
 				{ ok: true, label: res.label },
 				{ "set-cookie": res.cookie },
 			);
+			ok.headers.append(
+				"set-cookie",
+				signedCookie(DEVICE_COOKIE, res.label, DEVICE_MAX_AGE),
+			);
+			return ok;
 		}
-		accessCodeFailures.hit(ip);
+		accessCodeFailures.hit(request);
 		return answer(401, { error: "That code doesn’t work." });
 	}
 
@@ -339,12 +449,17 @@ export function createAccess(o: AccessOptions) {
 		accessLabels,
 		codesEnabled,
 		displayName,
+		endedAt,
 		google,
 		googleEnabled,
 		isAccessLabel,
 		isLabel,
 		labelList,
 		labelForCode,
+		mark,
+		/** whether lw said that the code of this label was renewed */
+		isRenewed: (label: string) => renewed(label) !== undefined,
+		setEnded,
 		weakAccessLabels,
 		warnWeakAccessCodes,
 		issueCookie,

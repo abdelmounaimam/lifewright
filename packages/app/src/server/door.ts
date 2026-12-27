@@ -6,7 +6,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 import {
-	clientIp,
+	clientNetwork,
 	createLimiter,
 	jsonResponse,
 } from "@lifewright/platform/http";
@@ -21,7 +21,6 @@ export function createDoor(expected: () => string | undefined): Door {
 		name: "wrong computer tokens",
 		perKey: 20,
 		windowMs: 10 * 60_000,
-		globalPerHour: 200,
 	});
 	return (request) => {
 		const token = expected();
@@ -30,7 +29,7 @@ export function createDoor(expected: () => string | undefined): Door {
 			/^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "") ?? [];
 		// before the count of failures: nobody can lock the owner out
 		if (timingSafeEqual(digest(given), digest(token))) return null;
-		const from = clientIp(request);
+		const from = clientNetwork(request);
 		if (failures.blocked(from))
 			return jsonResponse(429, { error: "Too many tries." });
 		failures.hit(from);

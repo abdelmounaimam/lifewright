@@ -42,6 +42,7 @@ export function winRules(c: Ctx): Nudge[] {
 		const nw = c.balances.netWorth(today);
 		// only the month it turns positive: never once a closed month already ended above zero
 		const firstTime =
+			!c.written &&
 			nw > 0 &&
 			c.cal.months
 				.filter((x) => x.end < c.current.start)

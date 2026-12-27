@@ -25,6 +25,7 @@ import { weekday } from "./dates";
 import type { BudgetMonth } from "./months";
 import { dueBetween } from "./recurring";
 import { ratio } from "./util";
+import { writtenMonth } from "./written";
 
 /** The pots safe to spend keeps whole (its "provisions and giving" line): money taken from them is
  * already outside safe to spend. Defined with the move rule (budget.ts), which they also follow. */
@@ -301,7 +302,9 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 		const daysLeft = Math.max(1, daysBetween(today, nextPayday));
 		const salaryPending = !m.payday && m.expected && c.cal.paydays.length > 0;
 
-		const main = c.balances.mainNow();
+		// without a bank: the month's money, from what was told and written
+		const told = c.written ? writtenMonth(c) : null;
+		const main = told ? told.main : c.balances.mainNow();
 		const salaryLine = salaryPending && today <= addDays(m.start, 5);
 		const salary = salaryLine ? plan.expectedNetCents : 0;
 		// while the pay is awaited, what is due with it this month (paid leave in the last pay) counts too
@@ -309,11 +312,13 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 			? pendingExpected(c, m.start, m.end).filter((e) => e.direction === "in")
 			: [];
 		const expectedIn = incoming.reduce((sum, e) => sum + e.amountCents, 0);
-		const fixed = dueBetween(c.recurring, m.start, today, m.end)
-			.filter(
-				(x) => x.item.envelope && envelopeKind(x.item.envelope) === "fixed",
-			)
-			.reduce((sum, x) => sum + x.cents, 0);
+		const fixed = told
+			? told.fixed
+			: dueBetween(c.recurring, m.start, today, m.end)
+					.filter(
+						(x) => x.item.envelope && envelopeKind(x.item.envelope) === "fixed",
+					)
+					.reduce((sum, x) => sum + x.cents, 0);
 		const savings = Math.max(0, plan.savingsTargetCents - t.saved);
 		const { reserve: debt, beyondPlan } = loanReserve(c);
 		// provisions keep their whole pot (carry-over included): it sits in the main account
@@ -340,7 +345,8 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 					.reduce((sum, e) => sum + e.amountCents, 0) -
 					exceptionalSplit(c).planLeft,
 			);
-		const buffer = s.settings.bufferCents;
+		// the cushion stays on an account: without one, the month starts with the pay and nothing under it
+		const buffer = told ? 0 : s.settings.bufferCents;
 
 		// priority order for money beyond the plan: first level, loan's schedule, safety fund
 		const target = firstLevelTarget(c);
@@ -374,12 +380,14 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 		const exceptional = exceptionalIn - exc.loan;
 
 		const spendingPockets = c.balances.spendingPocketsNow();
-		const breakdown: { label: string; amountCents: Cents }[] = [
-			{
-				label: "Main account balance (after pending)",
-				amountCents: main - spendingPockets,
-			},
-		];
+		const breakdown: { label: string; amountCents: Cents }[] = told
+			? [...told.lines]
+			: [
+					{
+						label: "Main account balance (after pending)",
+						amountCents: main - spendingPockets,
+					},
+				];
 		if (spendingPockets)
 			breakdown.push({
 				label: "Spending pockets (bills paid from the main account)",
@@ -393,8 +401,15 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 				amountCents: expectedIn,
 			});
 		breakdown.push(
-			{ label: "Fixed charges still to come", amountCents: -fixed },
-			{ label: "Savings transfer still to make", amountCents: -savings },
+			...(told?.fixedLines ?? [
+				{ label: "Fixed charges still to come", amountCents: -fixed },
+			]),
+			{
+				label: told
+					? "To set aside, in the plan"
+					: "Savings transfer still to make",
+				amountCents: -savings,
+			},
 			{
 				label: beyondPlan
 					? `Repayment to ${c.loan} still to make (the schedule)`
@@ -402,8 +417,11 @@ export function safeToSpend(c: Ctx): SafeToSpend {
 				amountCents: -debt,
 			},
 			{
-				label: "Provisions and giving kept (carry-over included)",
-				amountCents: -provisions,
+				label: told
+					? "Kept for family, the unexpected and giving, in the plan"
+					: "Provisions and giving kept (carry-over included)",
+				// what the pots brought from earlier months is in neither line: it was never this month's
+				amountCents: (told?.carry ?? 0) - provisions,
 			},
 		);
 		for (const e of late)

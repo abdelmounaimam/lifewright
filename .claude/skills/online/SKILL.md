@@ -60,6 +60,7 @@ Prove it: ask them to say one thing to Claude on the phone that writes in an app
 | an app changed, or an answer in the profile | `pnpm lw deploy <id>`. An answer alone takes a minute, without building again |
 | a new version does not start | nothing is broken: the one before still runs. The command says why |
 | a key of an app | `pnpm lw keys <id>`, then `pnpm lw deploy <id>` |
+| "I lost my phone", or someone knows the code | `pnpm lw code --new`, then `pnpm lw deploy <ids>` with the ids it says, a minute for each. Until that is done the lost phone still opens what is online, so ask for the deploy in the same breath. If they hold another device that is signed in, they can start there: Settings, Sign out everywhere, in each app. Afterwards: the new code on each device, notifications on again, Claude connected again (step 5), and its connectors removed on claude.ai if the account of the phone was open there |
 | they changed computer | clone their private copy, `pnpm install`, `railway login`: the codes and the rest come back by themselves |
 | the command says that the app online holds rows this computer does not have | stop. Look at both with the person (the file it names, and the app here). `--replace` erases what is online: only on their clear word |
 | they want to leave Railway | the steps below |

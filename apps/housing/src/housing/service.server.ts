@@ -79,6 +79,7 @@ import {
 	type Me,
 	pairKey,
 	rootOf,
+	searchFrom,
 	searchOf,
 	type VisitRecord,
 } from "./rows.server";
@@ -1051,8 +1052,16 @@ export function housingOf(
 		// ---- the search and the file ----
 
 		async saveSearch(change: SearchPatch) {
-			const input = named(change);
 			const had = await searchOf(me);
+			const input = named(change);
+			// the point is the one of the place before: a distance from there would be wrong
+			if (
+				input.dailyPlace !== undefined &&
+				input.dailyPlace !== had.dailyPlace &&
+				input.dailyLat === undefined &&
+				input.dailyLng === undefined
+			)
+				Object.assign(input, { dailyLat: null, dailyLng: null });
 			const next = searchSchema.parse({ ...had, ...input });
 			await db
 				.insert(search)
@@ -1193,5 +1202,20 @@ function byTime(
 ) {
 	return `${a.day ?? ""}${a.time ?? ""}`.localeCompare(
 		`${b.day ?? ""}${b.time ?? ""}`,
+	);
+}
+
+/** They told their assistant something else: it goes over what Settings had, and nothing else does. */
+export async function answersChanged(me: Me, was: Me["answers"]) {
+	const [saved] = await me.db
+		.select({ owner: search.owner })
+		.from(search)
+		.where(eq(search.owner, me.owner));
+	// nothing saved in the app: the answers are read as they are
+	if (!saved) return;
+	await housingOf(me).saveSearch(
+		Object.fromEntries(
+			Object.entries(searchFrom(me.answers)).filter(([key]) => key in was),
+		),
 	);
 }

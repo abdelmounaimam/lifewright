@@ -15,7 +15,7 @@ import type { Back, FoundOffer, JobsService } from "#/jobs/contract";
 
 import { server } from "./app.server";
 import { computer, type Given } from "./computer.server";
-import { firstCompanies, jobsOf } from "./jobs.server";
+import { answersChanged, firstCompanies, jobsOf } from "./jobs.server";
 import { messageFor } from "./notify.server";
 
 after(server.closeDb);
@@ -910,6 +910,39 @@ describe("companies and settings", () => {
 		assert.deepEqual([now.silenceDays, now.work], [40, ["lead"]]);
 		await setup({ silenceDays: 20 }).setSearch(was);
 		assert.equal((await setup({ silenceDays: 33 }).search()).silenceDays, 33);
+	});
+
+	test("what they tell their assistant later goes over Settings, and only that", async () => {
+		const me = await server.as("pia");
+		const said = (answers: object) => ({
+			...me,
+			answers: { ...me.answers, ...answers },
+		});
+		const first = { places: ["Leeds"], companies: ["Northwind", "Oakline"] };
+		await firstCompanies(said(first));
+		await jobsOf(said(first)).setSearch({
+			places: ["Leeds", "York"],
+			silenceDays: 40,
+		});
+		const [northwind] = await jobsOf(me).companies();
+		await jobsOf(me).unfollow(northwind.id);
+
+		const now = said({
+			places: ["Bristol"],
+			companies: [...first.companies, "Tallow"],
+		});
+		await answersChanged(now, first);
+		const s = await jobsOf(now).search();
+		assert.deepEqual([s.places, s.silenceDays], [["Bristol"], 40]);
+		assert.deepEqual(
+			(await jobsOf(now).companies()).map((c) => [c.name, c.followed]),
+			[
+				["Northwind", false],
+				["Oakline", true],
+				["Tallow", true],
+			],
+			"the one they stopped following does not come back",
+		);
 	});
 });
 

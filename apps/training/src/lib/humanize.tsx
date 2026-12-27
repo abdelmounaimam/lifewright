@@ -65,16 +65,3 @@ export function useCanHover() {
 	}, []);
 	return can;
 }
-
-/** Apple keyboards show ⌘ and ⇧ (read after mount, so server and client render the same first). */
-export function useIsApple() {
-	const [apple, setApple] = useState(false);
-	useEffect(
-		() =>
-			setApple(
-				/Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent),
-			),
-		[],
-	);
-	return apple;
-}

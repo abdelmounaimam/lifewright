@@ -11,6 +11,8 @@ import { financeOf } from "#/server/finance/service.server";
 import { SAMPLE_ARGS } from "./tools/fake-service";
 
 after(server.closeDb);
+// the demo: every tool has something to answer
+process.env.BANK_PROVIDER ??= "mock";
 
 test("get_status answers with a healthy database and the bank's state", async () => {
 	const c = await connectTools(server, "alex");
@@ -49,7 +51,7 @@ async function heard(owner: string) {
 test("no loan, no zakat, no vouchers, no rule against interest: not a word of them anywhere", async () => {
 	const { names, given, answers } = await heard("alex");
 	assert.ok(!names.includes("get_zakat"));
-	assert.equal(names.length, 13);
+	assert.equal(names.length, 15);
 	// the one rule everybody gets
 	const rule = "Never push a loan, a credit nor a named product.";
 	assert.ok(given.includes(rule));

@@ -26,6 +26,7 @@ import { leftOut } from "./left-out";
 import type { BudgetMonth } from "./months";
 import { moveContext, safeToSpend } from "./safe-to-spend";
 import { ratio } from "./util";
+import { sourceOf } from "./written";
 
 /** Uncategorised or unsure, and never confirmed by the person. */
 export function needsReview(tx: TxRow): boolean {
@@ -169,9 +170,11 @@ export function explain(
 	if (total <= 0)
 		return {
 			lines: [
-				d.isCurrent
-					? "Every envelope is on pace for the plan."
-					: "Every envelope stayed within plan.",
+				c.written
+					? "Nothing that was written goes over the plan."
+					: d.isCurrent
+						? "Every envelope is on pace for the plan."
+						: "Every envelope stayed within plan.",
 			],
 			untrusted: [],
 		};
@@ -221,6 +224,7 @@ export function monthView(c: Ctx, key?: MonthKey): MonthView {
 			envelope: e.envelope,
 		}));
 	return {
+		source: sourceOf(c.s),
 		month: m.key,
 		start: m.start,
 		end: m.end,

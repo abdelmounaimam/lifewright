@@ -11,6 +11,7 @@
   },
   "scripts": {
     "lw": "node tools/lw/lw.ts",
+    "prepare": "node -e \"import('./tools/lw/on-install.ts').catch(() => {})\"",
     "check": "vp check",
     "fix": "vp check --fix",
     "typecheck": "tsc --noEmit -p . && vp run -r --concurrency-limit 4 typecheck",

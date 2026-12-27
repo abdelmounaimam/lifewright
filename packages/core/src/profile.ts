@@ -48,7 +48,7 @@ export const unitsSchema = z.strictObject({
 const placeShape = {
 	/** what the assistant speaks and writes with them, as a BCP 47 tag: "en", "fr", "pt-BR" */
 	language: z.string().refine(isLocale, "not a language tag"),
-	/** how numbers and dates are written: "en-GB", "fr-FR" */
+	/** how numbers are written, the order of a date and the clock, never the words: "en-GB", "fr-FR" */
 	locale: z.string().refine(isLocale, "not a locale tag"),
 	timeZone: z.string().refine(isTimeZone, "not a time zone"),
 	/** ISO 3166, two letters */

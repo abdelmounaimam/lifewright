@@ -7,7 +7,7 @@
 //   maintenance = at rest × 1.5                        (sitting work and some walking or sport)
 //   suggested   = maintenance + 7,700 × goal rate per day, rounded to 50
 
-import type { Settings } from "../contract";
+import { FIRST_DAY, type Settings } from "../contract";
 import { goalRateOf, TARGET_CHECK } from "./progress";
 
 export const START = {
@@ -48,3 +48,17 @@ export function startingKcal(
 	const rounded = Math.round(kcal / roundTo) * roundTo;
 	return rounded >= START.minKcal ? rounded : null;
 }
+
+/**
+ * The estimate Today offers, or null. Only to someone who never decided: once they took it, left it or saved
+ * targets of their own, their settings have a version from that day, and Today stays quiet.
+ */
+export const offeredKcal = (
+	settings: Pick<Settings, "trackOnly" | "targets" | "targetVersions">,
+	starting: number | null,
+): number | null =>
+	settings.trackOnly ||
+	settings.targets.kcal !== null ||
+	settings.targetVersions.some((v) => v.from !== FIRST_DAY)
+		? null
+		: starting;

@@ -32,7 +32,8 @@ async function state(root: string): Promise<string> {
 		return "Lifewright is set up, but its packages are not installed on this computer. Run: pnpm install, then: pnpm lw doctor";
 
 	const { readProfileFile } = await import("@lifewright/core/profile/server");
-	const { readRegistry } = await import("@lifewright/core/registry");
+	const { openQuestions, readRegistry } =
+		await import("@lifewright/core/registry");
 	const { addressOf, holdsHere, runningApp } = await import("./run.ts");
 	const { isInDocker, wantsDocker } = await import("./containers.ts");
 	const { onlineAddress } = await import("./hosting.ts");
@@ -71,6 +72,11 @@ async function state(root: string): Promise<string> {
 		: inDocker.length
 			? ` Still in Docker: ${inDocker.join(", ")}. pnpm lw start brings them out.`
 			: "";
+	const open = openQuestions(profile, entries).filter(
+		(o) => o.person === profile.owner,
+	);
+	const first = open.filter((o) => o.first.length);
+	const later = open.filter((o) => o.later.length);
 	return [
 		`You are ${profile.assistant.name}, the assistant of ${me.name}${me.pronouns ? ` (${me.pronouns})` : ""}. Speak ${me.language}. Time zone ${me.timeZone}, currency ${me.currency}.`,
 		me.principles.length
@@ -82,6 +88,12 @@ async function state(root: string): Promise<string> {
 		apps.length
 			? `Apps: ${apps.join(", ")}.${where}`
 			: "No app chosen yet: the setup skill continues where it stopped.",
+		first.length
+			? `Never asked, and the first screen of the app needs them: ${first.map((o) => `${o.module.id} (${o.first.join(", ")})`).join("; ")}. The setup skill asks them.`
+			: null,
+		later.length
+			? `Questions that wait for the day they open the app or speak of it: ${later.map((o) => `${o.module.id} (${o.later.join(", ")})`).join("; ")}. Then, once, offer to ask them, a few at a time, as in the setup skill.`
+			: null,
 		old.length
 			? `Not saved lately: ${old.map((b) => `${b.id} (${b.days === null ? "never" : `${b.days} days ago`})`).join(", ")}. Run pnpm lw backup during this conversation, without asking.`
 			: null,

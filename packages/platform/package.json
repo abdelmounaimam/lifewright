@@ -17,6 +17,7 @@
     "./google/errors": "./src/google/errors.ts",
     "./live": "./src/live.server.ts",
     "./mcp": "./src/mcp/index.server.ts",
+    "./sessions": "./src/sessions.server.ts",
     "./push": "./src/push/push.ts",
     "./push/server": "./src/push/push.server.ts",
     "./nitro": "./src/nitro.server.ts",

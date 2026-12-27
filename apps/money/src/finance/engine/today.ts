@@ -3,6 +3,7 @@
 import { addDays } from "@lifewright/app/dates";
 
 import { isDerivedPocket } from "#/bank/pockets";
+import { isWritten } from "#/bank/written";
 
 import type { Metric, StatusLevel, TodayView } from "../contract";
 import { emergencyMonths, essentialMonthly } from "./budget";
@@ -19,10 +20,92 @@ import {
 	safeToSpend,
 	upcoming,
 } from "./safe-to-spend";
+import { sourceOf } from "./written";
 
 const STALE_MS = 12 * 3_600_000;
 
+/** Without a bank: what was written, what the plan keeps, and the loan they told. */
+function writtenStars(c: Ctx): Metric[] {
+	const m = c.current;
+	const t = c.ledger.monthUpTo(m, c.s.today);
+	const spent = t.spend + t.exceptionalOut;
+	const { savingsTargetCents: target } = c.plan(m.key);
+	const { count } = writtenIn(c);
+	return [
+		{
+			id: "spent_written",
+			label: "Spent this month",
+			valueCents: spent,
+			display: c.say.whole(spent),
+			status: "neutral",
+			detail: count
+				? `What you wrote since ${c.say.dayAround(m.start, c.s.today)}. What is not written is not counted.`
+				: "Nothing is written yet this month.",
+		},
+		{
+			id: "to_set_aside",
+			label: "To set aside",
+			valueCents: target,
+			display: c.say.whole(target),
+			status: "neutral",
+			detail: `What your plan keeps each month${t.saved > 0 ? `, ${c.say.money(t.saved)} written so far` : ""}.`,
+		},
+	];
+}
+
+/** The lines of the month that came from no bank. */
+function writtenIn(c: Ctx): TodayView["written"] {
+	const days = c.ledger
+		.month(c.current)
+		.entries.filter((e) => e.tx && isWritten(e.tx))
+		.map((e) => e.day)
+		.sort();
+	return {
+		count: days.length,
+		lastDay: days.at(-1) ?? null,
+		never: !c.s.transactions.some(isWritten),
+		today: c.s.transactions
+			.filter((t) => isWritten(t) && t.bookingDate === c.s.today)
+			.map((t) => ({
+				id: t.id,
+				merchant: t.merchant,
+				description: t.description,
+				amountCents: t.amountCents,
+				bookingDate: t.bookingDate,
+				category: t.category,
+			})),
+	};
+}
+
+/** What is still owed on the loan; null without one, or once it is paid back. */
+function debtStar(c: Ctx): Metric | null {
+	const debt = debtView(c);
+	if (!debt || debt.leftCents <= 0) return null;
+	const firstPlan = [...c.s.settings.loan.plan].map((p) => p.month).sort()[0];
+	return {
+		id: "debt_left",
+		label: `Debt to ${c.loan}`,
+		valueCents: debt.leftCents,
+		value: debt.progress,
+		display: c.say.whole(debt.leftCents),
+		status: debt.status,
+		// the same payoff month as the debt view and the goal row (debtPayoff)
+		detail:
+			debt.status === "neutral" && firstPlan
+				? `${c.say.pct(debt.progress)} repaid, the schedule starts in ${c.say.monthName(firstPlan)}${debt.projectedPayoffMonth ? `, clear in ${c.say.monthName(debt.projectedPayoffMonth)}` : ""}`
+				: `${c.say.pct(debt.progress)} repaid${
+						debt.projectedPayoffMonth
+							? debt.payoffBasis === "plan"
+								? `, on plan to be clear in ${c.say.monthName(debt.projectedPayoffMonth)}`
+								: `, clear around ${c.say.monthName(debt.projectedPayoffMonth)} at this pace`
+							: ""
+					}`,
+	};
+}
+
 export function stars(c: Ctx): Metric[] {
+	const owed = debtStar(c);
+	if (c.written) return owed ? [...writtenStars(c), owed] : writtenStars(c);
 	const m = c.current;
 	const n = monthNumbers(c, m);
 	// the rate counts regular pay and consumption only: say so when a one-off landed this month
@@ -69,32 +152,7 @@ export function stars(c: Ctx): Metric[] {
 				? `${c.say.money(bal)} counted: ${unsetPocketsText} found in the main account's moves without a role yet (Settings)`
 				: `${c.say.money(bal)} set aside, ${c.say.money(essentialMonthly(c))} of essentials a month`,
 	};
-	const debt = debtView(c);
-	const firstPlan = [...c.s.settings.loan.plan].map((p) => p.month).sort()[0];
-	if (debt && debt.leftCents > 0)
-		return [
-			rate,
-			emergency,
-			{
-				id: "debt_left",
-				label: `Debt to ${c.loan}`,
-				valueCents: debt.leftCents,
-				value: debt.progress,
-				display: c.say.whole(debt.leftCents),
-				status: debt.status,
-				// the same payoff month as the debt view and the goal row (debtPayoff)
-				detail:
-					debt.status === "neutral" && firstPlan
-						? `${c.say.pct(debt.progress)} repaid, the schedule starts in ${c.say.monthName(firstPlan)}${debt.projectedPayoffMonth ? `, clear in ${c.say.monthName(debt.projectedPayoffMonth)}` : ""}`
-						: `${c.say.pct(debt.progress)} repaid${
-								debt.projectedPayoffMonth
-									? debt.payoffBasis === "plan"
-										? `, on plan to be clear in ${c.say.monthName(debt.projectedPayoffMonth)}`
-										: `, clear around ${c.say.monthName(debt.projectedPayoffMonth)} at this pace`
-									: ""
-							}`,
-			},
-		];
+	if (owed) return [rate, emergency, owed];
 	// read at the last month end, not today (a payday would inflate it): closingNetWorth, as the history
 	const closes = pastMonths(c, 2);
 	const nw = closes[0]
@@ -129,19 +187,42 @@ export function stars(c: Ctx): Metric[] {
 export function todayView(c: Ctx): TodayView {
 	const s = c.s;
 	const sts = safeToSpend(c);
+	const source = sourceOf(s);
+	// no bank and no pay: there is no figure, not a zero
+	const needsPay = c.written && c.plan(c.current.key).expectedNetCents <= 0;
 	const stale =
-		!s.lastSyncAt || Date.parse(s.now) - Date.parse(s.lastSyncAt) > STALE_MS;
+		source !== "written" &&
+		(!s.lastSyncAt || Date.parse(s.now) - Date.parse(s.lastSyncAt) > STALE_MS);
 	return {
 		month: c.current.key,
 		monthStart: c.current.start,
 		nextPayday: sts.nextPayday,
 		daysLeft: sts.daysLeft,
-		safeToSpend: { ...sts.safe, short: isShort(sts) },
-		stars: stars(c),
+		safeToSpend: needsPay
+			? {
+					periodCents: 0,
+					perDayCents: 0,
+					weekCents: 0,
+					paceCents: 0,
+					status: "neutral",
+					breakdown: [],
+					short: false,
+				}
+			: { ...sts.safe, short: isShort(sts) },
+		stars: needsPay ? [] : stars(c),
 		nudges: pickForToday(allNudges(c)),
 		upcoming: upcoming(c),
 		freshness: { lastSyncAt: s.lastSyncAt, consent: s.consent, stale },
-		isDemo: s.provider === "mock",
+		isDemo: source === "demo",
+		source,
+		needsPay,
+		written: writtenIn(c),
+		told: {
+			payCents: c.plan(c.current.key).expectedNetCents,
+			homeCents:
+				c.plan(c.current.key).lines.find((l) => l.envelope === "housing")
+					?.amountCents ?? 0,
+		},
 		leftOut: leftOut(s, c.current.start, s.today, true),
 	};
 }

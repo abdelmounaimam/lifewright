@@ -1,0 +1,11 @@
+<!-- The logo, and every icon made from it: a hanger, on a 32 by 32 grid, in currentColor. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <path
+    d="M13 9a3 3 0 1 1 4.5 2.6c-.9.5-1.5 1.2-1.5 2.2v1L27 22.2a1 1 0 0 1-.6 1.8H5.6a1 1 0 0 1-.6-1.8L16 14.8"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="square"
+    stroke-linejoin="miter"
+  />
+</svg>

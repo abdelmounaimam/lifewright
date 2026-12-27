@@ -121,6 +121,11 @@ export async function searchOf({ db, owner, answers }: Me): Promise<Search> {
 		const { owner: _, ...saved } = row;
 		return saved;
 	}
+	return searchFrom(answers);
+}
+
+/** The search as they answered it at setup. */
+export function searchFrom(answers: Me["answers"]): Search {
 	const s = searchSchema.shape;
 	const list = (answer: unknown) => s.places.catch([]).parse(answer);
 	return {

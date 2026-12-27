@@ -83,7 +83,7 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 
 	const { readProfileFile, ProfileError } =
 		await import("@lifewright/core/profile/server");
-	const { readRegistry, profileProblems } =
+	const { openQuestions, readRegistry, profileProblems } =
 		await import("@lifewright/core/registry");
 	const { dockerProblem, needsDocker } = await import("./containers.ts");
 	const { entries, problems } = readRegistry(root);
@@ -99,6 +99,7 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 	}
 
 	if (isDeveloper(root)) return checks;
+	const { backupProblem } = await import("./backup.ts");
 	try {
 		const profile = readProfileFile(root);
 		checks.push({
@@ -114,6 +115,17 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 					ok: false,
 					fix: "The profile lists it but this copy does not have it. Remove it from the profile, or update Lifewright.",
 				});
+			for (const { module: m } of entries) {
+				const problem = profile.modules.includes(m.id)
+					? backupProblem(m.id, root)
+					: null;
+				if (problem)
+					checks.push({
+						what: `The backup of ${m.name}`,
+						ok: false,
+						fix: problem,
+					});
+			}
 			for (const { module: m } of entries)
 				if (profile.modules.includes(m.id))
 					for (const name of missingKeys(m, root))
@@ -122,6 +134,25 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 							ok: false,
 							fix: `Run: pnpm lw keys ${m.id}. A page opens where the person types it.`,
 						});
+			for (const { person, module: m, first, later } of openQuestions(
+				profile,
+				entries,
+			)) {
+				if (first.length)
+					checks.push({
+						what: `Questions of ${m.name} (${m.id}) for its first screen, ${person}`,
+						ok: false,
+						optional: true,
+						fix: `Not asked yet: ${first.join(", ")}. Ask them before the app is opened: the setup skill.`,
+					});
+				if (later.length)
+					checks.push({
+						what: `Questions of ${m.name} (${m.id}) that can wait, ${person}`,
+						ok: false,
+						optional: true,
+						fix: `Not asked yet: ${later.join(", ")}. The app works without them. Ask them when the person opens it: the setup skill.`,
+					});
+			}
 			for (const a of answers)
 				checks.push({
 					what: `Answer "${a.id}" of ${a.module}, ${a.person}`,

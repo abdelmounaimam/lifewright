@@ -10,6 +10,7 @@ import {
 	answerProblems,
 	type Module,
 	moduleSchema,
+	notAsked,
 	OWN_PREFIX,
 	PORTS,
 } from "./module.ts";
@@ -149,4 +150,33 @@ export function profileProblems(
 			);
 		}),
 	};
+}
+
+export type OpenQuestions = {
+	person: string;
+	module: Module;
+	/** the ids of the questions nobody asked yet: those of before the first screen, and those that wait */
+	first: string[];
+	later: string[];
+};
+
+/** What was never asked, for each person and each of their modules. "I don't know" was asked. */
+export function openQuestions(
+	profile: Profile,
+	entries: Entry[],
+): OpenQuestions[] {
+	return entries
+		.filter((e) => profile.modules.includes(e.module.id))
+		.flatMap(({ module: m }) =>
+			usersOf(profile, m.id).map((person) => {
+				const open = notAsked(m, profile.people[person].modules[m.id] ?? {});
+				return {
+					person,
+					module: m,
+					first: open.first.map((q) => q.id),
+					later: open.later.map((q) => q.id),
+				};
+			}),
+		)
+		.filter((o) => o.first.length + o.later.length > 0);
 }

@@ -36,12 +36,13 @@ Worth looking for with everyone:
 
 ## 5. The loop
 - **In:** the bank's own lines, read only. They type almost nothing: the aim is fewer than five lines a week to sort, and each correction becomes a rule.
+- **In, without a bank** (the first day of nearly everybody, a bank needs the app online): the pay, its day and the home they told, then what they write, say to their assistant, or give as a file their bank lets them download. That is enough for today's figure. What only a bank knows has no figure, and every answer says what it counts.
 - **Decision:** at the shop, "can I?". Once a month, five minutes: one thing to change.
 - **What it says:** a fact with its number, one precise move, and until when. "Eating out is at 140 % with nine days left. Nothing delivered until Monday."
 - **Proof:** the transfer of pay day left, and the plan and the account say the same thing.
 
 ## 6. What it is made of
-- An outside service that reads the bank, read only: nobody types their expenses for a year.
+- An outside service that reads the bank, read only, or a file of the bank given once a month: nobody types their expenses for a year.
 - Screens: one number for today, three behind it.
 - Tools for the assistant: "can I afford it?" is asked in a shop, in words.
 - The person's rules inside the calculations and in the connector's instructions: they must hold everywhere, not only when the assistant remembers them.
@@ -51,6 +52,8 @@ Worth looking for with everyone:
 - *Every line must be sorted.* Rules learn from each correction, and a small part may stay unsorted.
 - *A red page all month.* Three messages at most, each with a way to repair. The past is never red.
 - *Ten charts.* Four numbers.
+- *An invented figure beside a real one.* Nobody can trust the rest after that. The demo is only for who looks around, on a copy that belongs to nobody.
+- *One payment counted twice*, written by hand then sent by the bank. The pairs are shown, and they choose.
 - *The bank stopped answering and nobody saw it.* The age of the data is always on the screen.
 - *Transfers between their own accounts counted as spending.* They are matched before anything is added up.
 - *The text of a bank line is written by strangers.* It is shown, never obeyed.

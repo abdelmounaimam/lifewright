@@ -41,13 +41,14 @@ import { glueNumbers, type MoneyFormat } from "#/lib/money";
 import { useShown } from "#/lib/shown";
 import { useFormat } from "#/lib/use-format";
 
-import { Freshness } from "../freshness";
+import { Freshness, FromWritten } from "../freshness";
 import { StatusLine } from "../goals/goal-sheet";
 import { NudgeRow } from "../nudge-card";
 import { Money, STATUS_WORD } from "../ui";
 import { AffordSheet } from "./afford-sheet";
 import { BreakdownSheet } from "./breakdown-sheet";
 import { NudgeSheet, nudgeChanges } from "./nudge-sheet";
+import { StartCard, WrittenToday } from "./written-cards";
 
 function heroStatus(status: TodayView["safeToSpend"]["status"]) {
 	if (status === "good") return "In rhythm";
@@ -291,6 +292,7 @@ const starName = (m: Metric, loan: string | null) =>
  *  opened by a tap, and every wider screen keep the full one). */
 const STAR_SHORT: Record<string, string> = {
 	emergency_months: "Emergency",
+	spent_written: "Spent",
 	// "To Sam" is the monthly payment app wide: the strip's balance is what is still owed
 	debt_left: "Still owed",
 };
@@ -318,6 +320,8 @@ const STAR_LINK: Record<
 	{ to: "/month" | "/goals" | "/review"; hash: string; label: string }
 > = {
 	savings_rate: { to: "/month", hash: "flow", label: "See the month’s flow" },
+	spent_written: { to: "/month", hash: "flow", label: "See the month’s flow" },
+	to_set_aside: { to: "/goals", hash: "goals", label: "See your goals" },
 	emergency_months: { to: "/goals", hash: "goals", label: "See your goals" },
 	debt_left: { to: "/goals", hash: "debt", label: "See the debt" },
 	net_worth: { to: "/review", hash: "history", label: "See the history" },
@@ -586,8 +590,13 @@ export function TodayScreen({
 	const [nudge, setNudge] = useState<Nudge | null>(null);
 	const [nudgeOpen, setNudgeOpen] = useState(false);
 	const day = today ?? addDays(view.nextPayday, -view.daysLeft);
+	const written = view.source === "written";
+	// an answer kept on the device by an older version has no lines of today
+	const linesOfToday = view.written?.today ?? [];
 	const noData =
-		!view.freshness.lastSyncAt && view.safeToSpend.breakdown.length === 0;
+		!written &&
+		!view.freshness.lastSyncAt &&
+		view.safeToSpend.breakdown.length === 0;
 	const openNudge = (n: Nudge) => {
 		setNudge(n);
 		setNudgeOpen(true);
@@ -597,23 +606,30 @@ export function TodayScreen({
 	const short = view.safeToSpend.periodCents < 0;
 	// short: the hero carries the shortfall's move, so "Worth a look" does not say it twice
 	const heroNudge = short ? shortfallNudge : null;
-	const nudges = view.nudges.filter((n) => n !== heroNudge).slice(0, 3);
+	const nudges = view.nudges
+		// the first card already asks for the pay
+		.filter((n) => n !== heroNudge && !(view.needsPay && n.rule === "S1"))
+		.slice(0, 3);
 
 	return (
 		<>
 			<PageHeader
 				title="Today"
 				description={
-					<Freshness
-						lastSyncAt={view.freshness.lastSyncAt}
-						consent={view.freshness.consent}
-						stale={view.freshness.stale}
-						isDemo={view.isDemo}
-					/>
+					written ? (
+						<FromWritten written={view.written} />
+					) : (
+						<Freshness
+							lastSyncAt={view.freshness.lastSyncAt}
+							consent={view.freshness.consent}
+							stale={view.freshness.stale}
+							isDemo={view.isDemo}
+						/>
+					)
 				}
 			/>
 			<PageBody className="gap-4 lg:gap-4">
-				{noData ? (
+				{written && view.needsPay ? null : noData ? (
 					<EmptyState
 						icon={CalendarClockIcon}
 						title="Waiting for your first sync"
@@ -640,7 +656,8 @@ export function TodayScreen({
 							aria-label="Your markers"
 							className={cn(
 								SURFACE,
-								"grid grid-cols-3 divide-x divide-border overflow-hidden lg:flex lg:h-full lg:flex-col lg:divide-x-0 lg:divide-y",
+								view.stars.length === 2 ? "grid-cols-2" : "grid-cols-3",
+								"grid divide-x divide-border overflow-hidden lg:flex lg:h-full lg:flex-col lg:divide-x-0 lg:divide-y",
 							)}
 						>
 							{view.stars.slice(0, 3).map((m) => (
@@ -656,6 +673,13 @@ export function TodayScreen({
 						</section>
 					</div>
 				)}
+
+				{/* until there is a pay and a line, the ways in */}
+				{written && (view.needsPay || view.written.never) ? (
+					<StartCard view={view} />
+				) : written || linesOfToday.length ? (
+					<WrittenToday lines={linesOfToday} />
+				) : null}
 
 				{/* the top row's columns, so the cards' edges line up across both rows */}
 				<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">

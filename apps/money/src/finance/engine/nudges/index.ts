@@ -4,6 +4,7 @@
 
 import type { Nudge, StatusLevel } from "../../contract";
 import type { Ctx } from "../context";
+import { twiceRule } from "../twice";
 import { categoryRules } from "./categories";
 import { faithRules } from "./faith";
 import { debtRules } from "./goals";
@@ -19,6 +20,12 @@ const SEVERITY: Record<StatusLevel, number> = {
 	neutral: 4,
 };
 
+/** Without a bank, the rules that hold on what was told and written. The others speak of a balance, of a
+ * transfer nobody would see, or praise a month that is only partly written. */
+const WRITTEN_RULES = new Set(
+	"S1 R2 R3 R4 R5 C1 C2 C3 C4 C5 E2 E3 E4 E5 E6 E7 F1 W2 W3 W8".split(" "),
+);
+
 export function allNudges(c: Ctx): Nudge[] {
 	return c.cached("nudges", () => {
 		const dismissed = new Set(
@@ -30,6 +37,7 @@ export function allNudges(c: Ctx): Nudge[] {
 			bigSpendRule,
 			categoryRules,
 			overdueRules,
+			twiceRule,
 			savingsRules,
 			debtRules,
 			faithRules,
@@ -37,7 +45,12 @@ export function allNudges(c: Ctx): Nudge[] {
 		];
 		for (const rule of rules)
 			for (const x of rule(c))
-				if (!dismissed.has(x.key) && !byKey.has(x.key)) byKey.set(x.key, x);
+				if (
+					!dismissed.has(x.key) &&
+					!byKey.has(x.key) &&
+					(!c.written || WRITTEN_RULES.has(x.rule))
+				)
+					byKey.set(x.key, x);
 		return [...byKey.values()].sort(
 			(a, b) =>
 				SEVERITY[a.status] - SEVERITY[b.status] ||

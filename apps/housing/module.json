@@ -37,6 +37,7 @@
       "id": "furnished",
       "ask": "Do you want it furnished?",
       "why": "A home that is the other way says so.",
+      "later": true,
       "type": "choice",
       "options": [
         { "value": "yes", "label": "Furnished" },
@@ -53,20 +54,23 @@
     },
     {
       "id": "dailyPlace",
-      "ask": "Where do you go every day: an office, a school, someone you look after?",
-      "why": "Each home shows how far it is from there.",
+      "ask": "Where do you go every day: an office, a school, someone you look after? The street or the name of the place, and the town.",
+      "why": "Each home whose own place is known shows how far it is from there, in a straight line. Your assistant looks up the point on the map with you: without it, no distance shows.",
+      "later": true,
       "type": "text"
     },
     {
       "id": "mustHave",
       "ask": "What will you not live without? One or two words each: a lift, a balcony, a bath.",
       "why": "Each home shows which of these it has, which it does not, and which nobody said.",
+      "later": true,
       "type": "list"
     },
     {
       "id": "giveUpFirst",
       "ask": "When nothing fits, what would you give up first?",
       "why": "A home that misses only this is still shown as close to what you asked.",
+      "later": true,
       "type": "choice",
       "options": [
         { "value": "rent", "label": "The rent: I would pay a little more" },

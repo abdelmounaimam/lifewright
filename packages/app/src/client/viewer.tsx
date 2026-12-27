@@ -9,7 +9,8 @@ const ViewerContext = createContext<Viewer>(NOBODY);
 export const ViewerProvider = ViewerContext.Provider;
 
 /**
- * Their locale, time zone, currency, units and label. Format every date and amount with it:
+ * Their locale, time zone, currency, units and label. Format every amount with it, and every day with
+ * `formatDay` of /dates, which writes English words:
  *
  *   const { locale, currency } = useViewer();
  *   new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount)

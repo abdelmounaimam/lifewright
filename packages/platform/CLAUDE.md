@@ -10,6 +10,7 @@ The package is consumed as source: no build. The head comment of each file expla
 | `src/env.server.ts` | `defineEnv` (zod): the platform's variables plus the app's, parsed at each read, all checked at boot | `@lifewright/platform/env` |
 | `src/config.server.ts` | `createConfig`: public address (`baseUrl`), signing key (`sessionSecret`), production or `vite dev` | `/config` |
 | `src/access.server.ts` | `createAccess`: `ACCESS_CODES`, the signed `<app>_access` cookie, the `/api/access` handlers, the limit on wrong codes; or an account directory | `/access` |
+| `src/sessions.server.ts` | `createSessions`: the end of every access of one person (sign out everywhere, a new code), kept in app_meta | `/sessions` |
 | `src/http/` | security headers and CSP, body limits, compression, rate limiters, same origin check, the gate and errors of server functions | `/http` |
 | `src/same-site-path.ts` | `sameSitePath`: a redirect stays on this site | `/same-site-path` |
 | `src/db/` | `createDatabase` (Postgres or PGlite), the migration runner (`migrate.ts`), `createMeta` (app_meta), published views (`defineView`, `readPublishedView`), backup and restore (`backup.server.ts`), the purge of unknown owners | `/db` |
@@ -43,7 +44,9 @@ These files are the contract, whether the app writes them or a package above thi
 - **The owner comes from the session or the token, never from the client.**
 - **A new platform variable** is declared in `platformEnvShape` with its type and default; a rule across variables goes in `platformRules`. An error names the variable, never its value. The lint refuses `process.env` anywhere else. `APP_TZ` has no default here: the app decides.
 - **No `any`**: `Db<S>` is typed by the app's schema.
-- **A limit protects every door**: 20 wrong codes per address in 10 minutes, 30 Google attempts, 240 MCP calls per label in 10 minutes. Bodies are capped (server functions 64 KB, MCP 256 KB, forms 16 KB, the rest 1 MB unless `createBodyLimits` says otherwise). A new door gets its own `createLimiter`.
+- **What a code opened ends with it.** Cookies and tokens carry the mark of the code they were made under (`access.mark`). `ACCESS_RENEWED` (`label:<when>`, written by `pnpm lw code --new`) changes the mark for someone who only signs in with Google. `sessions.ready()` is awaited before the first request that says who it is.
+- **A built server has no code and no key of its own.** `dev:dev` and the known signing key exist under `vite dev` and in tests only (`isBuilt`); without `SESSION_SECRET` and `ACCESS_CODES` it does not start. It listens on 127.0.0.1 unless `HOST` says otherwise, as the Dockerfile does.
+- **A limit protects every door**: 20 wrong codes per network in 10 minutes (an IPv4 address, or a /64 of IPv6: `networkOf`), and no ceiling common to everybody, which would let a stranger close the door for the person. Only a code shorter than 16 characters has one, 200 an hour, and a device that signed in once is not behind it. 30 Google attempts, 240 MCP calls per label in 10 minutes. Bodies are capped (server functions 64 KB, MCP 256 KB, forms 16 KB, the rest 1 MB unless `createBodyLimits` says otherwise). A new door gets its own `createLimiter`.
 - A change here changes every app at once: run the tests of each one.
 
 ## Database
@@ -80,6 +83,8 @@ After a refusal, back up the database, find out whose tables they are, then move
 `writeBackup` gives the content of the app's schema as text, `restoreBackup` puts one back in its place: the same file for Postgres and PGlite, whole or not at all. The head of `src/db/backup.server.ts` describes the format.
 - The schema is made again from the app's migrations, never from the file: a migration that shipped is never edited nor removed, or the older backups cannot come back.
 - A backup of an older version is brought up to date by the later migrations, which then run on real rows.
+- `inPlace` names a table that is neither in the text nor copied: the bytes of the files, which arrived before. It leaves the schema while that is made again, then comes back. `check` refuses the whole restore when something is missing.
+- A restore takes every table before it touches one, and lets go to start again when someone is writing: they finish first.
 - The role of the database must be allowed to set `session_replication_role` (it is on Railway and in PGlite).
 
 ## Google sign-in

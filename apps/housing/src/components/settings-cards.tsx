@@ -54,7 +54,7 @@ const SEARCH: readonly FieldSpec[] = [
 		label: "You would give up first",
 		kind: "choice",
 		options: [
-			{ value: "", label: "Nothing" },
+			{ value: "", label: "Unsure" },
 			{ value: "rent", label: "Rent" },
 			{ value: "surface", label: "Surface" },
 			{ value: "distance", label: "Distance" },

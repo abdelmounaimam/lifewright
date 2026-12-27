@@ -202,3 +202,30 @@ for (const where of PLACES) {
 		assert.equal(await backup(d), said);
 	});
 }
+
+test(
+	"someone who writes in two tables while a restore passes finishes first",
+	{ skip: !POSTGRES && "needs TEST_POSTGRES_URL" },
+	async () => {
+		const d = await open("postgres");
+		const text = await writeBackup(d, { app: "garden" });
+		const restore = () =>
+			restoreBackup(d, text, { app: "garden", migrations: FIRST });
+		// whatever the order of the restore is, one of the two is the wrong one
+		for (const [one, other] of [
+			["plants", "sessions"],
+			["sessions", "plants"],
+		]) {
+			let restored: Promise<unknown> | undefined;
+			await d.runner.transaction(async (tx) => {
+				await tx.exec(`LOCK TABLE ${one} IN ROW EXCLUSIVE MODE`);
+				restored = restore();
+				await new Promise((done) => setTimeout(done, 100));
+				await tx.exec(`LOCK TABLE ${other} IN ROW EXCLUSIVE MODE`);
+				// longer than Postgres waits before it looks for a deadlock
+				await new Promise((done) => setTimeout(done, 1200));
+			});
+			await restored;
+		}
+	},
+);

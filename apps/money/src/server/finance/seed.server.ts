@@ -118,14 +118,29 @@ async function restart(
 	to: StartFacts,
 	today: string,
 ) {
-	const { db, owner } = me;
-	const now = new Date();
-	const settings = await loadSettings(me);
+	await saveSettings(me, moved(await loadSettings(me), from, to, today));
+	await restartPlans(me, from, to, today);
+	await restartGoals(me, from, to, today);
+}
+
+export const saveSettings = ({ db, owner }: Me, value: Settings) =>
+	db
+		.update(finSettings)
+		.set({ value, updatedAt: new Date() })
+		.where(eq(finSettings.owner, owner));
+
+/** The settings that come from the pay, on another one: what was set by hand stays. */
+export function moved(
+	settings: Settings,
+	from: StartFacts,
+	to: StartFacts,
+	today: string,
+): Settings {
 	const was = startingSettings(from, today);
 	const is = startingSettings(to, today);
 	const keep = <T>(value: T, old: T, next: T) =>
 		same(value, old) ? next : value;
-	const value: Settings = {
+	return {
 		...settings,
 		payday: keep(settings.payday, was.payday, is.payday),
 		bufferCents: keep(settings.bufferCents, was.bufferCents, is.bufferCents),
@@ -140,22 +155,27 @@ async function restart(
 			is.emergencyLevels,
 		),
 	};
-	await db
-		.update(finSettings)
-		.set({ value, updatedAt: now })
-		.where(eq(finSettings.owner, owner));
+}
 
-	const amounts = (p: {
-		lines: unknown;
-		savingsTargetCents: number;
-		debtTargetCents: number;
-		expectedNetCents: number;
-	}) => [
-		(p.lines as PlanLine[]).map((l) => [l.envelope, l.amountCents]),
-		p.savingsTargetCents,
-		p.debtTargetCents,
-		p.expectedNetCents,
-	];
+/** What two versions of a plan are compared on. */
+export const amountsIn = (p: {
+	lines: unknown;
+	savingsTargetCents: number;
+	debtTargetCents: number;
+	expectedNetCents: number;
+}) => [
+	(p.lines as PlanLine[]).map((l) => [l.envelope, l.amountCents]),
+	p.savingsTargetCents,
+	p.debtTargetCents,
+	p.expectedNetCents,
+];
+
+async function restartPlans(
+	{ db, owner }: Me,
+	from: StartFacts,
+	to: StartFacts,
+	today: string,
+) {
 	const rows = await db
 		.select()
 		.from(finPlanVersions)
@@ -164,7 +184,7 @@ async function restart(
 	for (const old of startingPlans(from, today)) {
 		const row = rows.find((r) => r.id === old.id);
 		const plan = next.find((p) => p.id === old.id);
-		if (!row || !plan || !same(amounts(row), amounts(old))) continue;
+		if (!row || !plan || !same(amountsIn(row), amountsIn(old))) continue;
 		await db
 			.update(finPlanVersions)
 			.set({
@@ -177,7 +197,15 @@ async function restart(
 				and(eq(finPlanVersions.owner, owner), eq(finPlanVersions.id, row.id)),
 			);
 	}
+}
 
+/** The goals of the start on `to`, those nobody touched. */
+export async function restartGoals(
+	{ db, owner }: Me,
+	from: StartFacts,
+	to: StartFacts,
+	today: string,
+) {
 	const goals = await db
 		.select()
 		.from(finGoals)
@@ -197,6 +225,7 @@ async function restart(
 			await db
 				.update(finGoals)
 				.set({
+					name: g.name,
 					targetCents: g.targetCents,
 					targetDay: g.targetDay,
 					priority: g.priority,
@@ -270,6 +299,37 @@ export async function adoptPay(me: Me, today: string): Promise<boolean> {
 				known.payRule === "last_business_day" && pay.day !== null
 					? pay.day
 					: known.payRule,
+		},
+		today,
+	);
+	return true;
+}
+
+/** The first pay somebody says in an app that knew none: the whole plan is made from it, as at setup, so
+ * what is left to spend is true at once. False when there is a plan already, or when they give one. */
+export async function startFromPay(
+	me: Me,
+	said: { payCents?: number; lines?: PlanLine[] },
+	today: string,
+): Promise<boolean> {
+	const home = said.lines?.find((l) => l.envelope === "housing");
+	if (!said.payCents || (said.lines?.length ?? 0) > (home ? 1 : 0))
+		return false;
+	const plans = await me.db
+		.select({ net: finPlanVersions.expectedNetCents })
+		.from(finPlanVersions)
+		.where(eq(finPlanVersions.owner, me.owner));
+	if (plans.some((p) => p.net > 0)) return false;
+	const { payday } = await loadSettings(me);
+	// the pay day they may have set since
+	const known = { ...startFactsOf(me), payRule: payday.rule };
+	await restart(
+		me,
+		known,
+		{
+			...known,
+			payCents: said.payCents,
+			housingCents: home?.amountCents ?? known.housingCents,
 		},
 		today,
 	);

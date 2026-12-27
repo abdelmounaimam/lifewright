@@ -13,7 +13,7 @@ The package is consumed as source: no build. The file name is the import path (`
 | `src/styles.css` | ui-sdk's CSS layer, the theme, the package's Tailwind sources | `/styles.css` |
 | `src/shell.css` | measures and surfaces of the frame (`--tabbar-space`, `--sidebar-w`, `glass`, `veil`, `pressable`) | `/shell.css`, right after Tailwind |
 | `src/keyboard.ts` | `watchKeyboard`: the phone's keyboard in `--vv-top`, `--vv-h` and `data-keyboard` (the `kb:` variant) | `/keyboard` |
-| `src/hooks.ts` | `useMedia`, `useDesktop`, `useLast` (what was shown, while its sheet slides away), `useContentHeight` | `/hooks` |
+| `src/hooks.ts` | `useMedia`, `useDesktop`, `useIsApple`, `useLast` (what was shown, while its sheet slides away), `useContentHeight` | `/hooks` |
 | `src/agent-bridge.ts` | ui-sdk's agent bridge (`window.agent`, WebMCP) | `/agent-bridge` |
 | `vite.ts` | `uiOptimizeDeps`, for an app's `vite.config.ts` | `/vite` |
 | `src/**/*.spec.tsx`, `src/test/setup.ts` | the tests | none |
@@ -35,7 +35,7 @@ Search here first; the head of each file says how to use it.
 - **Tabs**: `screen-tabs` (the views of a screen, kept in the address), `nav-tabs` (tabs that are pages), `tabs` (the views of one block).
 - **Over the page**: `responsive-sheet` (a drawer from the bottom on a phone, a panel on the right from 1024 px; `dirty` asks before closing; a form inside it gives its button with `SheetFoot` and says `useUnsaved` when something typed would be lost, with nothing to hand down), `sheet-skeleton`, `dialog`, `alert-dialog`, `dropdown-menu`, `tooltip`, `hover-card`, `command`, `sonner` (`toast`, `Toaster`).
 - **Data**: `data-table` (sort, search, facets, pages), `chart` (`ChartContainer` and recharts' parts, colours from `--chart-1` to `--chart-5`), `meter` (a measure in a known range), `progress` (work moving forward), `steps` (how many reached each named step, and the part of the one before), `figure-map` (a drawing whose regions are real buttons), `pace-meter` (what is used of a plan, with where the pace leads), `figure` (a number with its name), `status-pill` (a state in a word, an icon and its colour; `StatusDot`, and `STATUS` for a drawing of its own), `badge` (a plain fact), `kbd`.
-- **Blocks**: `page` (`PageBody`, `Grid`, `MainAside`, `Section`), `card`, `rows` (`RowsCard`, `RowList`, `OpenRow`, `RowTile`: the lists of every screen), `well` (`Well`, `Part`, `Line`: what a sheet is made of inside), `disclosure` (a title that opens), `alert` (`caution` and `negative` are a note in the page), `empty-state`, `skeleton`, `spinner`, `separator`, `collapsible`, `scroll-area`, `aspect-ratio`, `carousel`, `message-scroller` (a conversation that follows its end), `google-logo`.
+- **Blocks**: `page` (`PageBody`, `Grid`, `MainAside`, `Section`), `card`, `rows` (`RowsCard`, `RowList`, `OpenRow`, `RowTile`: the lists of every screen), `well` (`Well`, `Part`, `Line`: what a sheet is made of inside), `disclosure` (a title that opens), `alert` (`caution` and `negative` are a note in the page), `empty-state`, `skeleton`, `spinner`, `separator`, `collapsible`, `scroll-area`, `aspect-ratio`, `carousel`, `message-scroller` (a conversation that follows its end), `message` (one turn of it), `composer` (its message box; `ComposerProvider` holds the text), `google-logo`.
 - **Frame**: `app-shell`, `page-header`, `page-skeleton`, `app-router`, `section-prefetch`, `live-refresh`.
 
 ## The frame
@@ -62,7 +62,7 @@ A tap on a tab shows the next page at once: its content when it is loaded, its s
 
 ## Rules
 - **Nothing that belongs to one app**: no app name, route, storage key or product text.
-- **No data access and no network call**: a component receives everything through its props. The frame's session check, prefetch and live stream use only the addresses the app gives.
+- **No data access and no network call**: a component receives everything through its props. The frame's prefetch and live stream use only the addresses the app gives.
 - **Every control has an accessible name**: visible text, a label or `aria-label`. Screen readers, the agent bridge and the interaction scripts find it by that name. A destructive action carries `data-agent-confirm="what it does"`.
 - Colours, radii and type come from the theme (`bg-primary`, `rounded-lg`, `text-meta`), never from a literal value.
 - A change of exports, props or classes reaches every app: check each one that uses the component.

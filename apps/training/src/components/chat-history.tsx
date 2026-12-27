@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { short } from "#/components/gym/dates";
+import { moment, short } from "#/components/gym/dates";
 import { Group, LIST } from "#/components/gym/group";
 import { dayAt } from "#/gym/measure";
 import { getBook } from "#/gym/store";
@@ -316,7 +316,7 @@ function Row({
 				</span>
 				<time
 					dateTime={new Date(t.updatedAt).toISOString()}
-					title={new Date(t.updatedAt).toLocaleString()}
+					title={moment(t.updatedAt)}
 					className="shrink-0 text-muted-foreground text-xs tabular-nums"
 				>
 					{ago(t.updatedAt, now)}

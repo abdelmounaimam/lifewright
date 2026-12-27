@@ -149,6 +149,9 @@ export function goalStatus(c: Ctx, g: Goal): GoalStatus {
 	else status = "alert";
 	const out: GoalStatus = {
 		goal: g,
+		...(c.written && g.kind !== "debt" && g.manualCents === 0
+			? { savedUnknown: true }
+			: {}),
 		currentCents: current,
 		progress: clamp(ratio(current, g.targetCents), 0, 1),
 		// on the plan: no monthly amount (the text names the payoff month)

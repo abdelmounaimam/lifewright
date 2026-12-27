@@ -1,6 +1,7 @@
 // Small hooks that a component and a screen both need.
 //
 //   useMedia("(min-width: 80rem)")   a media query as state; `useDesktop()` is the shell's `lg:`
+//   useIsApple()                     which signs a keyboard hint shows
 //   useLast(open)                    what was shown, while its sheet slides away
 //   useContentHeight()               a box that grows and shrinks smoothly with its content
 
@@ -25,6 +26,16 @@ export function useMedia(query: string): boolean {
 
 /** The desktop layout, from 1024 px (Tailwind's `lg`). */
 export const useDesktop = () => useMedia("(min-width: 64rem)");
+
+/** Apple keyboards show ⌘ and ⇧. False on the server and while hydrating, then the real answer. */
+export const useIsApple = () =>
+	useSyncExternalStore(
+		noChange,
+		() =>
+			/Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent),
+		() => false,
+	);
+const noChange = () => () => {};
 
 /** The value, or the last one there was once it is null: a sheet keeps its content while it slides
  * away. */

@@ -32,6 +32,7 @@ import { SettingsCard, SettingsRow } from "./card";
 import { ConnectorCard } from "./connector-card";
 import { NotificationKindsCard } from "./notification-kinds-card";
 import { NotificationsCard } from "./notifications-card";
+import { SignOutEverywhere } from "./sign-out-everywhere";
 import { UnsavedProvider } from "./unsaved";
 import { UpdatesCard } from "./updates-card";
 
@@ -125,6 +126,7 @@ function AccountCard({ around }: { around?: AroundSignOut }) {
 					</Button>
 				}
 			/>
+			<SignOutEverywhere />
 		</SettingsCard>
 	);
 }

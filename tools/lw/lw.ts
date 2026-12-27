@@ -11,6 +11,7 @@ import { parseArgs } from "node:util";
 import type { Profile } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
 
+import { guardAnyway } from "./guard.ts";
 import { installed, Refusal, ROOT } from "./shell.ts";
 
 const HELP = `pnpm lw <command>
@@ -18,19 +19,25 @@ const HELP = `pnpm lw <command>
   status                 what this copy is: said to the assistant when a conversation starts
   doctor                 what is ready, what is not, and how to fix it
   modules [--json]       the modules, what each one needs and asks
+  modules <id>           one of them: its questions, those that can wait marked "later", what it needs
   profile check          whether profile/profile.json is right
   start [id...]          start the chosen apps on this computer (all of them by default)
                          [--docker: in Docker from now on] [--no-docker: without it from now on].
                          What the apps hold goes with them, and every other command stays the same
                          [--empty: what an app held is lost, and the person starts it again with nothing]
+                         [--without-lost: some pictures of its backup are lost, and the person, asked, wants
+                         the rest without them]
   stop [id...]           stop them
   code                   the code to sign in to the apps
+  code --new [person]    a phone is lost, or someone knows the code: another one, and everything the one
+                         before opened is closed, in every app (the owner, if nobody is named)
   deploy [id...]         put the chosen apps on the internet, or send their new version there.
                          What they hold here goes with them [--project <name>] [--workspace <name>]
                          [--replace: this computer is right, whatever the internet has]
   backup [id...]         save what the apps hold in backups/, keep it in git, send it to the private copy
   restore <id> [--from <day in git or file>] --yes
                          put a backup back in an app (the last one by default)
+                         [--without-lost: as for start, once the person said so]
   update [--yes]         what is new in Lifewright; with --yes, brings it in and starts the apps again
   work <id>              what an app needs from this computer: reads its sources, judges, sends to the app
                          [--dry: nothing is sent] [--again: judges again what is on disk]
@@ -96,6 +103,19 @@ async function sameSecrets() {
 const cameAlong = (id: string, moved: { rows: number; kept: string | null }) =>
 	`  what it held came with it: ${moved.rows} rows, compared one by one. What it was before is kept (${moved.kept}). What belongs to one server is asked again: Claude (claude mcp login ${id}), notifications, a bank`;
 
+/** Pictures that nothing has any more: said loudly, and the command does not end well, unless the person said
+ * to go on without them. */
+async function sayLost(id: string, missing: Set<string>, agreed = false) {
+	if (!missing.size) return;
+	const { lostInWords } = await import("./files.ts");
+	say(`WARNING: ${lostInWords(id, missing)}`);
+	if (!agreed) process.exitCode = 1;
+}
+
+/** "2 of sam, 1 of kim". */
+const perPerson = (owners: Map<string, number>) =>
+	[...owners].map(([who, n]) => `${n} of ${who}`).join(", ");
+
 /** The apps that are not in the profile any more hold something too: it goes with the rest, or it is said
  * where it stays. */
 async function moveOthers(chosen: Entry[], profile: Profile) {
@@ -126,6 +146,7 @@ async function moveOthers(chosen: Entry[], profile: Profile) {
 			`${entry.module.name}, which is not in the profile any more: ${wasOpen ? addressOf((await startApp(entry, profile)).port) : "it stays stopped"}`,
 		);
 		say(cameAlong(id, moved));
+		await sayLost(id, moved.missing);
 	}
 }
 
@@ -149,11 +170,21 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 	},
 
 	async modules(args) {
-		const { values } = parseArgs({
+		const { values, positionals } = parseArgs({
 			args,
+			allowPositionals: true,
 			options: { json: { type: "boolean" } },
 		});
 		const { registry } = await profileAndModules();
+		const [id] = positionals;
+		if (id) {
+			const one = registry.entries.find((e) => e.module.id === id);
+			if (!one)
+				throw new Refusal(
+					`There is no module "${id}". pnpm lw modules lists them.`,
+				);
+			return say(JSON.stringify(one, null, 2));
+		}
 		if (values.json) say(JSON.stringify(registry, null, 2));
 		else {
 			for (const { module: m, path } of registry.entries)
@@ -187,11 +218,19 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 			args,
 			allowPositionals: true,
 			allowNegative: true,
-			options: { docker: { type: "boolean" }, empty: { type: "boolean" } },
+			options: {
+				docker: { type: "boolean" },
+				empty: { type: "boolean" },
+				"without-lost": { type: "boolean" },
+			},
 		});
-		const { docker, empty } = values;
+		const { docker, empty, "without-lost": withoutLost } = values;
 		if (empty && !positionals.length)
 			throw new Refusal("Name the app that starts again with nothing.");
+		if (withoutLost && !positionals.length)
+			throw new Refusal(
+				"Name the app that goes on without its lost pictures: the person is asked for each.",
+			);
 		if (docker !== undefined && positionals.length)
 			throw new Refusal(
 				"Docker holds all their apps or none: pnpm lw start --docker, or --no-docker, without a name.",
@@ -213,19 +252,26 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 				);
 				continue;
 			}
-			const moved = await moveToChosen(entry, profile, ROOT, { empty });
-			const { port, already, missing, back } = await startHere(
+			const moved = await moveToChosen(entry, profile, ROOT, {
+				empty,
+				withoutLost,
+			});
+			const { port, already, missing, back, lost } = await startHere(
 				entry,
 				profile,
 				ROOT,
-				{ empty },
+				{ empty, withoutLost },
 			);
 			say(
 				`${entry.module.name}: ${addressOf(port)}${already ? " (was already running)" : ""}`,
 			);
-			if (moved) say(cameAlong(entry.module.id, moved));
+			if (moved) {
+				say(cameAlong(entry.module.id, moved));
+				await sayLost(entry.module.id, moved.missing, withoutLost);
+			}
 			if (back)
 				say(`  it had no data on this computer: its backup of ${back} is back`);
+			await sayLost(entry.module.id, lost, withoutLost);
 			if (missing.length)
 				say(
 					`  it still needs ${missing.join(", ")}: pnpm lw keys ${entry.module.id}`,
@@ -266,10 +312,12 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 			say,
 		})) {
 			say(`${entry.module.name}: ${url}`);
-			if (moved !== null)
+			if (moved) {
 				say(
-					`  what it held here is there now (${moved} rows, compared one by one), and this computer does not run it any more`,
+					`  what it held here is there now (${moved.rows} rows, compared one by one), and this computer does not run it any more`,
 				);
+				await sayLost(entry.module.id, moved.missing);
+			}
 		}
 		say(
 			"Where the apps are is in profile/hosting.json: commit it. The sign in code is the same: pnpm lw code",
@@ -284,9 +332,26 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		});
 		const { profile, apps } = await chosenApps(positionals);
 		await sameSecrets();
-		const { backup, keepBackups } = await import("./backup.ts");
-		for (const { id, rows } of await backup(apps, profile, values))
-			say(`${id}: ${rows} rows saved in backups/${id}.ndjson`);
+		const { backupAndKeep } = await import("./backup.ts");
+		const { saved, kept } = await backupAndKeep(apps, profile, values);
+		for (const { id, rows, files, missing, waits } of saved) {
+			if (waits) {
+				say(
+					`${id}: nothing to save. It holds nothing on this computer yet, and its backup (${rows} rows, ${files} pictures) stays as it is: pnpm lw start ${id} brings it back`,
+				);
+				if (missing.size) {
+					say(
+						`WARNING: ${missing.size} of those pictures ${missing.size === 1 ? "is" : "are"} lost: pnpm lw doctor says what to do`,
+					);
+					process.exitCode = 1;
+				}
+				continue;
+			}
+			say(
+				`${id}: ${rows} rows saved in backups/${id}.ndjson${files ? `, ${files} pictures in backups/${id}.files` : ""}`,
+			);
+			await sayLost(id, missing);
+		}
 		say(
 			{
 				sent: "Kept in git and sent to their private copy.",
@@ -294,7 +359,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 				nothing: "Nothing new to keep.",
 				apart:
 					"On this computer only: the person asked to leave backups out of git.",
-			}[keepBackups()],
+			}[kept],
 		);
 	},
 
@@ -302,28 +367,48 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		const { values, positionals } = parseArgs({
 			args,
 			allowPositionals: true,
-			options: { from: { type: "string" }, yes: { type: "boolean" } },
+			options: {
+				from: { type: "string" },
+				yes: { type: "boolean" },
+				"without-lost": { type: "boolean" },
+			},
 		});
 		const [id] = positionals;
 		if (!id) throw new Refusal("Usage: pnpm lw restore <id> --yes");
 		const { profile, apps } = await chosenApps([id]);
 		if (!apps[0]) throw new Refusal(`"${id}" has no app to restore.`);
-		const { findBackup, restore, rowsOf, whenOf } = await import("./backup.ts");
+		const { erasedSince, findBackup, restore, rowsOf, whenOf } =
+			await import("./backup.ts");
 		const text = findBackup(id, values.from);
 		const at = whenOf(text);
+		const again = erasedSince(id, text);
 		if (!values.yes)
 			throw new Refusal(
-				`This replaces everything "${id}" holds, for everyone who uses it, with its backup of ${at} (${rowsOf(text)} rows). Ask the person, then add --yes.`,
+				`This replaces everything "${id}" holds, for everyone who uses it, with its backup of ${at} (${rowsOf(text)} rows).${again.size ? ` It brings back photos that were erased for good since that day (${perPerson(again)}): say it to them.` : ""} Ask the person, then add --yes.`,
 			);
 		await sameSecrets();
-		const { kept, before, rows, resend } = await restore(
+		const { kept, missing, lost, erased, before, rows, resend } = await restore(
 			apps[0],
 			profile,
 			text,
+			values.from,
+			ROOT,
+			{ withoutLost: values["without-lost"] },
 		);
 		say(
 			`${id}: ${rows} rows are back, as on ${at}. What it held a moment ago (${before} rows) is in ${kept}: pnpm lw restore ${id} --from ${kept} --yes brings it back.`,
 		);
+		await sayLost(id, lost, true);
+		if (missing.size) {
+			say(
+				`What it held a moment ago was not whole, and ${kept} is not either:`,
+			);
+			await sayLost(id, missing);
+		}
+		if (erased.size)
+			say(
+				`WARNING: photos that were erased for good since that day are back: ${perPerson(erased)}. Tell them now. To make them gone again, they are erased in ${id} as the first time, then pnpm lw backup ${id} takes them out of the copies on this computer.`,
+			);
 		if (resend)
 			say(
 				`What its work on this computer found since that day is not in it any more: pnpm lw work ${id} sends back what is still on show${apps[0].module.worker?.judge ? `, and pnpm lw work ${id} --again everything that was judged` : ""}. A request that was done since that day waits again: ask the person before doing one.`,
@@ -351,14 +436,16 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		await sameSecrets();
 		const { onlineAddress } = await import("./hosting.ts");
 		const { runningApp } = await import("./run.ts");
-		const { backup, keepBackups } = await import("./backup.ts");
+		const { backupAndKeep } = await import("./backup.ts");
 		const ids = apps.map((e) => e.module.id);
 		const online = ids.filter((id) => onlineAddress(id));
 		const here = ids.filter((id) => runningApp(id));
 		// the stopped ones too: the new version changes their tables the next time they start
-		for (const { id, rows } of await backup(apps, profile))
-			say(`${id}: ${rows} rows saved`);
-		keepBackups();
+		const { saved } = await backupAndKeep(apps, profile);
+		for (const { id, rows, missing, waits } of saved) {
+			say(`${id}: ${rows} rows ${waits ? "in its backup" : "saved"}`);
+			await sayLost(id, missing);
+		}
 		update(news, { here, online }, say);
 		say(`This copy is now at ${news.target}.`);
 	},
@@ -426,14 +513,22 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		);
 	},
 
-	async code() {
-		const { profile } = await profileAndModules();
+	async code(args) {
+		const { values, positionals } = parseArgs({
+			args,
+			allowPositionals: true,
+			options: { new: { type: "boolean" } },
+		});
+		const { profile, registry } = await profileAndModules();
 		if (!profile) throw new Refusal("No profile yet.");
 		await sameSecrets();
+		const { renew, sayBehind } = await import("./new-code.ts");
+		if (values.new) return renew(positionals[0], profile, registry, say);
 		const { secretsFor } = await import("./secrets.ts");
 		const { codes } = secretsFor(Object.keys(profile.people), []);
 		for (const [label, person] of Object.entries(profile.people))
 			say(`${person.name}: ${codes[label]}`);
+		sayBehind(say);
 	},
 
 	async new(args) {
@@ -489,9 +584,10 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 			args,
 			options: { history: { type: "boolean" } },
 		});
-		const { scanFiles, scanHistory } = await import("./scan.ts");
+		const { lookedFor, readTerms, scanFiles, scanHistory } =
+			await import("./scan.ts");
 		const found = [...scanFiles(), ...(values.history ? scanHistory() : [])];
-		if (!found.length) return say("Nothing private found.");
+		if (!found.length) return say(lookedFor(readTerms()));
 		for (const f of found)
 			say(`${f.where}${f.line ? `:${f.line}` : ""}  ${f.kind}`);
 		throw new Refusal(
@@ -506,6 +602,9 @@ if (!command) {
 	say(HELP);
 	if (!["help", "--help", "-h"].includes(name)) process.exitCode = 1;
 } else {
+	// these two put the guard in place too, and say it in their own words
+	const guard = ["status", "doctor"].includes(name) ? null : guardAnyway();
+	if (guard) console.error(guard);
 	try {
 		await command(args);
 	} catch (e) {

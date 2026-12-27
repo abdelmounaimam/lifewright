@@ -162,11 +162,14 @@ export function reviewView(c: Ctx, key?: MonthKey): ReviewView {
 		? `, ${vs(t.debtRepaid, plan.debtTargetCents)} to ${c.loan}`
 		: "";
 	const moved = `Moved: ${vs(t.saved, plan.savingsTargetCents)} to savings${toLender}.`;
-	const sentence =
-		(kept >= 0
-			? `${word}: ${c.say.money(kept)} not spent (${c.say.pct(n.rate)} of income), emergency fund at ${c.say.months(emMonths)}.`
-			: `${word}: spending passed income by ${c.say.money(-kept)}, emergency fund at ${c.say.months(emMonths)}.`) +
-		` ${moved}`;
+	// without a bank: what was written of the month, no fund and nothing to judge
+	const wrote = `Written this month: ${c.say.money(n.spent)} spent, for ${c.say.money(n.income)} of pay. What is not written is not counted.`;
+	const sentence = c.written
+		? wrote
+		: (kept >= 0
+				? `${word}: ${c.say.money(kept)} not spent (${c.say.pct(n.rate)} of income), emergency fund at ${c.say.months(emMonths)}.`
+				: `${word}: spending passed income by ${c.say.money(-kept)}, emergency fund at ${c.say.months(emMonths)}.`) +
+			` ${moved}`;
 	const hourly = s.settings.hourlyRateCents;
 	const questions = envs
 		.filter((e) => envelopeKind(e.envelope) === "flexible")
@@ -183,7 +186,12 @@ export function reviewView(c: Ctx, key?: MonthKey): ReviewView {
 		}));
 	const flex = envs.filter((e) => FLEXIBLE.includes(e.envelope));
 	let win: string | null = null;
-	if (flex.length && flex.every((e) => e.spentCents <= e.planCents))
+	if (c.written)
+		win =
+			t.debtRepaid > 0
+				? `${c.say.money(t.debtRepaid)} repaid to ${c.loan}.`
+				: null;
+	else if (flex.length && flex.every((e) => e.spentCents <= e.planCents))
 		win = "Every flexible envelope held.";
 	else if (plan.savingsTargetCents > 0 && t.saved >= plan.savingsTargetCents)
 		win = `${c.say.money(t.saved)} moved to savings, on plan.`;
@@ -247,7 +255,9 @@ export function reviewView(c: Ctx, key?: MonthKey): ReviewView {
 			: `spending ${say.whole(-kept)} above the income`;
 	const worstLine = worst
 		? ` Furthest over plan: ${worst.label}, ${say.whole(worst.spentCents)} for ${say.whole(worst.kind === "provision" ? worst.availableCents : worst.planCents)} planned.`
-		: " Every envelope held.";
+		: c.written
+			? ""
+			: " Every envelope held.";
 	const exceptional =
 		t.exceptionalIn > 0
 			? ` Exceptional income counted apart: ${say.whole(t.exceptionalIn)}.`
@@ -260,12 +270,16 @@ export function reviewView(c: Ctx, key?: MonthKey): ReviewView {
 		: ["", ""];
 	const progressLine =
 		`## ${say.shortDay(addDays(m.end, 1))} ${addDays(m.end, 1).slice(0, 4)}: review of ${say.monthName(m.key)}\n\n` +
-		`${word}: ${keptLine}. Moved: ${of(t.saved, plan.savingsTargetCents)} to savings${repaid}. ` +
-		`Emergency fund at ${say.whole(em)} (${say.months(emMonths)})${owed}, net worth ${say.signedWhole(closingNetWorth(c, m))}.` +
+		(c.written
+			? `${wrote} Moved: ${of(t.saved, plan.savingsTargetCents)} to savings${repaid}${owed}.`
+			: `${word}: ${keptLine}. Moved: ${of(t.saved, plan.savingsTargetCents)} to savings${repaid}. ` +
+				`Emergency fund at ${say.whole(em)} (${say.months(emMonths)})${owed}, net worth ${say.signedWhole(closingNetWorth(c, m))}.`) +
 		worstLine +
 		exceptional;
 	return {
 		month: m.key,
+		// the pay they told is not something they wrote
+		unwritten: c.written && !t.entries.some((e) => e.tx || e.manual),
 		verdict: { status, sentence },
 		questions,
 		win,

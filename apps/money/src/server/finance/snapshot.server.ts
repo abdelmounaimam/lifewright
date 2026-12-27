@@ -25,6 +25,7 @@ import type {
 } from "#/finance/contract";
 
 import { consentFor, providerKindFor } from "./bank.server";
+import { leaveDemo } from "./demo.server";
 import { type Me, styleOf } from "./me";
 import {
 	sortPlans,
@@ -37,6 +38,7 @@ import {
 } from "./rows";
 import { ensureSeeded } from "./seed.server";
 import { lastOkSyncAt } from "./sync.server";
+import { linesOfOldEntries } from "./written.server";
 
 export type LoadOptions = { now?: Date };
 
@@ -69,6 +71,8 @@ export async function loadSnapshot(
 	const today = dayIn(me.timeZone, now);
 	// a screen opened before the first sync still gets the defaults
 	await ensureSeeded(me, today);
+	await leaveDemo(me, now);
+	await linesOfOldEntries(me);
 
 	const [
 		accounts,
@@ -149,7 +153,9 @@ export async function loadSnapshot(
 		today,
 		style: styleOf(me),
 		country: me.subject.country,
-		provider,
+		// a bank that is only planned shows nothing yet: until its accounts are here, what they told and wrote
+		provider:
+			provider === "enablebanking" && !accounts.length ? "none" : provider,
 		consent,
 		lastSyncAt: lastSync?.toISOString() ?? null,
 		accounts: ownAccounts,

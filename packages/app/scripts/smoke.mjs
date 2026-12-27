@@ -193,10 +193,25 @@ expect(
 	(await stolen.exchange("wrong")).status === 400,
 	"a code without its verifier is worth nothing",
 );
+const seen = await tokensFor(ACCESS_CODE);
+const copied = await (await seen.exchange(verifier)).json();
+expect((await seen.exchange(verifier)).status === 400, "a code works once");
+expect(
+	(
+		await http(mcpUrl, {
+			...post({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+			headers: {
+				"content-type": "application/json",
+				accept: "application/json, text/event-stream",
+				authorization: `Bearer ${copied.access_token}`,
+			},
+		})
+	).status === 401,
+	"used again, it ends what it gave the first time",
+);
 const { exchange } = await tokensFor(ACCESS_CODE);
 const first = await (await exchange(verifier)).json();
 need(first.refresh_token, "tokens");
-expect((await exchange(verifier)).status === 400, "a code works once");
 const refresh = () =>
 	token({ grant_type: "refresh_token", refresh_token: first.refresh_token });
 const fresh = await (await refresh()).json();

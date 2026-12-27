@@ -1,5 +1,7 @@
 "use client";
 
+// From Vercel's AI Elements (Apache License 2.0), changed here: THIRD_PARTY_NOTICES.md.
+
 import {
 	Collapsible,
 	CollapsibleContent,

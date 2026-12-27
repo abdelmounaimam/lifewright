@@ -3,7 +3,7 @@
 // browser, so it is only a claim: a session goes on for its owner alone, never for someone who learned
 // the id. Bodies go after a month: the app then sends its own history with the message.
 
-import type Anthropic from "@anthropic-ai/sdk";
+import type { Anthropic } from "@lifewright/chat";
 import { and, eq, lt } from "drizzle-orm";
 
 import { agentSessions } from "#/db/schema";

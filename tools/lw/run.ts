@@ -8,6 +8,7 @@
 // (.running/<hash>). A build never touches the app that runs: it takes its place once it is ready, and a
 // build that fails changes nothing.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -53,7 +54,7 @@ import {
 import { keysOf, missingKeys } from "./keys.ts";
 import { readLocal, writeLocal } from "./local.ts";
 import { lockDown } from "./personal.ts";
-import { secretsFor } from "./secrets.ts";
+import { asPairs, secretsFor } from "./secrets.ts";
 import { Refusal, ROOT } from "./shell.ts";
 
 const STARTS_WITHIN_MS = 40_000;
@@ -171,29 +172,41 @@ export const anyPort = () =>
 		});
 	});
 
-/** One command at a time for each app: a second one waits for the first. */
+/** The turns that the work going on now has already. */
+const mine = new AsyncLocalStorage<string[]>();
+
+/** One command at a time for each app: a second one waits for the first. What runs inside a turn may ask for
+ * the same one again. */
 export async function inTurn<T>(
 	id: string,
 	root: string,
 	work: () => Promise<T>,
 ) {
+	const file = join(root, ".local", "run", `${id}.lock`);
+	const held = mine.getStore() ?? [];
+	if (held.includes(file)) return work();
 	const until = Date.now() + TURN_WITHIN_MS;
 	for (;;) {
-		const lock = takeLock(join(root, ".local", "run", `${id}.lock`));
+		const lock = takeLock(file);
 		if ("release" in lock) {
 			try {
-				return await work();
+				return await mine.run([...held, file], work);
 			} finally {
 				lock.release();
 			}
 		}
 		if (Date.now() > until)
 			throw new Refusal(
-				`Another command has been working on "${id}" for more than five minutes (process ${lock.heldBy.pid}).`,
+				`Another command has been working on "${id.replace(/^_/, "")}" for more than five minutes (process ${lock.heldBy.pid}).`,
 			);
 		await wait(250);
 	}
 }
+
+/** One command at a time for what the apps hold: a backup until it is in git, a restore, a move. Each reads
+ * the pictures that another would tidy away. Taken before the turn of an app. */
+export const withBackups = <T>(root: string, work: () => Promise<T>) =>
+	inTurn("_backups", root, work);
 
 const NOT_SOURCES = new Set([
 	"node_modules",
@@ -282,10 +295,13 @@ export function settingsOf(
 	const people = usersOf(profile, id);
 	if (!people.length) throw new Refusal(`Nobody in the profile uses ${name}.`);
 	const secrets = secretsFor(people, [id], root);
+	const renewed = asPairs(secrets.renewed, people);
 	return {
 		...keysOf(entry.module, root),
 		NODE_ENV: "production",
-		ACCESS_CODES: people.map((p) => `${p}:${secrets.codes[p]}`).join(","),
+		ACCESS_CODES: asPairs(secrets.codes, people),
+		// only once there is something to say: the settings of an app that is online stay the same
+		...(renewed && { ACCESS_RENEWED: renewed }),
 		SESSION_SECRET: secrets.sessions[id],
 		BACKUP_TOKEN: secrets.backups[id],
 		LIFEWRIGHT_PROFILE: JSON.stringify(profile),
@@ -434,11 +450,21 @@ export const startApp = (
 			throw new Refusal(
 				`Another program uses port ${port}, so ${name} cannot start. ${tryOut(root) ?? `Close it, or give ${name} another port: {"${id}": ${port + 500}} in .local/ports.json (then connect the assistant to the new address).`}`,
 			);
-		const started = await way.start();
+		let first = place === "folder" && !existsSync(folderOf(id, root));
+		let started = await way.start();
 		if (started) {
-			const until = Date.now() + STARTS_WITHIN_MS;
+			let until = Date.now() + STARTS_WITHIN_MS;
 			while (Date.now() < until && stillRuns(started)) {
 				if (await answers(port)) {
+					// making a database leaves 300 MB behind in the process, for as long as it lives
+					if (first) {
+						first = false;
+						await end(started, root);
+						started = await way.start();
+						if (!started) break;
+						until = Date.now() + STARTS_WITHIN_MS;
+						continue;
+					}
 					way.tidy();
 					await way.note?.();
 					return { port, already: false, missing };

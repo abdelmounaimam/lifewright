@@ -250,12 +250,6 @@ function Waits({ waits }: { waits: Wait[] }) {
 
 function Next({ visits, today }: { visits: VisitRow[]; today: string }) {
 	const t = useTexts();
-	const { locale } = useViewer();
-	const weekday = (day: string) =>
-		new Intl.DateTimeFormat(locale, {
-			weekday: "short",
-			timeZone: "UTC",
-		}).format(new Date(`${day}T00:00:00Z`));
 	return (
 		<Card
 			title="Next visits"
@@ -273,7 +267,7 @@ function Next({ visits, today }: { visits: VisitRow[]; today: string }) {
 							>
 								<span className="flex w-9 shrink-0 flex-col items-center rounded-xl bg-muted py-1 text-center">
 									<span className="font-medium text-caption text-muted-foreground uppercase">
-										{weekday(v.day ?? "")}
+										{t.weekday(v.day ?? "")}
 									</span>
 									<span className="amount font-semibold text-meta leading-tight">
 										{Number(v.day?.slice(8))}

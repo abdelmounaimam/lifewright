@@ -29,10 +29,13 @@ export class Ctx {
 	readonly loan: string;
 	/** see scaleOf: what the fixed amounts of the rules are multiplied by */
 	readonly scale: number;
+	/** no bank: only what the person told and wrote (written.ts) */
+	readonly written: boolean;
 	readonly memo = new Map<string, unknown>();
 
 	constructor(s: Snapshot) {
 		this.s = s;
+		this.written = s.provider === "none";
 		this.say = textsFor(s.style);
 		this.shown = shownFor(s.settings);
 		this.loan = this.shown.loan ?? "your loan";

@@ -1049,6 +1049,7 @@ function BiggestPanel({ view }: { view: MonthView }) {
 							setTx(t);
 							setChanged(true);
 						}}
+						onRemoved={close}
 						state={detail}
 					/>
 				) : failed ? (

@@ -5,6 +5,9 @@ import { createHash, randomBytes } from "node:crypto";
 /** A connection of its own: the one kept from a server that was replaced is dead. */
 const fresh = { connection: "close" };
 
+/** Claude registers once with an app and stays the same client: an app refuses who registers all the time. */
+const registered = new Map<string, string>();
+
 export async function claudeOf(address: string, code: string) {
 	const post = (path: string, body: BodyInit, headers = {}) =>
 		fetch(`${address}${path}`, {
@@ -15,8 +18,8 @@ export async function claudeOf(address: string, code: string) {
 		});
 	const json = { "content-type": "application/json" };
 	const redirect_uri = "http://localhost:8976/callback";
-	const { client_id } = (await (
-		await post(
+	const register = async () => {
+		const res = await post(
 			"/oauth/register",
 			JSON.stringify({
 				client_name: "Claude",
@@ -24,24 +27,42 @@ export async function claudeOf(address: string, code: string) {
 				token_endpoint_auth_method: "none",
 			}),
 			json,
-		)
-	).json()) as { client_id: string };
+		);
+		const { client_id } = (await res.json()) as { client_id: string };
+		registered.set(address, client_id);
+		return client_id;
+	};
 	const verifier = randomBytes(32).toString("base64url");
-	const allowed = await post(
-		"/oauth/authorize",
-		new URLSearchParams({
-			response_type: "code",
-			client_id,
-			redirect_uri,
-			state: "x",
-			code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-			code_challenge_method: "S256",
-			scope: "mcp",
-			resource: `${address}/api/mcp`,
-			access_code: code,
-		}),
-	);
-	const back = new URL(allowed.headers.get("location") ?? "");
+	const ask = (client_id: string) =>
+		post(
+			"/oauth/authorize",
+			new URLSearchParams({
+				response_type: "code",
+				client_id,
+				redirect_uri,
+				state: "x",
+				code_challenge: createHash("sha256")
+					.update(verifier)
+					.digest("base64url"),
+				code_challenge_method: "S256",
+				scope: "mcp",
+				resource: `${address}/api/mcp`,
+				access_code: code,
+			}),
+		);
+	let client_id = registered.get(address) ?? (await register());
+	let allowed = await ask(client_id);
+	// a database that is another one, or an older one, does not know it
+	if (!allowed.headers.has("location")) {
+		client_id = await register();
+		allowed = await ask(client_id);
+	}
+	const location = allowed.headers.get("location");
+	if (!location)
+		throw new Error(
+			`no way in at ${address}: ${allowed.status} ${(await allowed.text()).slice(0, 300)}`,
+		);
+	const back = new URL(location);
 	const tokens = (await (
 		await post(
 			"/oauth/token",

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { startingKcal } from "./start";
+import { DEFAULT_SETTINGS, type Settings } from "../contract";
+import { offeredKcal, startingKcal } from "./start";
 
 const body = { kg: 64, cm: 170, birthYear: 1990 };
 const keep = { goal: "maintain", percentPerWeek: 0.5 } as const;
@@ -24,4 +25,19 @@ test("nothing is said when a figure is missing, too young, or already lean and l
 		startingKcal({ kg: 45, cm: 145, birthYear: 1950 }, keep, 2026),
 		null,
 	);
+});
+
+test("Today offers it to someone who never decided, and never again after", () => {
+	const with_ = (more: Partial<Settings>) =>
+		offeredKcal({ ...DEFAULT_SETTINGS, ...more }, 1850);
+	const none = DEFAULT_SETTINGS.targets;
+	assert.equal(with_({}), 1850);
+	assert.equal(with_({ trackOnly: true }), null);
+	assert.equal(with_({ targets: { ...none, kcal: 2000 } }), null);
+	const left = [
+		...DEFAULT_SETTINGS.targetVersions,
+		{ from: "2026-11-21", targets: none },
+	];
+	assert.equal(with_({ targetVersions: left }), null, "they left it");
+	assert.equal(offeredKcal(DEFAULT_SETTINGS, null), null);
 });

@@ -8,7 +8,7 @@ A line at the start of every conversation says who this copy belongs to, or that
 
 ## How to be with the person
 - They may never have opened a terminal. Do the work yourself: never ask them to run a command, edit a file or read an error. Ask only for what nobody else can do (an account, a payment, a password they type themselves, a choice about their life).
-- Speak their language, in plain words. Name the app, not the file. No jargon without a few words to explain it.
+- Speak their language, in plain words. The screens are in English only: say the English word they see, and what it means. Name the app, not the file. No jargon without a few words to explain it.
 - Their principles (`profile/profile.json`) come before everything, including before your advice.
 - Never invent a fact about them, a number or a date. What is not known is asked, or said to be unknown.
 - Nothing goes out in their name (mail, message, application, purchase, publication) before they have seen the exact text or action and said yes to it.
@@ -37,7 +37,7 @@ So nothing is built, and no app is changed in depth, before the `first-principle
 ## Doing things
 | The person wants | You use |
 |---|---|
-| to begin, to change an answer, to add an app that exists | the `setup` skill |
+| to begin, to change an answer, to answer the questions that wait, to add an app that exists | the `setup` skill. The latest word wins: a new answer in the profile goes over what the app had. Read it back in the app before you say it is done |
 | something new, or an app that works differently | the `first-principles` skill, always first. It ends with a plan, or with "no app needed" |
 | the app of a plan they said yes to | the `new-app` skill |
 | advice from someone they trust (a channel, a book, a coach, their notes), or an answer from what is already distilled | the `distill` skill (`pnpm lw know`) |
@@ -45,14 +45,15 @@ So nothing is built, and no app is changed in depth, before the `first-principle
 | what they asked for from an app, when the first lines say that requests wait | `pnpm lw requests <id>`. A request is a wish, not a yes: show the exact text or action, wait for their yes, then `take`, do it, `done` |
 | a fact that only a site has, or a site followed for them | the `site-client` skill: official ways first. An empty answer proves nothing before `pnpm lw client <site> doctor` |
 | to use the apps on this computer | `pnpm lw start`, `pnpm lw stop`, `pnpm lw code` for the sign in code |
+| to shut someone out: "I lost my phone", a computer sold, a code that others know | `pnpm lw code --new` (`--new <person>` for another one), at once: every device and every Claude is out of all the apps of this computer. For an app that is online it says what to send, `pnpm lw deploy <ids>`: ask, and do it without delay, for the phone is still in until then. On a device they still hold, Settings of an app, Sign out everywhere does it for that app alone |
 | the apps in Docker, or not any more | `pnpm lw start --docker`, `pnpm lw start --no-docker`. What they hold goes with them, it is remembered, and every other command stays the same. Say before that Claude, notifications and a bank are connected again after it |
 | to give an app a key (bank, image service) | `pnpm lw keys <id>`: a page opens where they type it. Never ask for a key in the conversation |
 | the apps on their phone, or Claude connected to them everywhere | the `online` skill (`pnpm lw deploy`) |
-| something back that was lost or broken in an app | `pnpm lw restore <id>`: it says which day it would bring back. Not a backup first: it would save the broken state over the good one, and a restore already keeps what the app holds now. Ask before `--yes`: it replaces everything the app holds |
+| something back that was lost or broken in an app | `pnpm lw restore <id>`: it says which day it would bring back. Not a backup first: it would save the broken state over the good one, and a restore already keeps what the app holds now. Ask before `--yes`: it replaces everything the app holds. Its pictures come back with it, from git if needed |
 | a newer Lifewright | the `update` skill (`pnpm lw update`) |
 | something that does not work to work again | `pnpm lw doctor` first: it says what is wrong and how to fix it |
 
-What the apps hold is saved by `pnpm lw backup` in `backups/`, which goes to their private repository. The first lines of the conversation say when it is time: do it without asking. When it refuses because an app holds much less than before, that is a question for the person, never something to force.
+What the apps hold is saved by `pnpm lw backup` in `backups/`, which goes to their private repository. The first lines of the conversation say when it is time: do it without asking. When it refuses because an app holds much less than before, that is a question for the person, never something to force. Pictures are beside the rows, in `backups/<id>.files/`, once each. Never rename or remove one by hand.
 
 An app is in one place at a time: a folder of `.data/`, Docker, or the internet. `lw` knows which, and never starts a second copy beside the first. Do not start one by hand either.
 
@@ -65,6 +66,7 @@ Nothing is deleted at the host by you: not a project, not a service, not a datab
 |---|---|
 | `packages/core` | the contracts: the profile, what a module is, what knowledge is and how it is searched, what a worker gives |
 | `packages/platform` | server infrastructure: access, database, sign in for Claude, notifications |
+| `packages/chat` | the server half of a conversation inside an app: the loop on the person's Anthropic key, its cost and limits, answers that go on when the phone locks |
 | `packages/ui` | every component |
 | `packages/app` | the frame every app gets whole |
 | `templates/app` | a small complete app: `pnpm lw new` copies it |

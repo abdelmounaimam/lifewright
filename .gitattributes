@@ -1,0 +1,2 @@
+# The pictures the apps keep, as they are: no other end of line, no search for what two of them share.
+backups/*.files/* -text -diff -delta

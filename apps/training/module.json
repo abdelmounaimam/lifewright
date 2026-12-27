@@ -44,6 +44,7 @@
       "id": "sessionMinutes",
       "ask": "How long may a session last?",
       "why": "A short session gets fewer sets.",
+      "later": true,
       "type": "number",
       "unit": "minutes",
       "min": 15,
@@ -59,6 +60,7 @@
       "id": "coach",
       "ask": "Is there a coach whose method you follow, from videos, articles or a book you own?",
       "why": "What they really said can be put in the app from your computer: its advice then comes from them, with the date and the link. Without one, your log and your plan work the same.",
+      "later": true,
       "type": "text"
     }
   ]

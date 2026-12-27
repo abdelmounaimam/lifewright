@@ -8,6 +8,7 @@ import { db, tables } from "#/db/schema";
 import { appEnv } from "#/env.server";
 
 import module from "../../module.json" with { type: "json" };
+import { answersChanged, firstWeighIn } from "./food/answers.server";
 import { notifications, purge } from "./food/jobs.server";
 import { NOTIFICATIONS } from "./food/notify.server";
 import { foodOf } from "./food/service.server";
@@ -29,6 +30,8 @@ export const server = createAppServer({
 	},
 	notifications: NOTIFICATIONS,
 	background: [notifications, purge],
+	onFirstAccess: firstWeighIn,
+	onAnswersChanged: answersChanged,
 	security: {
 		// the pictures of packaged products
 		imgSrc: "https://images.openfoodfacts.org https://static.openfoodfacts.org",

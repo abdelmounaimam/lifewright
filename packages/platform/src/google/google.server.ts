@@ -37,7 +37,7 @@ import type {
 } from "../access.server";
 import type { PlatformConfig } from "../config.server";
 import { plainResponse } from "../http/json-body";
-import { clientIp, createLimiter } from "../http/rate-limit";
+import { clientNetwork, createLimiter } from "../http/rate-limit";
 import { sameSitePath } from "../same-site-path";
 import {
 	GOOGLE_CALLBACK_PATH,
@@ -118,14 +118,14 @@ export function createGoogleSignIn(o: GoogleSignInOptions) {
 	const directory = o.access.accountDirectory;
 
 	/**
-	 * Attempts per client address: 30 per 10 minutes, 300 per hour from everyone. A start counts, and so
-	 * does a refused callback; a success forgets the address.
+	 * Attempts per client address: 30 per 10 minutes. A start counts, and so does a refused callback; a
+	 * success forgets the address. No ceiling over every address: there is nothing to guess here, and
+	 * anyone could reach it to keep people out.
 	 */
 	const attempts = createLimiter({
 		name: "Google sign-in attempts",
 		perKey: 30,
 		windowMs: 10 * 60 * 1000,
-		globalPerHour: 300,
 	});
 
 	// ---- the provider ----
@@ -229,7 +229,7 @@ export function createGoogleSignIn(o: GoogleSignInOptions) {
 			new URL(request.url).searchParams.get("next") ?? undefined,
 			origin,
 		);
-		const ip = clientIp(request);
+		const ip = clientNetwork(request);
 		if (attempts.blocked(ip)) return toSignIn("too_many", next, []);
 		attempts.hit(ip);
 		let config: oidc.Configuration;
@@ -270,7 +270,7 @@ export function createGoogleSignIn(o: GoogleSignInOptions) {
 		const base = baseUrl(request);
 		const origin = new URL(base).origin;
 		const url = new URL(request.url);
-		const ip = clientIp(request);
+		const ip = clientNetwork(request);
 		const flow = readFlow(request.headers.get("cookie"));
 		const next = flow ? sameSitePath(flow.r, origin) : "/";
 		// the flow's cookie goes whatever happens: a callback is answered once

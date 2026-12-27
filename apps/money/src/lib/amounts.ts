@@ -2,7 +2,7 @@
 // writes its sentences and its figures in the person's own format, and a screen sets the number and
 // the unit apart, or shows the amount at the end of a row.
 
-import { MINUS, type MoneyFormat } from "./money";
+import { compactNumber, MINUS, type MoneyFormat } from "./money";
 
 const SPACE = "\\s\\u00a0\\u202f";
 const NUMBER = `\\d+(?:[${SPACE}.,'’]\\d{3})*(?:[.,]\\d{1,3})?`;
@@ -52,10 +52,6 @@ export function readAmount(text: string, f: MoneyFormat): number | null {
 
 /** A chart's axis: "2K", "−1.5K", "500", without the currency (the figures around the chart have it). */
 export function axisNumber(value: number, f: MoneyFormat): string {
-	const body = new Intl.NumberFormat(f.style.locale, {
-		numberingSystem: "latn",
-		notation: "compact",
-		maximumFractionDigits: 1,
-	}).format(Math.abs(value));
+	const body = compactNumber(Math.abs(value), f.style.locale);
 	return value < 0 && body !== "0" ? `${MINUS}${body}` : body;
 }

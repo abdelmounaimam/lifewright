@@ -29,12 +29,15 @@ export function AccessGate({
 	onGranted,
 	google = null,
 	googleError = null,
+	here = false,
 }: {
 	onGranted: () => void;
 	/** Google sign-in, when the server has it on: a plain navigation to the flow */
 	google?: { href: string } | null;
 	/** why the last Google sign-in failed, from the address */
 	googleError?: string | null;
+	/** the app runs on this very computer */
+	here?: boolean;
 }) {
 	const [code, setCode] = useState("");
 	const [error, setError] = useState<string | null>(null);
@@ -170,7 +173,9 @@ export function AccessGate({
 					</p>
 				) : null}
 				<p className="text-balance text-center text-muted-foreground text-xs leading-relaxed">
-					Private app. Your data stays on your own server.
+					{here
+						? "Private app. What you write in it is kept on this computer."
+						: "Private app. What you write in it is kept on the server of its owner."}
 				</p>
 			</div>
 		</main>

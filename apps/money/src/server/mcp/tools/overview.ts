@@ -2,7 +2,12 @@
 
 import { z } from "zod";
 
-import { ENVELOPES, type EnvelopeId, type TodayView } from "#/finance/contract";
+import {
+	ENVELOPES,
+	type EnvelopeId,
+	type MoneySource,
+	type TodayView,
+} from "#/finance/contract";
 
 import { data, defineTool, READ } from "../define";
 import {
@@ -26,13 +31,21 @@ export const DAY = z
 		(s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)),
 		"not a real date",
 	);
-export const DEMO_LINE =
-	"These are demo figures, not their real bank data: say so if you quote them.";
+const DEMO_LINE =
+	"These are demo figures, invented, not their real money: say so if you quote them.";
+const WRITTEN_LINE =
+	"No bank is connected: this counts only what they told and wrote here. Say so when you give a figure.";
+
+/** What the figures rest on, when it is not their bank: said by every tool that gives one (toolsWith). */
+export const sourceLine = (source: MoneySource): string | null =>
+	source === "demo" ? DEMO_LINE : source === "written" ? WRITTEN_LINE : null;
 
 export function overviewSummary(k: Kit, v: TodayView): string {
 	const { money, onDay } = k;
 	const s = v.safeToSpend;
 	const parts: string[] = [];
+	if (v.needsPay)
+		return "Their pay is not known here yet, so nothing can say what is left to spend. Ask what lands on their account each month, and what their home costs, then update_plan with expected_net_pay and the housing envelope: the rest of the plan is made from it. The pay day is said on Today.";
 	if (s.periodCents < 0)
 		parts.push(
 			`Safe to spend is negative: ${money(-s.periodCents)} short before payday ${onDay(v.nextPayday)}, unless something moves.`,
@@ -70,7 +83,6 @@ export function overviewSummary(k: Kit, v: TodayView): string {
 			`The bank link ${v.freshness.consent.status === "expired" ? "has expired" : "expires soon"}: renew it in Settings.`,
 		);
 	if (v.leftOut) parts.push(v.leftOut);
-	if (v.isDemo) parts.push(DEMO_LINE);
 	return parts.join(" ");
 }
 
@@ -79,7 +91,7 @@ export const getOverview = (k: Kit) => {
 	return defineTool({
 		name: "get_overview",
 		title: "Today",
-		description: `Today's picture of their money: safe to spend (per day until payday, this week, the whole period, with the arithmetic), the three star metrics (savings rate, emergency fund months, ${shown.loan ? `what is left to repay on the loan (${shown.loan}) or ` : ""}net worth) with their status, up to three nudges (a fact, one move, a deadline), charges due in the next 7 days, data freshness and whether the data is demo. Start here for almost any question, and for 'how much can I spend this weekend'.`,
+		description: `Today's picture of their money: safe to spend (per day until payday, this week, the whole period, with the arithmetic), the three star metrics (savings rate, emergency fund months, ${shown.loan ? `what is left to repay on the loan (${shown.loan}) or ` : ""}net worth) with their status, up to three nudges (a fact, one move, a deadline), charges due in the next 7 days, data freshness, and what the figures rest on (their bank, only what they told and wrote, or the demo). Without a bank the first two stars are what was spent and what the plan sets aside. Start here for almost any question, and for 'how much can I spend this weekend'.`,
 		inputSchema: {},
 		annotations: READ,
 		run: async () => {
@@ -88,6 +100,13 @@ export const getOverview = (k: Kit) => {
 			return data(overviewSummary(k, v), {
 				note: BANK_TEXT_NOTE,
 				is_demo: v.isDemo,
+				figures_from: v.source,
+				...(v.source === "written"
+					? {
+							written_this_month: v.written.count,
+							last_written: v.written.lastDay,
+						}
+					: {}),
 				month: v.month,
 				month_start: v.monthStart,
 				next_payday: v.nextPayday,
@@ -168,6 +187,7 @@ export const canIAfford = (k: Kit) => {
 				goalId: args.goal_id,
 			});
 			const parts: string[] = [];
+			const written = (await svc.snapshot()).provider === "none";
 			// a purchase after this month: the summary does not open on what paying today would do; a date
 			// before payday is still this month, short or not (the engine's forNow)
 			const sts =
@@ -230,7 +250,9 @@ export const canIAfford = (k: Kit) => {
 				);
 			} else
 				parts.push(
-					`Not now: ${money(a.amountCents)} would mean touching the emergency fund.`,
+					written
+						? `Not now: ${money(a.amountCents)} is more than what is left and what the plan sets aside can pay for.`
+						: `Not now: ${money(a.amountCents)} would mean touching the emergency fund.`,
 				);
 			if (sts)
 				parts.push(
@@ -244,7 +266,11 @@ export const canIAfford = (k: Kit) => {
 				);
 			return data(parts.join(" "), {
 				verdict: a.verdict,
-				verdict_text: VERDICT[a.verdict] ?? a.verdict,
+				verdict_text:
+					written && a.verdict === "no"
+						? "No, not with what the plan leaves"
+						: (VERDICT[a.verdict] ?? a.verdict),
+				rests_on: a.basis ?? "their bank",
 				amount: units(a.amountCents),
 				envelope: a.envelope,
 				take_from_envelope: a.fromEnvelope,

@@ -17,6 +17,7 @@ import { createServerFnGate } from "./http/server-fn-gate";
 import { createOAuth } from "./oauth.server";
 import { cleanPayload } from "./push/push";
 import { createPush } from "./push/push.server";
+import { createSessions } from "./sessions.server";
 
 export const testEnv = defineEnv({});
 export const config = createConfig(testEnv.platform);
@@ -116,6 +117,11 @@ export const INFRA_MIGRATIONS: Migration[] = [
 			"CREATE INDEX oauth_tokens_client_id_idx ON oauth_tokens (client_id);",
 		].join("\n"),
 	},
+	{
+		name: "0003_access_marks.sql",
+		sql: `ALTER TABLE oauth_tokens ADD COLUMN mark text;
+ALTER TABLE oauth_codes ADD COLUMN mark text, ADD COLUMN used_at timestamptz;`,
+	},
 ];
 
 export const testSchema = pgSchema("test");
@@ -150,6 +156,14 @@ export const oauth = createOAuth({
 	access,
 	getDb,
 	tables: { oauthClients, oauthTokens, oauthCodes },
+});
+
+export const sessions = createSessions({
+	app: "test",
+	access,
+	getDb,
+	meta,
+	tables: { oauthTokens, oauthCodes, pushSubscriptions },
 });
 
 export type TestPrefs = { alerts: boolean; updates: boolean };

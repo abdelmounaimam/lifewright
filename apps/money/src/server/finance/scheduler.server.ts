@@ -14,6 +14,7 @@ import type { Job, JobContext } from "@lifewright/app/server";
 import type { tables } from "#/db/schema";
 import { engine } from "#/finance/engine";
 
+import { providerKindFor } from "./bank.server";
 import { afterSync, invalidateSnapshot } from "./core.server";
 import {
 	maybeMonthlyReview,
@@ -41,8 +42,15 @@ export async function tick(o: TickDeps) {
 		report[owner] = did;
 		try {
 			const me = await o.as(owner);
+			const bank = (await providerKindFor(me)) !== "none";
 			const last = await lastRun(me);
-			if (!last || now.getTime() - last.startedAt.getTime() >= SYNC_EVERY_MS) {
+			if (!bank) {
+				// nothing to fetch, and an alert still tells what the pay leaves
+				await afterSync(me, { ...deps, now: () => now });
+			} else if (
+				!last ||
+				now.getTime() - last.startedAt.getTime() >= SYNC_EVERY_MS
+			) {
 				const r = await runSync(me, { mode: "unattended", now });
 				did.push(r.ok ? `sync +${r.added}` : `sync ${r.code}`);
 				if (r.ok) await afterSync(me, { ...deps, now: () => now });

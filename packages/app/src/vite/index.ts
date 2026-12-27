@@ -116,6 +116,22 @@ function publicFilesPlugin(brand: Brand): Plugin {
 	};
 }
 
+/**
+ * While developing, Nitro leaves a request that asks for an image, or for a sound, to Vite, which has no such file. An
+ * address under /api/ is always the app's: without this, `<img src="/api/files/…">` shows nothing until it is built.
+ */
+function apiInDev(): Plugin {
+	return {
+		name: "lifewright:api-in-dev",
+		configureServer(server) {
+			server.middlewares.use((req, _res, next) => {
+				if (req.url?.startsWith("/api/")) delete req.headers["sec-fetch-dest"];
+				next();
+			});
+		},
+	};
+}
+
 export function appConfig(root: string): UserConfig {
 	const { brand, port } = readApp(root);
 	return {
@@ -135,6 +151,7 @@ export function appConfig(root: string): UserConfig {
 		},
 		plugins: [
 			publicFilesPlugin(brand),
+			apiInDev(),
 			nitro({
 				// the build fails when the server names a stylesheet that is not published
 				modules: [publishedStyles],
@@ -152,6 +169,7 @@ export function appConfig(root: string): UserConfig {
 					},
 				],
 				plugins: [
+					frameFile("../nitro/listen.ts"),
 					frameFile("../nitro/security.ts"),
 					frameFile("../nitro/cache.ts"),
 					join(root, "src/server/boot.ts"),

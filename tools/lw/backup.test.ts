@@ -3,14 +3,8 @@ import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import {
-	contentOf,
-	findBackup,
-	keepBackups,
-	oldBackups,
-	rowsOf,
-	whenOf,
-} from "./backup.ts";
+import { contentOf, findBackup, oldBackups, rowsOf, whenOf } from "./backup.ts";
+import { keepBackups } from "./keep.ts";
 import { testCopy } from "./test-copy.ts";
 
 const saved = (at: string, row = "a") =>

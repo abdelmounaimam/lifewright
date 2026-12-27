@@ -177,7 +177,10 @@ function levelsOf(f: StartFacts): Settings["emergencyLevels"] {
 }
 
 /** The loan's schedule: the same amount each month from the next one, the last one what is left. */
-function schedule(f: StartFacts, today: Day): Settings["loan"]["plan"] {
+export function schedule(
+	f: Pick<StartFacts, "loan">,
+	today: Day,
+): Settings["loan"]["plan"] {
 	const plan: Settings["loan"]["plan"] = [];
 	let left = f.loan?.leftCents ?? 0;
 	const monthly = f.loan?.monthlyCents ?? 0;
@@ -204,6 +207,7 @@ export function startingSettings(f: StartFacts, today: Day): Settings {
 				: Math.round(demoPay(f.currency) * 0.4),
 			employerHints: [],
 		},
+		writtenSince: today,
 		bufferCents: pay ? near(pay * 0.04, step) : 0,
 		mealVouchersMonthlyCents: f.mealVouchersCents,
 		// 160 hours a month

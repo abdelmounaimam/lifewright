@@ -181,7 +181,10 @@ test("Google is on with the client id and secret alone; the environment check kn
 	const env = (vars: Record<string, string | undefined>, directory: boolean) =>
 		defineEnv(
 			{},
-			{ source: () => vars, accountDirectory: directory },
+			{
+				source: () => ({ NODE_ENV: "development", ...vars }),
+				accountDirectory: directory,
+			},
 		).problems();
 	assert.deepEqual(env(googleOn, true), []);
 	assert.deepEqual(env({}, true), []);

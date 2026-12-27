@@ -1,5 +1,7 @@
 "use client";
 
+// From Vercel's AI Elements (Apache License 2.0), changed here: THIRD_PARTY_NOTICES.md.
+
 import { cn } from "@lifewright/ui/utils";
 import type { MotionProps } from "motion/react";
 import { motion, useReducedMotion } from "motion/react";

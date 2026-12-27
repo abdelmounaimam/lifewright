@@ -1,5 +1,5 @@
-// Pay and days in words, for the screens and the tools alike. Numbers and the order of a date follow the
-// person's own locale; the words are English, like the rest of the app.
+// Pay and days in words, for the screens and the tools alike. Numbers follow the person's own locale; the
+// frame writes the days, in English words and in the order of their country.
 //
 //   const { pay, day } = useFormat();     // in a component (use-format.ts)
 //   const { pay, day } = formatFor(who);  // anywhere else
@@ -18,7 +18,6 @@ export type Style = {
 const NBSP = "\u00a0";
 
 export function formatFor({ locale, currency, today }: Style) {
-	const words = /^en\b/i.test(locale) ? locale : "en-GB";
 	const amount = (n: number, of = currency) =>
 		new Intl.NumberFormat(locale, {
 			style: "currency",
@@ -32,7 +31,7 @@ export function formatFor({ locale, currency, today }: Style) {
 			? {}
 			: { year: "numeric" as const };
 	const long = (day: string) =>
-		formatDay(day, words, {
+		formatDay(day, locale, {
 			weekday: "short",
 			day: "numeric",
 			month: "short",
@@ -66,12 +65,12 @@ export function formatFor({ locale, currency, today }: Style) {
 					: `until ${long(day)}`,
 		/** "9 Apr" */
 		shortDay: (day: string) =>
-			formatDay(day, words, {
+			formatDay(day, locale, {
 				day: "numeric",
 				month: "short",
 				...year(day),
 			}).replaceAll(" ", NBSP),
-		month: (day: string) => formatDay(day, words, { month: "short" }),
+		month: (day: string) => formatDay(day, locale, { month: "short" }),
 	};
 }
 export type Format = ReturnType<typeof formatFor>;

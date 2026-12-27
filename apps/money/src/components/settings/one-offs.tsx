@@ -35,9 +35,8 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 
-import { EnvelopeSelect, MoneyInput } from "#/components/finance/form";
+import { MoneyInput } from "#/components/finance/form";
 import type {
-	EnvelopeId,
 	ExpectedEvent,
 	ManualEntry,
 	ManualKind,
@@ -585,6 +584,7 @@ function AddExpectedSheet({
 
 // ------------------------------------------------------------------ manual entries
 
+// an expense or an income is a line of Activity, written there
 const manualKinds = (
 	loan: string | null,
 ): { value: ManualKind; label: string; hint: string }[] => [
@@ -592,16 +592,6 @@ const manualKinds = (
 		value: "asset",
 		label: "Something you own",
 		hint: "Cash at home, gold, a balance outside your bank",
-	},
-	{
-		value: "income",
-		label: "Income outside the bank",
-		hint: "Paid in cash, or on another account",
-	},
-	{
-		value: "expense",
-		label: "Spending outside the bank",
-		hint: "Not cash already withdrawn: it is counted once",
 	},
 	...(loan
 		? [
@@ -664,7 +654,8 @@ export function ManualCard({ manual }: { manual?: ManualEntry[] }) {
 					))
 			) : (
 				<p className="px-4 py-3.5 text-meta text-muted-foreground">
-					Nothing yet, like cash at home or gold.
+					Nothing yet, like cash at home or gold. An expense or an income is
+					written in Activity.
 				</p>
 			)}
 			{list.length > FOLD ? (
@@ -773,7 +764,6 @@ function AddManualSheet({
 	const [label, setLabel] = useState("");
 	const [amount, setAmount] = useState("");
 	const [day, setDay] = useState(today);
-	const [envelope, setEnvelope] = useState<EnvelopeId | "">("");
 	const { formRef, errors, check, clear, reset } = useFieldErrors<
 		"label" | "amount"
 	>();
@@ -795,7 +785,7 @@ function AddManualSheet({
 					label: label.trim(),
 					amountCents: cents,
 					day,
-					envelope: kind === "expense" ? envelope || null : null,
+					envelope: null,
 					note: null,
 				}),
 			{ success: "Recorded" },
@@ -807,15 +797,12 @@ function AddManualSheet({
 	};
 	// a half filled form asks before the sheet closes; closed, it starts empty again
 	const dirty =
-		Boolean(label.trim() || amount || envelope) ||
-		kind !== "asset" ||
-		day !== today;
+		Boolean(label.trim() || amount) || kind !== "asset" || day !== today;
 	const clearForm = () => {
 		setKind("asset");
 		setLabel("");
 		setAmount("");
 		setDay(today);
-		setEnvelope("");
 	};
 
 	return (
@@ -907,16 +894,6 @@ function AddManualSheet({
 						className={fieldClass}
 					/>
 				</FormField>
-				{kind === "expense" ? (
-					<FormField label="Envelope" htmlFor={`${id}-env`}>
-						<EnvelopeSelect
-							id={`${id}-env`}
-							value={envelope}
-							onChange={setEnvelope}
-							none="Choose"
-						/>
-					</FormField>
-				) : null}
 				<HiddenSubmit />
 			</form>
 		</ResponsiveSheet>

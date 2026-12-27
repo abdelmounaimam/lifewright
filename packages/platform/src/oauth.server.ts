@@ -4,7 +4,8 @@
 // always, public clients welcome, refresh tokens rotated (a rotated one presented again revokes its
 // client), everything stored hashed (sha256) in Postgres: oauth_clients and oauth_tokens (the app's
 // first migration), oauth_codes (a later one: ten minutes, single use, so a deploy overlap does not
-// break a sign-in). With Google sign-in on (google/google.server.ts), the page also offers "Continue
+// break a sign-in; one presented twice revokes its client too). A token says which access code it was
+// given under (`mark` of access.server.ts): a new code ends it. With Google sign-in on (google/google.server.ts), the page also offers "Continue
 // with Google", which comes back to the same authorize request signed in; the person then allows the
 // client as their label, as with any session.
 //
@@ -53,7 +54,7 @@ import type { OAuthTables } from "./db/schema";
 import { googleSignInHref } from "./google/errors";
 import { FORM_MAX } from "./http/body-limit";
 import { readTextBody } from "./http/json-body";
-import { clientIp, createLimiter } from "./http/rate-limit";
+import { clientNetwork, createLimiter } from "./http/rate-limit";
 import { isSameOrigin } from "./http/same-origin";
 
 export const MAX_CLIENTS = 200;
@@ -99,9 +100,11 @@ export type OAuthOptions<S extends Schema> = {
 		| "accessCodeFailures"
 		| "codesEnabled"
 		| "displayName"
+		| "endedAt"
 		| "googleEnabled"
 		| "isLabel"
 		| "labelForCode"
+		| "mark"
 		| "readSession"
 	>;
 	getDb: () => Promise<Db<S>>;
@@ -124,9 +127,11 @@ export function createOAuth<S extends Schema>(o: OAuthOptions<S>) {
 		accessCodeFailures,
 		codesEnabled,
 		displayName,
+		endedAt,
 		googleEnabled,
 		isLabel,
 		labelForCode,
+		mark,
 		readSession,
 	} = o.access;
 	const baseUrl = o.config.baseUrl;
@@ -353,7 +358,7 @@ export function createOAuth<S extends Schema>(o: OAuthOptions<S>) {
 	const tooLarge = () => oauthError(413, "invalid_request", "Too large.");
 
 	async function register(request: Request) {
-		const ip = clientIp(request);
+		const ip = clientNetwork(request);
 		if (registrations.blocked(ip))
 			return json(
 				429,
@@ -661,8 +666,7 @@ ${action}
 				);
 		} else {
 			// the app's sign-in budget: a refused address is refused before its code is looked at
-			const ip = clientIp(request);
-			const blocked = accessCodeFailures.blockedBy(ip);
+			const blocked = accessCodeFailures.blockedBy(request);
 			if (blocked)
 				return signInPage(
 					p,
@@ -672,9 +676,9 @@ ${action}
 				);
 			const code = form.get("access_code") ?? "";
 			label = code ? labelForCode(code) : null;
-			if (label) accessCodeFailures.clear(ip);
+			if (label) accessCodeFailures.clear(request);
 			else {
-				accessCodeFailures.hit(ip);
+				accessCodeFailures.hit(request);
 				return signInPage(
 					p,
 					ok.client,
@@ -703,6 +707,7 @@ ${action}
 			redirectUri: p.redirect_uri,
 			challenge: p.code_challenge,
 			label,
+			mark: mark(label),
 			resource: p.resource || resourceOf(base),
 			expiresAt: new Date(Date.now() + CODE_TTL_MS),
 		});
@@ -711,15 +716,29 @@ ${action}
 
 	// ---- tokens ----
 
+	/** What was given under this mark still holds. None: it was given before there were marks, and
+	 * sessions.server.ts takes those away when the code changes. */
+	const holds = async (label: string, under: string | null) =>
+		(await isLabel(label)) && (under === null || under === mark(label));
+	const revoked = () =>
+		oauthError(400, "invalid_grant", "This access code was revoked.");
+	const revokeClient = async (client: string) =>
+		(await o.getDb())
+			.delete(oauthTokens)
+			.where(eq(oauthTokens.clientId, client));
+
 	async function issueTokens(
 		label: string,
 		client_id: string,
 		resource: string,
+		/** when the request came: "Sign out everywhere" may be asked while it is answered */
+		since: number,
 	) {
 		const db = await o.getDb();
 		const access = random(32);
 		const refresh = random(32);
 		const now = Date.now();
+		const under = mark(label);
 		// expired tokens go as new ones come
 		await db
 			.delete(oauthTokens)
@@ -729,6 +748,7 @@ ${action}
 				tokenHash: sha(access),
 				kind: "access",
 				label,
+				mark: under,
 				clientId: client_id,
 				resource,
 				expiresAt: new Date(now + ACCESS_TTL * 1000),
@@ -737,11 +757,16 @@ ${action}
 				tokenHash: sha(refresh),
 				kind: "refresh",
 				label,
+				mark: under,
 				clientId: client_id,
 				resource,
 				expiresAt: new Date(now + REFRESH_TTL * 1000),
 			},
 		]);
+		if (endedAt(label) >= since) {
+			await revokeClient(client_id);
+			return revoked();
+		}
 		return json(200, {
 			access_token: access,
 			token_type: "Bearer",
@@ -781,6 +806,7 @@ ${action}
 	}
 
 	async function token(request: Request) {
+		const since = Date.now();
 		const text = await readTextBody(request, FORM_MAX);
 		if (text === null) return tooLarge();
 		let form: URLSearchParams;
@@ -800,16 +826,22 @@ ${action}
 
 		if (grant === "authorization_code") {
 			const db = await o.getDb();
-			// single use, even when the rest fails: taken out in the statement that finds it
+			const codeHash = sha(form.get("code") ?? "");
+			// single use, even when the rest fails: marked in the statement that finds it
 			const [row] = await db
-				.delete(oauthCodes)
-				.where(eq(oauthCodes.codeHash, sha(form.get("code") ?? "")))
+				.update(oauthCodes)
+				.set({ usedAt: new Date() })
+				.where(
+					and(eq(oauthCodes.codeHash, codeHash), isNull(oauthCodes.usedAt)),
+				)
 				.returning();
+			if (!row) await revokeOnSecondUse(codeHash);
 			const c = row && {
 				client_id: row.clientId,
 				redirect_uri: row.redirectUri,
 				challenge: row.challenge,
 				label: row.label,
+				mark: row.mark,
 				resource: row.resource,
 				exp: row.expiresAt.getTime(),
 			};
@@ -827,16 +859,12 @@ ${action}
 			const resource = form.get("resource");
 			if (resource && !same(resource, c.resource))
 				return oauthError(400, "invalid_target", "Unknown resource.");
-			if (!(await isLabel(c.label)))
-				return oauthError(
-					400,
-					"invalid_grant",
-					"This access code was revoked.",
-				);
+			if (!(await holds(c.label, c.mark))) return revoked();
 			return issueTokens(
 				c.label,
 				client.client_id,
 				c.resource || resourceOf(base),
+				since,
 			);
 		}
 
@@ -866,19 +894,32 @@ ${action}
 					"Unknown or expired refresh token.",
 				);
 			}
-			if (!(await isLabel(t.label)))
-				return oauthError(
-					400,
-					"invalid_grant",
-					"This access code was revoked.",
-				);
-			return issueTokens(t.label, client.client_id, t.resource);
+			if (!(await holds(t.label, t.mark))) return revoked();
+			return issueTokens(t.label, client.client_id, t.resource, since);
 		}
 
 		return oauthError(
 			400,
 			"unsupported_grant_type",
 			"authorization_code or refresh_token.",
+		);
+	}
+
+	/**
+	 * An authorization code already exchanged, presented again: someone else saw it go by (RFC 9700, 4.5).
+	 * Nobody knows which of the two is the person, so what the first one got ends too.
+	 */
+	async function revokeOnSecondUse(codeHash: string) {
+		const [used] = await (
+			await o.getDb()
+		)
+			.select()
+			.from(oauthCodes)
+			.where(eq(oauthCodes.codeHash, codeHash));
+		if (!used) return;
+		await revokeClient(used.clientId);
+		console.warn(
+			`[oauth] an authorization code was used again: every token of client ${used.clientId} revoked`,
 		);
 	}
 
@@ -901,9 +942,7 @@ ${action}
 			);
 		if (!spent?.rotatedAt) return;
 		if (Date.now() - spent.rotatedAt.getTime() < REUSE_GRACE_MS) return;
-		await db
-			.delete(oauthTokens)
-			.where(eq(oauthTokens.clientId, spent.clientId));
+		await revokeClient(spent.clientId);
 		console.warn(
 			`[oauth] a rotated refresh token was used again: every token of client ${spent.clientId} revoked`,
 		);
@@ -924,8 +963,8 @@ ${action}
 		if (!t || t.kind !== "access" || t.expiresAt.getTime() < Date.now())
 			return null;
 		if (!same(t.resource, resourceOf(baseUrl(request)))) return null;
-		// a code removed from ACCESS_CODES (an account gone from the directory) loses access at once
-		if (!(await isLabel(t.label))) return null;
+		// a code changed or removed from ACCESS_CODES (an account gone from the directory) loses access at once
+		if (!(await holds(t.label, t.mark))) return null;
 		return t.label;
 	}
 

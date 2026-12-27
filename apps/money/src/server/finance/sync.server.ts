@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 
 import { addDays, dayIn } from "@lifewright/app/dates";
-import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import {
 	type CategoryCode,
@@ -28,6 +28,7 @@ import {
 	type BankTransaction,
 	type PsuContext,
 } from "#/bank/types";
+import { WRITTEN_ACCOUNT } from "#/bank/written";
 import {
 	finAccounts,
 	finDailyBalances,
@@ -83,7 +84,7 @@ export type SyncResult =
 	| {
 			ok: false;
 			skipped?: "busy" | "budget";
-			code: BankErrorCode | "internal" | "busy";
+			code: BankErrorCode | "internal" | "busy" | "none";
 			message: string;
 	  };
 
@@ -391,6 +392,8 @@ async function doSync(me: Me, opts: SyncOptions): Promise<SyncResult> {
 	const now = opts.now ?? new Date();
 	const today = dayIn(me.timeZone, now);
 	const kind = opts.provider?.id ?? (await providerKindFor(me));
+	if (kind === "none")
+		return { ok: false, code: "none", message: "No bank is connected here." };
 
 	if (opts.mode === "unattended" && kind === "enablebanking") {
 		const recent = await unattendedRunsSince(
@@ -429,7 +432,13 @@ async function doSync(me: Me, opts: SyncOptions): Promise<SyncResult> {
 		const [anyTx] = await db
 			.select({ id: finTransactions.id })
 			.from(finTransactions)
-			.where(eq(finTransactions.owner, owner))
+			.where(
+				and(
+					eq(finTransactions.owner, owner),
+					// what they wrote before the bank came is not its history
+					ne(finTransactions.accountId, WRITTEN_ACCOUNT),
+				),
+			)
 			.limit(1);
 		const firstRun = !anyTx;
 		const long = firstRun || opts.mode === "backfill";

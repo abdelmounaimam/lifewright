@@ -147,3 +147,28 @@ test("wholeAmounts rounds the amounts with cents, keeps the rest", () => {
 	assert.equal(gb.wholeAmounts("2.4 h of work, 14%"), "2.4 h of work, 14%");
 	assert.equal(jp.wholeAmounts("¥1,200 left"), "¥1,200 left");
 });
+
+test("an English sentence for somebody elsewhere: English words, their own order and decimal sign", () => {
+	const in_ = (locale: string, currency: string) =>
+		formatFor({ locale, currency });
+	const french = in_("fr-FR", "EUR");
+	assert.equal(french.formatWeekday("2026-12-31"), "Thu 31 Dec");
+	assert.equal(plain(french.money(123_456)), "1 234,56 €");
+	// never "0,08 $US", "£GB", nor the letters of another language
+	assert.equal(plain(in_("fr-FR", "USD").money(8)), "0,08 US$");
+	assert.equal(plain(in_("fr-FR", "GBP").money(8)), "0,08 £");
+	assert.equal(plain(in_("ar-MA", "MAD").money(8)), "0,08 MAD");
+	assert.equal(plain(in_("cs-CZ", "CZK").money(8)), "0,08 Kč");
+	assert.equal(
+		plain(in_("cs-CZ", "CZK").money(12_345_600, { compact: true })),
+		"123,5 k Kč",
+	);
+	assert.equal(in_("en-CA", "CAD").formatWeekday("2026-12-31"), "Thu Dec 31");
+	assert.equal(in_("fr-CA", "CAD").formatWeekday("2026-12-31"), "Thu Dec 31");
+	for (const [l, c] of [
+		["ar-MA", "MAD"],
+		["fr-FR", "USD"],
+		["da-DK", "DKK"],
+	] as const)
+		assert.equal(in_(l, c).parseAmount(in_(l, c).money(123_456)), 123_456);
+});

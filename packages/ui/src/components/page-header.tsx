@@ -65,17 +65,22 @@ export function HeaderButtonGroup({
 }
 
 /** "14:32" on the day of `now`, "Sat 21 Nov, 20:57" another day, in `timeZone` (the device's when unset). */
-export function asOfText(t: number, timeZone?: string, now = Date.now()) {
+export function asOfText(
+	t: number,
+	timeZone?: string,
+	now = Date.now(),
+	words = "en-GB",
+) {
 	const day = (d: number) =>
 		new Date(d).toLocaleDateString("en-CA", { timeZone });
-	const time = new Date(t).toLocaleTimeString("en-GB", {
+	const time = new Date(t).toLocaleTimeString(words, {
 		hour: "2-digit",
 		minute: "2-digit",
 		timeZone,
 	});
 	if (day(t) === day(now)) return time;
 	const date = new Date(t)
-		.toLocaleDateString("en-GB", {
+		.toLocaleDateString(words, {
 			weekday: "short",
 			day: "numeric",
 			month: "short",
@@ -129,7 +134,7 @@ function loaderField(data: unknown, key: string): unknown {
  * online (a tunnel, a captive wifi) while nothing gets through, and the note shows then too.
  */
 function OfflineNote() {
-	const { timeZone } = useShell();
+	const { timeZone, words } = useShell();
 	const [offline, setOffline] = React.useState(false);
 	// only over figures: an error screen (nothing loaded under it) says "Offline" alone
 	const loadedAt = useRouterState({
@@ -163,7 +168,10 @@ function OfflineNote() {
 	return (
 		<output className="-mt-1 mb-3 flex items-center gap-1.5 text-caption text-muted-foreground">
 			<CloudOffIcon className="size-3.5 shrink-0" aria-hidden="true" />
-			Offline{loadedAt ? ` · as of ${asOfText(loadedAt, timeZone)}` : ""}
+			Offline
+			{loadedAt
+				? ` · as of ${asOfText(loadedAt, timeZone, undefined, words)}`
+				: ""}
 		</output>
 	);
 }

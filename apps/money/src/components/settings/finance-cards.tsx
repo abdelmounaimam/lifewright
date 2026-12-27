@@ -2,7 +2,7 @@
 // each pocket, the bank connection. Expected one-offs and manual entries live in one-offs.tsx, the
 // person's own rules in rules-card.tsx, zakat in zakat-card.tsx.
 
-import { dayIn } from "@lifewright/app/dates";
+import { formatMoment } from "@lifewright/app/dates";
 import { useViewer, useWrite } from "@lifewright/app/screen";
 import { SettingsCard, SettingsRow, useDraft } from "@lifewright/app/settings";
 import { Button, ButtonBase } from "@lifewright/ui/button";
@@ -18,6 +18,7 @@ import {
 	CalendarClockIcon,
 	ChevronRightIcon,
 	CircleAlertIcon,
+	CopyIcon,
 	HeartIcon,
 	HistoryIcon,
 	LandmarkIcon,
@@ -43,6 +44,7 @@ import type {
 	PlanVersion,
 	Settings,
 	StatusLevel,
+	TwiceWritten,
 } from "#/finance/contract";
 import { planFor } from "#/finance/engine";
 import { actions } from "#/lib/actions";
@@ -763,10 +765,22 @@ const CONSENT_LABEL: Record<Consent["status"], string> = {
 	expired: "Expired",
 };
 
+function LastError({ message }: { message: string }) {
+	return (
+		<div className="flex items-start gap-3 px-4 py-3 text-meta" role="alert">
+			{/* the tile's column, so the text starts with the rows' text */}
+			<span className="flex w-9 shrink-0 justify-center pt-0.5">
+				<CircleAlertIcon className="size-4 text-caution" aria-hidden="true" />
+			</span>
+			<span className="text-pretty">{message}</span>
+		</div>
+	);
+}
+
 export function BankCard({ bundle }: { bundle: SettingsBundle }) {
 	const { run, busy } = useWrite();
 	const { formatDay } = useFormat();
-	const { locale, timeZone } = useViewer();
+	const viewer = useViewer();
 	const c = bundle.consent;
 	const [now, setNow] = useState<number | null>(null);
 	useEffect(() => setNow(Date.now()), []);
@@ -779,10 +793,15 @@ export function BankCard({ bundle }: { bundle: SettingsBundle }) {
 			? "Simulated bank"
 			: "Your bank";
 	const synced = bundle.lastSyncAt
-		? `${formatDay(dayIn(timeZone, new Date(bundle.lastSyncAt)), true)}, ${new Date(
-				bundle.lastSyncAt,
-			).toLocaleTimeString(locale, { timeStyle: "short", timeZone })}`
+		? formatMoment(bundle.lastSyncAt, viewer, {
+				day: "numeric",
+				month: "short",
+				year: "numeric",
+				hour: "2-digit",
+				minute: "2-digit",
+			})
 		: null;
+	if (bundle.provider === "none") return <NoBankCard bundle={bundle} />;
 	return (
 		<div id="bank" className="scroll-mt-24">
 			<SettingsCard title="Connection">
@@ -826,19 +845,7 @@ export function BankCard({ bundle }: { bundle: SettingsBundle }) {
 					}
 				/>
 				{bundle.lastError ? (
-					<div
-						className="flex items-start gap-3 px-4 py-3 text-meta"
-						role="alert"
-					>
-						{/* the tile's column, so the text starts with the rows' text */}
-						<span className="flex w-9 shrink-0 justify-center pt-0.5">
-							<CircleAlertIcon
-								className="size-4 text-caution"
-								aria-hidden="true"
-							/>
-						</span>
-						<span className="text-pretty">{bundle.lastError.message}</span>
-					</div>
+					<LastError message={bundle.lastError.message} />
 				) : null}
 				{bundle.provider === "mock" || !bundle.online ? (
 					<p className="text-pretty px-4 py-3 text-meta text-muted-foreground">
@@ -907,6 +914,96 @@ export function BankCard({ bundle }: { bundle: SettingsBundle }) {
 				</div>
 			</ResponsiveSheet>
 		</div>
+	);
+}
+
+/** Nobody's bank yet: what the figures count, and how one is connected. The button is there once it can
+ * work, never before. */
+function NoBankCard({ bundle }: { bundle: SettingsBundle }) {
+	const ready = bundle.canConnect && bundle.online;
+	return (
+		<div id="bank" className="scroll-mt-24">
+			<SettingsCard title="Connection">
+				<SettingsRow
+					icon={LandmarkIcon}
+					label="No bank connected"
+					detail="The figures count what you told and wrote"
+				/>
+				{bundle.lastError ? (
+					<LastError message={bundle.lastError.message} />
+				) : null}
+				<p className="text-pretty px-4 py-3 text-meta text-muted-foreground">
+					{ready
+						? "Your bank can send your lines by itself. This app only reads them, it can never move money."
+						: `Your bank can send your lines by itself once ${bundle.online ? "it is set up here" : "this app is online"}: ask your assistant to do it with you. Until then, write an expense in Activity, or give your assistant the file that your bank lets you download.`}
+				</p>
+				{ready ? (
+					<ConnectForm className="px-4 py-3">
+						<Button
+							type="submit"
+							className="h-11 w-full"
+							data-agent-confirm="Connects the bank through its consent pages"
+						>
+							{`Connect ${bundle.bank ?? "your bank"}`}
+							<ChevronRightIcon data-icon="inline-end" />
+						</Button>
+					</ConnectForm>
+				) : null}
+			</SettingsCard>
+		</div>
+	);
+}
+
+/** What they wrote and their bank brought too. Both count: they choose, two real payments can be alike. */
+export function TwiceCard({ twice }: { twice: TwiceWritten[] }) {
+	const { run, busy } = useWrite();
+	const { money, formatDay } = useFormat();
+	if (!twice.length) return null;
+	const remove = (pairs: TwiceWritten[]) =>
+		run(() => actions.removeLines(pairs.map((p) => p.written.id)), {
+			success:
+				pairs.length === 1 ? "Your line is removed" : "Your lines are removed",
+		});
+	return (
+		<SettingsCard
+			title="Written twice"
+			footer="You wrote these, and your bank sent a line of the same amount about the same day. Both count. Remove yours when it is the same payment."
+		>
+			{twice.slice(0, 20).map((p) => (
+				<SettingsRow
+					key={p.written.id}
+					icon={CopyIcon}
+					label={`${p.written.merchant}, ${money(Math.abs(p.written.amountCents))}`}
+					detail={`${formatDay(p.written.bookingDate)}. In your bank: ${p.bank.merchant || p.bank.description}, ${formatDay(p.bank.bookingDate)}`}
+					control={
+						<Button
+							variant="quiet"
+							size="sm"
+							className="-mr-2"
+							disabled={busy}
+							aria-label={`Remove your line ${p.written.merchant}`}
+							data-agent-confirm="Removes the line they wrote, keeps the bank's"
+							onClick={() => void remove([p])}
+						>
+							Remove mine
+						</Button>
+					}
+				/>
+			))}
+			{twice.length > 1 ? (
+				<div className="px-4 py-3">
+					<Button
+						variant="outline"
+						className="h-11 w-full"
+						disabled={busy}
+						data-agent-confirm="Removes every line they wrote that the bank has too"
+						onClick={() => void remove(twice)}
+					>
+						Remove all {twice.length} of mine
+					</Button>
+				</div>
+			) : null}
+		</SettingsCard>
 	);
 }
 

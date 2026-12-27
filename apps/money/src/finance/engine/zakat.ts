@@ -137,6 +137,19 @@ export function zakatView(c: Ctx): ZakatView {
 			? `Give the price of a gram of ${missing.join(" and ")} in Settings: the nisab is worked out from it.`
 			: "";
 		let message: string;
+		// a nisab is held against what they own, which only the bank tells
+		if (c.written)
+			return {
+				decided,
+				readings: [],
+				continuityUsed: continuity,
+				continuityChosen: z.continuity !== null,
+				pricesAsOf: z.pricesAsOf,
+				deductedDebtCents: 0,
+				status: "neutral",
+				message:
+					"What you own is not known without a bank, so there is nothing to work zakat out from yet.",
+			};
 		if (z.paidThisHawl) message = "Zakat paid for this hawl.";
 		else if (readings.length === 0) message = ask;
 		else if (decided)

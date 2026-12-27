@@ -1,5 +1,6 @@
 // Shared by the tests of the data layer (*.test.ts): invented people on the app's own database, in memory,
-// the demo bank on a fixed day, a stub engine, a stand-in for Enable Banking. Not imported by the app.
+// the demo bank on a fixed day (a test file that wants it sets BANK_PROVIDER, as anyone does), a stub
+// engine, a stand-in for Enable Banking. Not imported by the app.
 
 import { addDays } from "@lifewright/app/dates";
 import type { Notify } from "@lifewright/app/server";

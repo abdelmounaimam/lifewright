@@ -165,7 +165,7 @@ test("/api/access: the same count behind X-Real-IP, whatever X-Forwarded-For say
 	);
 });
 
-test("/api/access: guesses spread over many addresses hit the global ceiling", async () => {
+test("/api/access: with a short code, guesses spread over many addresses hit a ceiling", async () => {
 	const warn = console.warn;
 	console.warn = () => {};
 	try {
@@ -315,12 +315,12 @@ test("boot: a warning (never a refusal) for production codes shorter than 16 cha
 
 // ---- cache rules ----
 
-test("pages are private, never in a shared cache; sw.js and the manifest revalidate", () => {
+test("pages are never stored: Back would show one after a sign out; sw.js and the manifest revalidate", () => {
 	assert.equal(
 		cacheControlFor("/", "text/html; charset=utf-8"),
-		"private, no-cache",
+		"private, no-store",
 	);
-	assert.equal(cacheControlFor("/settings", "text/html"), "private, no-cache");
+	assert.equal(cacheControlFor("/settings", "text/html"), "private, no-store");
 	assert.equal(cacheControlFor("/sw.js", "text/javascript"), "no-cache");
 	assert.equal(
 		cacheControlFor("/manifest.webmanifest", "application/manifest+json"),

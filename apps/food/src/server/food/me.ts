@@ -45,7 +45,7 @@ const GOALS: Record<string, PaceGoal> = {
 	gain: "gain",
 };
 
-const numberOf = (x: unknown) =>
+export const numberOf = (x: unknown) =>
 	typeof x === "number" && Number.isFinite(x) ? x : null;
 const listOf = (x: unknown): string[] =>
 	Array.isArray(x)

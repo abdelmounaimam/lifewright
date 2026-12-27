@@ -19,6 +19,7 @@
     "./routes": "./src/server/routes.ts",
     "./start": "./src/start.ts",
     "./owner": "./src/server/owner.ts",
+    "./pictures": "./src/pictures.ts",
     "./mcp": "./src/server/mcp.ts",
     "./router": "./src/client/router.ts",
     "./root": "./src/client/root.tsx",

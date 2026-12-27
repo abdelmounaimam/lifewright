@@ -1,4 +1,5 @@
-// The four write tools: categorize, update_plan, record_manual, set_goal. Each calls the same service
+// Four write tools: categorize, update_plan, record_manual, set_goal (import_lines and edit_line are in
+// lines.ts). Each calls the same service
 // method as the matching screen (parity.ts). None of them moves money: the bank access is read only.
 // Descriptions ask the model to confirm first; clients also ask the person (WRITE annotation).
 
@@ -42,7 +43,7 @@ import {
 	without,
 } from "./present";
 
-const CONFIRM =
+export const CONFIRM =
 	"Changes their data: first tell them exactly what will change and wait for their clear yes.";
 
 /** A refusal the model can relay: the service's own message for a FinanceError (written for the
@@ -675,8 +676,8 @@ export const recordManual = (k: Kit) => {
 		k;
 	return defineTool({
 		name: "record_manual",
-		title: "Record something the bank does not see",
-		description: `Records what the bank cannot see. ${shown.loan ? "debt_repayment: they repaid the loan outside the bank (cash). " : ""}asset: money or gold held outside the bank. income or expense: money in or out outside the bank (cash already withdrawn is already counted: do not record its spending again). expected_income or expected_expense: a one-off coming later (paid leave, a tax bill, a trip), so safe to spend and the plan see it coming; it is matched to the bank line that pays it once that line lands (the answer gives matched_transaction when it is already there). An expected item paid in cash or cancelled never gets a bank line: they clear it in the app (Settings › Bank › expected one-offs), so say that instead of waiting for the bank. Amount in ${currency}. ${CONFIRM}`,
+		title: "Write down money in or out",
+		description: `Writes one thing down. income or expense: a line like the bank's, seen in Activity and in the month (edit_line corrects or removes it). With a bank connected, only what the bank does not see (cash already withdrawn is already counted: do not record its spending again); without one, every payment they tell you. Several lines, or a file from their bank: import_lines. ${shown.loan ? "debt_repayment: they repaid the loan outside the bank (cash). " : ""}asset: money or gold held outside the bank. expected_income or expected_expense: a one-off coming later (paid leave, a tax bill, a trip), so safe to spend and the plan see it coming; it is matched to the bank line that pays it once that line lands (the answer gives matched_transaction when it is already there). An expected item paid in cash or cancelled never gets a bank line: they clear it in the app (Settings › Bank › expected one-offs), so say that instead of waiting for the bank. Amount in ${currency}. ${CONFIRM}`,
 		inputSchema: {
 			kind: z.enum(
 				shown.loan
@@ -699,7 +700,9 @@ export const recordManual = (k: Kit) => {
 			envelope: z
 				.enum(ENVELOPE_IDS)
 				.optional()
-				.describe("expense only: the envelope it belongs to"),
+				.describe(
+					"expense only: the envelope it belongs to, when they say it or it is clear",
+				),
 			note: z.string().max(300).optional(),
 			exceptional: z
 				.boolean()
@@ -775,8 +778,8 @@ export const recordManual = (k: Kit) => {
 				const what: Record<typeof m.kind, string> = {
 					debt_repayment: `${money(cents)} repaid on the loan outside the bank`,
 					asset: `${money(cents)} held outside the bank`,
-					income: `${money(cents)} received outside the bank`,
-					expense: `${money(cents)} spent outside the bank${m.envelope ? ` in ${envelopeLabel(m.envelope)}` : ""}`,
+					income: `${money(cents)} received`,
+					expense: `${money(cents)} spent${m.envelope ? ` in ${envelopeLabel(m.envelope)}` : ""}`,
 				};
 				let tail = "";
 				if (m.kind === "debt_repayment") {

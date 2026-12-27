@@ -15,7 +15,7 @@ import { useEffect } from "react";
 import { AccessGate } from "./access-gate";
 import { forgetViewer } from "./device";
 import { clearPageCaches } from "./reads";
-import { getSignInOptions } from "./session";
+import { getSignInOptions, type SignInOptions } from "./session";
 
 export { pageHead } from "./root";
 
@@ -49,7 +49,7 @@ export const signInLoader = () => getSignInOptions();
 export function SignIn() {
 	const { redirect, google_error }: SignInSearch = useSearch({ strict: false });
 	const options = useLoaderData({ strict: false }) as
-		| { google?: boolean }
+		| Partial<SignInOptions>
 		| undefined;
 	const router = useRouter();
 	// at the door, nobody is signed in on this device: the pages kept for offline go, whether the person
@@ -65,6 +65,7 @@ export function SignIn() {
 		<AccessGate
 			google={options?.google ? { href: googleSignInHref(redirect) } : null}
 			googleError={googleErrorMessage(google_error)}
+			here={options?.here}
 			onGranted={() =>
 				router.history.push(
 					sameSitePath(redirect, window.location.origin, window.location.hash),

@@ -291,6 +291,10 @@ export function createFakeService(opts: FakeOptions = {}) {
 
 	const today = (): TodayView => ({
 		leftOut: null,
+		source: (opts.isDemo ?? true) ? "demo" : "bank",
+		needsPay: false,
+		written: { count: 0, lastDay: null, never: true, today: [] },
+		told: { payCents: 240_000, homeCents: 76_000 },
 		month: "2026-11",
 		monthStart: "2026-10-30",
 		nextPayday: "2026-11-30",
@@ -811,6 +815,19 @@ export function createFakeService(opts: FakeOptions = {}) {
 			return e;
 		},
 		deleteManual: async () => {},
+		editLine: async (input) => ({ ...findTx(input.txId) }),
+		removeLines: async ({ ids }) => ids.length,
+		importLines: async ({ lines, dryRun }) => ({
+			dryRun: dryRun ?? false,
+			read: lines.length,
+			newCount: lines.length,
+			knownCount: 0,
+			similar: [],
+			inCents: 0,
+			outCents: lines.reduce((t, l) => t + Math.max(0, -l.amountCents), 0),
+			from: lines[0]?.day ?? TODAY,
+			to: lines.at(-1)?.day ?? TODAY,
+		}),
 		setGoal: async (input) => {
 			const existing = input.id
 				? st.goals.find((g) => g.id === input.id)
@@ -936,6 +953,17 @@ export const SAMPLE_ARGS: Record<string, Record<string, unknown>[]> = {
 			date: "2026-11-28",
 			label: "Holiday pay",
 		},
+	],
+	import_lines: [
+		{
+			lines: [{ date: "2026-11-10", amount: -12.5, label: "Bakery" }],
+			dry_run: true,
+		},
+	],
+	edit_line: [
+		{ action: "change", transaction_ids: ["tx-2"], amount: 14 },
+		{ action: "remove", transaction_ids: ["tx-2"] },
+		{ action: "find_doubles" },
 	],
 	set_goal: [
 		{ name: "Coffee machine", target: 80, target_date: "2027-02-28" },

@@ -39,6 +39,7 @@ function paydayRules(c: Ctx): Nudge[] {
 	if (m.payday) {
 		const p = m.payday;
 		if (
+			p.cents !== null &&
 			plan.savingsTargetCents > 0 &&
 			t.saved <= 0 &&
 			today >= addDays(p.day, 1) &&

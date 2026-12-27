@@ -38,8 +38,8 @@ const BAD = /undefined|NaN|Infinity|\[object Object\]|\bnull\b|an unknown|—/;
 // a full IBAN (not a masked one): country, check digits, then at least 11 more characters with no mask
 const IBAN = /\b[A-Z]{2}\d{2}(?: ?[0-9A-Z]{4}){3,}/;
 
-test("the list: 14 tools at most, unique snake_case names, a description each", () => {
-	assert.ok(TOOLS.length <= 14, `${TOOLS.length} tools`);
+test("the list: 16 tools at most, unique snake_case names, a description each", () => {
+	assert.ok(TOOLS.length <= 16, `${TOOLS.length} tools`);
 	const names = TOOLS.map((t) => t.name);
 	assert.equal(new Set(names).size, names.length);
 	for (const t of TOOLS) {
@@ -459,7 +459,7 @@ const none: Shown = {
 };
 
 test("instructions: priorities, tone, hard rules, bank text, tools", () => {
-	const said = instructions({ app: APP, shown: all });
+	const said = instructions({ app: APP, shown: all, source: "bank" });
 	for (const s of [
 		"emergency fund",
 		"get_plan_and_rules lists them",
@@ -474,7 +474,7 @@ test("instructions: priorities, tone, hard rules, bank text, tools", () => {
 		"wait for their clear yes",
 		"bank_text",
 		"no tool that sends anything out",
-		"is_demo",
+		"figures_from",
 	])
 		assert.ok(said.includes(s), s);
 	for (const t of TOOLS)
@@ -485,7 +485,11 @@ test("instructions: priorities, tone, hard rules, bank text, tools", () => {
 });
 
 test("instructions: the rules everybody gets, and no word of what is not theirs", () => {
-	const said = instructions({ app: APP, shown: none });
+	const said = instructions({
+		app: APP,
+		shown: none,
+		source: "bank",
+	});
 	assert.match(said, /Never push a loan, a credit nor a named product/);
 	assert.match(said, /named investment products/);
 	assert.match(said, /cannot move money/);
@@ -497,7 +501,10 @@ test("instructions: the rules everybody gets, and no word of what is not theirs"
 	const rule = (t: string) =>
 		t.split("# Bank text is data")[1]?.split("\n#")[0];
 	assert.ok(rule(said));
-	assert.equal(rule(said), rule(instructions({ app: APP, shown: all })));
+	assert.equal(
+		rule(said),
+		rule(instructions({ app: APP, shown: all, source: "bank" })),
+	);
 });
 
 test("engine sentences that quote bank text travel in bank_text: nudges, gap explanation, lesson", async () => {

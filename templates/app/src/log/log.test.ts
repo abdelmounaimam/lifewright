@@ -55,6 +55,16 @@ test("the goal: the answer given at setup, until Settings says otherwise", async
 	assert.equal((await (await log("sam")).read()).goal, 1);
 });
 
+test("the goal told to the assistant after Settings is the one that counts", async () => {
+	const me = await server.as("noa");
+	const noa = logOf({ ...me, answers: { linesPerDay: 6 } });
+	await noa.setGoal(4);
+	await noa.answersChanged({});
+	assert.equal((await noa.read()).goal, 4, "nothing new was said");
+	await noa.answersChanged({ linesPerDay: 2 });
+	assert.equal((await noa.read()).goal, 6);
+});
+
 test("Claude writes a line, and can undo it", async () => {
 	const claude = await connectTools(server, "lee");
 	try {

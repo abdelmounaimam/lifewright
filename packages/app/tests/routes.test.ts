@@ -20,7 +20,7 @@ const server = exampleApp({
 	notifications: [{ id: "evening", label: "Evening", detail: "Each evening" }],
 });
 const alex = cookieOf(server, "alex");
-const sam = cookieOf(server, "sam");
+let sam = cookieOf(server, "sam");
 after(server.closeDb);
 afterEach(() => server.access.accessCodeFailures.clear());
 
@@ -78,10 +78,36 @@ describe("the door", () => {
 		);
 		assert.equal(right.status, 200);
 		assert.match(right.headers.get("set-cookie") ?? "", /^example_access=/);
-		const out = routes.access.DELETE(
+		const out = await routes.access.DELETE(
 			ask(path, { method: "DELETE", cookie: alex }),
 		);
 		assert.match(out.headers.get("set-cookie") ?? "", /Max-Age=0/i);
+	});
+
+	test("sign out everywhere: the other devices are out, the one that asks stays", async () => {
+		const path = "/api/access?everywhere";
+		const phone = cookieOf(server, "sam");
+		const laptop = cookieOf(server, "sam");
+		const live = await routes.live.GET(ask("/api/live", { cookie: phone }));
+		const everywhere = (cookie?: string) =>
+			routes.access.DELETE(ask(path, { method: "DELETE", cookie, json: {} }));
+		assert.equal((await everywhere()).status, 401);
+		const elsewhere = ask(path, { method: "DELETE", cookie: phone, json: {} });
+		elsewhere.request.headers.set("sec-fetch-site", "cross-site");
+		assert.equal((await routes.access.DELETE(elsewhere)).status, 403);
+
+		const res = await everywhere(laptop);
+		assert.equal(res.status, 200);
+		const again = (res.headers.get("set-cookie") ?? "").split(";")[0];
+		const status = async (cookie?: string) =>
+			(await routes.push.GET(ask("/api/push", { cookie }))).status;
+		assert.deepEqual(
+			await Promise.all([phone, laptop, again, alex].map(status)),
+			[401, 401, 200, 200],
+		);
+		// its open screen has ended
+		await live.text();
+		sam = cookieOf(server, "sam");
 	});
 
 	test("who is signed in, with their formats; nobody signed out", async () => {

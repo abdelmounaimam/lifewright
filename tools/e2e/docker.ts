@@ -7,7 +7,7 @@
 // It clones what is committed. It only touches the two sets of containers it makes, whose names start with
 // "lifewright-e2e-", and removes them at the end. Ports 3640 to 3660.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
 	copyFileSync,
@@ -30,6 +30,7 @@ import { closeSet, databaseCopy, openAgain } from "../lw/containers.ts";
 import { writeLocal } from "../lw/local.ts";
 import { putPlan } from "../lw/test-plan.ts";
 import { claudeOf } from "./claude.ts";
+import { hasPicture, sendPicture, takesPictures } from "./pictures.ts";
 import { labelled, linesOf, removeSets } from "./sets.ts";
 
 const source = resolve(import.meta.dirname, "..", "..");
@@ -67,6 +68,20 @@ function refused(command: string, args: string[], more = {}, cwd = root) {
 const own = { COMPOSE_PROJECT_NAME: name };
 const lw = (...args: string[]) =>
 	run(process.execPath, ["tools/lw/lw.ts", ...args], own);
+/** The same command, killed with all it started after this long. False: it had finished. */
+async function lwCut(after: number, ...args: string[]) {
+	const child = spawn(process.execPath, ["tools/lw/lw.ts", ...args], {
+		cwd: root,
+		env: { ...env, ...own },
+		stdio: "ignore",
+		detached: true,
+	});
+	const ended = new Promise((done) => child.once("exit", done));
+	const timer = setTimeout(() => process.kill(-(child.pid ?? 0), 9), after);
+	await ended;
+	clearTimeout(timer);
+	return child.signalCode === "SIGKILL";
+}
 const docker = (...args: string[]) => run("docker", args);
 const lwRefused = (more: object, ...args: string[]) =>
 	refused(process.execPath, ["tools/lw/lw.ts", ...args], { ...own, ...more });
@@ -230,6 +245,16 @@ async function withDockerAlone() {
 		"the logs say the code once, and no other secret",
 	);
 	showsNothing(set, [codes.me, ...values(secrets)], settings);
+	const seenByFood = run(
+		"docker",
+		["compose", "exec", "food", "find", "/run/lifewright", "-type", "f"],
+		settings,
+	);
+	expect(
+		seenByFood.trim() === "/run/lifewright/app.env",
+		"an app is given its own secrets, and not those of the others",
+		seenByFood,
+	);
 	const open = docker(
 		...["ps", "--filter", labelled(set), "--format", "{{.Ports}}"],
 	);
@@ -275,6 +300,30 @@ async function withDockerAlone() {
 		"another clone with the same name is refused, and changes nothing here",
 		why,
 	);
+
+	const phone = await signIn(address("food"), code);
+	const goes = async (cookie: string) =>
+		(
+			await fetch(`${address("food")}/api/push`, {
+				headers: { cookie, connection: "close" },
+			})
+		).status;
+	expect((await goes(phone)) === 200, "a phone is signed in");
+	const renewed = compose("run", "--rm", "first-start", "code", "--new");
+	const next = /([a-z2-9]{4}-){3}[a-z2-9]{4}/.exec(renewed)?.[0] ?? "";
+	compose("restart");
+	await answer(...apps.map((a) => address(a.id)));
+	expect(
+		next !== code &&
+			(await goes(phone)) === 401 &&
+			!(await signIn(address("food"), code)) &&
+			(await claude.ask("log_weight", { kg: 71.4 }).then(
+				() => false,
+				() => true,
+			)) &&
+			(await goes(await signIn(address("food"), next))) === 200,
+		"it is lost, and a new code shuts it out, with the old code and Claude",
+	);
 	return { address: address("food"), compose };
 }
 
@@ -292,6 +341,7 @@ async function ownCopy(tryOut: Awaited<ReturnType<typeof withDockerAlone>>) {
 	run("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"]);
 	putPlan(join(root, "extensions", "my_garden"));
 	lw("new", "garden", "--name", "Garden", "--tagline", "What grows.");
+	takesPictures(join(root, "extensions", "my_garden"));
 	run("pnpm", ["install", "--no-frozen-lockfile", "--prefer-offline"]);
 	run("cp", ["-r", "templates/life", "life"]);
 	const place = {
@@ -332,6 +382,11 @@ async function ownCopy(tryOut: Awaited<ReturnType<typeof withDockerAlone>>) {
 	await (
 		await claudeOf(GARDEN, code)
 	).ask("add_entry", { body: "planted basil" });
+	const cookie = await signIn(GARDEN, code);
+	const picture = await sendPicture(GARDEN, cookie);
+	await (
+		await claudeOf(GARDEN, code)
+	).ask("add_entry", { body: `photo ${picture}` });
 	await (await claudeOf(FOOD, code)).ask("log_weight", { kg: 64.2 });
 	expect(
 		(await weightIn(TRAINING, code)).from === "app",
@@ -352,6 +407,7 @@ async function ownCopy(tryOut: Awaited<ReturnType<typeof withDockerAlone>>) {
 	);
 	const held = async (what: string) => {
 		expect((await garden()).includes("planted basil"), `${what}: the garden`);
+		expect(await hasPicture(GARDEN, cookie, picture), `${what}: its photo`);
 		const weight = await weightIn(TRAINING, code);
 		expect(
 			weight.from === "food" && weight.weights?.[0]?.kg === 64.2,
@@ -502,6 +558,7 @@ async function ownCopy(tryOut: Awaited<ReturnType<typeof withDockerAlone>>) {
 		out,
 	);
 	expect((await garden()).includes("planted basil"), "the garden is there");
+	expect(await hasPicture(GARDEN, cookie, picture), "with its photo");
 	expect(
 		(await weightIn(TRAINING, code)).from === "app",
 		"each app has its own database again",
@@ -523,6 +580,43 @@ async function ownCopy(tryOut: Awaited<ReturnType<typeof withDockerAlone>>) {
 		(await weightIn(TRAINING, code)).from === "food",
 		"with the app that is not in the profile",
 	);
+
+	// cut again and again, each time a little later: closed, taken, put, compared, set aside
+	lw("backup");
+	const food = content(saved("food"));
+	for (const to of ["--no-docker", "--docker"]) {
+		let cuts = 0;
+		while (await lwCut(400 + cuts * 600, "start", to)) {
+			cuts++;
+			// whatever it left, the person may look at the app before the move is tried again
+			if (cuts % 4 === 0) {
+				lw("start", "my_garden");
+				const note = `after ${cuts} cuts, ${to}`;
+				await (await claudeOf(GARDEN, code)).ask("add_entry", { body: note });
+				const now = await garden();
+				expect(
+					now.includes("picked basil") &&
+						now.includes(note) &&
+						(await hasPicture(GARDEN, cookie, picture)),
+					`${to}, cut ${cuts} times: the garden is whole, and takes a new line`,
+					now,
+				);
+			}
+		}
+		lw("start");
+		lw("backup");
+		const now = await garden();
+		expect(
+			cuts > 5 &&
+				Array.from({ length: Math.floor(cuts / 4) }).every((_, i) =>
+					now.includes(`after ${(i + 1) * 4} cuts, ${to}`),
+				) &&
+				(await hasPicture(GARDEN, cookie, picture)) &&
+				content(saved("food")) === food,
+			`${to}, killed ${cuts} times on the way: everything arrived`,
+			now,
+		);
+	}
 }
 
 try {

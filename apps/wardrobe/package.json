@@ -1,0 +1,44 @@
+{
+  "name": "wardrobe",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "start": "node .output/server/index.mjs",
+    "test": "node --import @lifewright/app/ts-hooks --test --test-concurrency=4 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "catalog:",
+    "@fontsource-variable/bodoni-moda": "5.3.0",
+    "@lifewright/app": "workspace:*",
+    "@lifewright/chat": "workspace:*",
+    "@lifewright/platform": "workspace:*",
+    "@lifewright/ui": "workspace:*",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "drizzle-orm": "catalog:",
+    "lucide-react": "catalog:",
+    "motion": "14.14.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "three": "0.169.0",
+    "sharp": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@types/three": "0.169.0",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

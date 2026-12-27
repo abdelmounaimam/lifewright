@@ -51,11 +51,21 @@ function ensureCiqual(db: Me["db"]): Promise<void> {
 	return imported;
 }
 
+const depsOf = (me: Me) => ({
+	db: me.db,
+	person: personOf(me),
+	products: productSource(),
+	ciqual: ciqualSource(),
+});
+
 export const foodOf = (me: Me): FoodService =>
 	createFoodService(me.owner, {
-		db: me.db,
-		person: personOf(me),
-		products: productSource(),
-		ciqual: ciqualSource(),
+		...depsOf(me),
 		ready: () => ensureCiqual(me.db),
 	});
+
+/** For work on the settings alone, inside a transaction: the import of Ciqual must not depend on its end. */
+export const settingsOf = (
+	me: Me,
+): Pick<FoodService, "settings" | "updateSettings"> =>
+	createFoodService(me.owner, depsOf(me));

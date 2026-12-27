@@ -10,6 +10,7 @@ import { addDays } from "@lifewright/app/dates";
 import { plural } from "@lifewright/app/numbers";
 import { useWrite } from "@lifewright/app/screen";
 import { Button, ButtonBase } from "@lifewright/ui/button";
+import { EmptyState } from "@lifewright/ui/empty-state";
 import { Figure } from "@lifewright/ui/figure";
 import { useContentHeight } from "@lifewright/ui/hooks";
 import { CARD_PAD, SURFACE } from "@lifewright/ui/page";
@@ -569,6 +570,18 @@ function MonthlyReview({
 
 	const week = weekly ? <WeekCard weekly={weekly} /> : null;
 
+	if (view.unwritten)
+		return (
+			<div className="flex flex-col gap-4">
+				<EmptyState
+					icon={SparklesIcon}
+					title="Nothing to look back on yet"
+					description={`Nothing was written in ${formatMonthKey(view.month)}. The review opens after payday, on the month you write in.`}
+				/>
+				{week}
+			</div>
+		);
+
 	if (done)
 		return (
 			<div className="flex flex-col gap-4">
@@ -784,6 +797,7 @@ function MonthlyReview({
 								setTx(t);
 								setConfirmed((c) => new Set(c).add(t.id));
 							}}
+							onRemoved={() => setTx(null)}
 						/>
 					) : null}
 				</ResponsiveSheet>

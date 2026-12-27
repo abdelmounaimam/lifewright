@@ -4,12 +4,16 @@
 // It refuses when what is pushed holds something personal and the repository is not known to be private.
 // Not knowing is a refusal: a wrong refusal costs a question, a wrong push cannot be taken back.
 //
+// Two things are compared: the path of each file, and the content of those of the personal folders, for
+// `git subtree split` and `git filter-branch` give the same file another path. What they do not see: a personal
+// text that was changed or copied by hand into another file, a short one (SHORT), and an app of extensions/
+// that is sent under another name, which is how an app is given to the project. `pnpm lw scan` reads those.
+//
 // It is installed as a copy inside the git folder. A hook kept among the files of the project would not
 // exist on a branch that does not have them, and git says nothing when a hook is missing.
 
 import {
 	chmodSync,
-	copyFileSync,
 	existsSync,
 	mkdirSync,
 	readFileSync,
@@ -17,7 +21,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { neverPublic } from "./personal.ts";
+import { neverPublic, PERSONAL, personalFiles } from "./personal.ts";
 import { git as run, list, read, Refusal, ROOT } from "./shell.ts";
 
 export type Visibility = "private" | "public" | "unknown";
@@ -100,22 +104,59 @@ export function personalInPush(lines: string, root = ROOT): string[] {
 			remote &&
 			!GONE.test(remote) &&
 			git(["cat-file", "-e", remote], root) !== null;
+		const sent = known ? `${remote}..${target}` : target;
 		const files = git(
-			[
-				"log",
-				"--format=",
-				"--name-only",
-				"-z",
-				"-m",
-				"--root",
-				known ? `${remote}..${target}` : target,
-			],
+			["log", "--format=", "--name-only", "-z", "-m", "--root", sent],
 			root,
 		);
 		if (files === null) throw unreadable();
-		for (const f of neverPublic(list(files))) found.add(f);
+		const byPath = neverPublic(list(files));
+		for (const f of byPath.length ? byPath : underAnotherName(sent, root))
+			found.add(f);
 	}
 	return [...found].sort((a, b) => a.localeCompare(b));
+}
+
+/** Files as short as this are the same in many places: an empty one, a "{}". */
+const SHORT = 40;
+
+/** "<object> <path>" for each file and folder, as git rev-list says it. */
+const objectsOf = (args: string[], root: string) => {
+	const said = git(["rev-list", "--objects", ...args], root);
+	if (said === null) throw unreadable();
+	return new Map(
+		said.split("\n").flatMap((line) => {
+			const at = line.indexOf(" ");
+			return at > 0 && at < line.length - 1
+				? [[line.slice(0, at), line.slice(at + 1)] as const]
+				: [];
+		}),
+	);
+};
+
+/** What is sent, and that a personal folder of this copy has too, in any version. */
+function underAnotherName(sent: string, root: string): string[] {
+	const theirs = objectsOf(
+		["--all", "--", ...PERSONAL.map((f) => `:(icase,top)${f}`)],
+		root,
+	);
+	if (!theirs.size) return [];
+	// what they began from is no secret
+	const ours = objectsOf(
+		["--all", "--", ":(top)templates", ":(top)tools", ":(top).claude"],
+		root,
+	);
+	const found: string[] = [];
+	for (const [id, path] of objectsOf([sent], root)) {
+		const from = theirs.get(id);
+		if (!from || !personalFiles([from]).length || ours.has(id)) continue;
+		if (git(["cat-file", "-t", id], root) !== "blob") continue;
+		if (Number(git(["cat-file", "-s", id], root)) <= SHORT) continue;
+		found.push(`${path} (it is ${from})`);
+		// enough to refuse, and to say why
+		if (found.length === 20) break;
+	}
+	return found;
 }
 
 const unreadable = () =>
@@ -172,14 +213,42 @@ export function installGuard(root = ROOT): string | null {
 	mkdirSync(home, { recursive: true });
 	mkdirSync(hooks, { recursive: true });
 	for (const part of PARTS)
-		copyFileSync(join(import.meta.dirname, part), join(home, part));
-	writeFileSync(join(home, "package.json"), '{"type":"module"}\n');
-	writeFileSync(hook, HOOK);
+		put(
+			join(home, part),
+			readFileSync(join(import.meta.dirname, part), "utf8"),
+		);
+	put(join(home, "package.json"), '{"type":"module"}\n');
+	put(hook, HOOK);
 	chmodSync(hook, 0o755);
 	const used = () =>
 		run(["rev-parse", "--path-format=absolute", "--git-path", "hooks"], root);
 	// a setting of the whole computer sends git to other hooks: this copy uses its own
 	if (used() !== hooks)
 		run(["config", "--local", "core.hooksPath", hooks], root);
-	return used() === hooks ? null : "git uses other hooks than its own";
+	const now = used();
+	return now === hooks
+		? null
+		: `a setting of git (core.hooksPath) sends it to other hooks: ${now}`;
+}
+
+/** Written only when it changes: this runs with every command, and a push may be reading it. */
+function put(file: string, text: string) {
+	if (!existsSync(file) || readFileSync(file, "utf8") !== text)
+		writeFileSync(file, text);
+}
+
+/** The guard, put in place by the way of another command, and what to say when it is off. A folder without git
+ * has nothing to guard. */
+export function guardAnyway(root = ROOT): string | null {
+	if (!existsSync(join(root, ".git"))) return null;
+	let problem: string | null;
+	try {
+		problem = installGuard(root);
+	} catch (e) {
+		problem = e instanceof Error ? e.message : String(e);
+	}
+	return (
+		problem &&
+		`WARNING: the guard that keeps personal files out of a public repository is OFF: ${problem}. Push nothing until that is fixed.`
+	);
 }

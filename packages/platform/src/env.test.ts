@@ -68,9 +68,13 @@ test("a variable that does not parse throws on read, naming it and never its val
 });
 
 test("the boot check lists every problem, the production rule included, without values", () => {
-	assert.deepEqual(fixed({}).problems(), []);
-	assert.doesNotThrow(() => fixed({}).assertValid());
+	const right = {
+		ACCESS_CODES: "me:abcd-efgh-jkmn-pqrs",
+		SESSION_SECRET: "a-secret-of-32-characters-long!!",
+	};
+	assert.doesNotThrow(() => fixed(right).assertValid());
 	const bad = fixed({
+		...right,
 		NODE_ENV: "production",
 		SESSION_SECRET: "short-secret",
 		FOOD_SOURCE: "nope",
@@ -78,26 +82,41 @@ test("the boot check lists every problem, the production rule included, without 
 	const problems = bad.problems();
 	assert.equal(problems.length, 2);
 	assert.match(problems.join("\n"), /FOOD_SOURCE/);
-	assert.match(problems.join("\n"), /SESSION_SECRET: required in production/);
+	assert.match(problems.join("\n"), /SESSION_SECRET: .* required/);
 	assert.ok(!problems.join("\n").includes("short-secret"));
 	assert.ok(!problems.join("\n").includes("nope"));
 	assert.throws(() => bad.assertValid(), EnvError);
-	// required in production only
-	assert.deepEqual(fixed({ NODE_ENV: "development" }).problems(), []);
-	assert.deepEqual(
-		fixed({
-			NODE_ENV: "production",
-			SESSION_SECRET: "a-secret-of-32-characters-long!!",
-		}).problems(),
-		[],
+	assert.deepEqual(fixed({ NODE_ENV: "production", ...right }).problems(), []);
+});
+
+test("without a code or a key of its own, only `vite dev` and a test start", () => {
+	const start = (values: Record<string, string>) =>
+		fixed(values)
+			.problems()
+			.map((p) => p.slice(0, p.indexOf(":")));
+	// `node .output/server/index.mjs` by hand says nothing of where it runs
+	for (const NODE_ENV of ["", "production", "staging"])
+		assert.deepEqual(start({ NODE_ENV }), ["SESSION_SECRET", "ACCESS_CODES"]);
+	assert.deepEqual(start({}), ["SESSION_SECRET", "ACCESS_CODES"]);
+	assert.deepEqual(start({ NODE_ENV: "development" }), []);
+	assert.deepEqual(start({ NODE_TEST_CONTEXT: "child-v8" }), []);
+	assert.throws(
+		() => createConfig(fixed({}).platform).sessionSecret(),
+		/SESSION_SECRET is required/,
 	);
+	const google = {
+		GOOGLE_CLIENT_ID: "id",
+		GOOGLE_CLIENT_SECRET: "x",
+		GOOGLE_ACCOUNTS: "me:me@example.com",
+	};
+	assert.deepEqual(start(google), ["SESSION_SECRET"]);
 });
 
 test("an app's own rule joins the boot check", () => {
 	const env = defineEnv(
 		{ SYNC_TOKEN: z.string().optional() },
 		{
-			source: () => ({}),
+			source: () => ({ NODE_ENV: "development" }),
 			rules: [() => "SYNC_TOKEN: required by this app"],
 		},
 	);

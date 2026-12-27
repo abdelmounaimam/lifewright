@@ -53,6 +53,8 @@ export type Database<S extends Schema> = {
 	schema: string;
 	/** raw transactions for scripts (the migration runner) */
 	runner: SqlRunner;
+	/** Gives back the room of the rows deleted from a table of the app. */
+	vacuum(table: string): Promise<void>;
 	/**
 	 * Follows a NOTIFY channel on a connection of its own. `onReady` runs once listening, and again each
 	 * time a lost connection is back: what was notified in between is gone, the caller must catch up.
@@ -141,6 +143,9 @@ export async function connectDatabase<S extends Schema>(
 		: openPglite(schema, opts.dataDir ?? ":memory:", opts.pgSchema);
 }
 
+const vacuumOf = (schema: string, table: string) =>
+	`VACUUM ${ident(schema)}.${ident(table)}`;
+
 async function openPostgres<S extends Schema>(
 	schema: S,
 	url: string,
@@ -175,6 +180,9 @@ async function openPostgres<S extends Schema>(
 		kind: "postgres",
 		schema: pgSchema,
 		runner,
+		vacuum: async (table) => {
+			await client.unsafe(vacuumOf(pgSchema, table));
+		},
 		listen: async (channel, onMessage, onReady) => {
 			const following = await client.listen(channel, onMessage, onReady);
 			return () => following.unlisten();
@@ -199,6 +207,29 @@ function lockFolder(dataDir: string): () => void {
 	);
 }
 
+/** The type bytea, as Postgres numbers it. */
+const BYTEA = 17;
+/** Bytes, written and read by Node: PGlite does it a character at a time, and a photo would hold the whole
+ * server for half a second. */
+const FAST_BYTES = {
+	serializers: {
+		[BYTEA]: (bytes: Uint8Array) =>
+			`\\x${Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("hex")}`,
+	},
+	parsers: {
+		[BYTEA]: (text: string) => Buffer.from(text.slice(2), "hex"),
+	},
+};
+
+/**
+ * PGlite keeps 160 MB aside for its cache, whatever it holds: six apps on one laptop would take a gigabyte
+ * for nothing. One person's data reads as fast with 16.
+ */
+const small = (PGlite: { defaultStartParams: string[] }) => ({
+	...FAST_BYTES,
+	startParams: [...PGlite.defaultStartParams, "-c", "shared_buffers=16MB"],
+});
+
 async function openPglite<S extends Schema>(
 	schema: S,
 	dataDir: string,
@@ -208,14 +239,14 @@ async function openPglite<S extends Schema>(
 	const { drizzle } = await import("drizzle-orm/pglite");
 	let client: InstanceType<typeof PGlite>;
 	let release = () => {};
-	if (dataDir === ":memory:") client = new PGlite();
+	if (dataDir === ":memory:") client = new PGlite(small(PGlite));
 	else {
 		// PGlite makes its files readable and writable by every account: the folder is what closes them
 		fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 		fs.chmodSync(dataDir, 0o700);
 		release = lockFolder(dataDir);
 		try {
-			client = new PGlite(dataDir);
+			client = new PGlite(dataDir, small(PGlite));
 			await client.waitReady;
 		} catch (err) {
 			release();
@@ -244,6 +275,9 @@ async function openPglite<S extends Schema>(
 		kind: "pglite",
 		schema: pgSchema,
 		runner,
+		vacuum: async (table) => {
+			await client.exec(vacuumOf(pgSchema, table));
+		},
 		// in this process: the connection is never lost, onReady runs once
 		listen: async (channel, onMessage, onReady) => {
 			const stop = await client.listen(channel, onMessage);

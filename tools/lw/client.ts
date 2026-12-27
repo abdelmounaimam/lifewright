@@ -21,7 +21,7 @@ import {
 import { isHealthy, reportOf } from "./doctor.ts";
 import { readLocal, writeLocal } from "./local.ts";
 import { lockDown } from "./personal.ts";
-import { readTerms, scanText } from "./scan.ts";
+import { patternsFor, readTerms, scanText } from "./scan.ts";
 import { Refusal, ROOT } from "./shell.ts";
 
 const KIT = "../../tools/clients/kit.ts";
@@ -75,7 +75,7 @@ export function keepSession(
 	}
 	if (!Array.isArray(all))
 		throw new Refusal(
-			"No cookies came in. Pipe them, without looking at them: npx agent-browser ... cookies get --json | pnpm lw client <site> session",
+			"No cookies came in. Pipe them, without looking at them: npx agent-browser@0.45.1 ... cookies get --json | pnpm lw client <site> session",
 		);
 	const cookies = all
 		.filter((c) =>
@@ -119,13 +119,17 @@ const AROUND =
 export function clientProblems(site: string, root = ROOT): string[] {
 	const folder = join(root, folderOf(site));
 	const problems: string[] = [];
-	const terms = [
-		...readTerms(root),
-		...(readLocal<Session | null>(root, sessionFile(site), null)?.cookies ?? [])
-			.map((c) => c.value)
-			// a short one is a setting ("fr", "true"), and would match ordinary words
-			.filter((value) => value.length >= 12),
-	];
+	const terms = readTerms(root);
+	const cookies = (
+		readLocal<Session | null>(root, sessionFile(site), null)?.cookies ?? []
+	)
+		.map((c) => c.value)
+		// a short one is a setting ("fr", "true"), and would match ordinary words
+		.filter((value) => value.length >= 12);
+	const patterns = patternsFor({
+		...terms,
+		secrets: [...terms.secrets, ...cookies],
+	});
 	const files = readdirSync(folder, { recursive: true, withFileTypes: true })
 		.filter((f) => !f.isDirectory())
 		.map((f) => join(f.parentPath, f.name));
@@ -138,7 +142,7 @@ export function clientProblems(site: string, root = ROOT): string[] {
 			continue;
 		}
 		const text = readFileSync(path, "utf8");
-		for (const f of scanText(file, text, terms))
+		for (const f of scanText(file, text, patterns))
 			problems.push(`${file}:${f.line} holds something private (${f.kind})`);
 		if (!file.endsWith(".ts")) continue;
 		for (const [i, line] of text.split("\n").entries()) {

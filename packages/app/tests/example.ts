@@ -1,5 +1,7 @@
 // A small app for the tests of the frame: one table of notes, two tools, two people.
 
+import { randomBytes } from "node:crypto";
+
 import { profileSchema } from "@lifewright/core/profile";
 import { eq } from "drizzle-orm";
 import { pgSchema, text } from "drizzle-orm/pg-core";
@@ -8,6 +10,7 @@ import { z } from "zod";
 import { defineEnv } from "../src/env";
 import { type AppServerOptions, createAppServer } from "../src/server/index";
 import { data, READ, toolKit, WRITE } from "../src/server/mcp";
+import { freshPostgresDatabase } from "../src/testing";
 
 export const BASE = "http://localhost:3999";
 export const CODES = { alex: "alex-code-000001", sam: "sam-code-0000002" };
@@ -115,6 +118,40 @@ export const exampleApp = <Item = unknown>(
 		profile: PROFILE,
 		...options,
 	});
+
+/** Bytes that say they are a JPEG. */
+export const jpeg = (size: number) =>
+	Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), randomBytes(size - 3)]);
+
+/**
+ * The databases a test runs on: PGlite always, a real Postgres too when TEST_POSTGRES_URL names one. `on`
+ * gives the test an app of its own there.
+ */
+export const DATABASES = (
+	process.env.TEST_POSTGRES_URL ? ["pglite", "postgres"] : ["pglite"]
+).map((where) => ({
+	where,
+	on:
+		(
+			options: Parameters<typeof exampleApp>[0],
+			work: (server: ReturnType<typeof exampleApp>) => unknown,
+		) =>
+		async () => {
+			const pg =
+				where === "postgres"
+					? await freshPostgresDatabase(process.env.TEST_POSTGRES_URL ?? "")
+					: null;
+			if (pg) process.env.DATABASE_URL = pg.url;
+			const server = exampleApp(options);
+			try {
+				await work(server);
+			} finally {
+				await server.closeDb();
+				delete process.env.DATABASE_URL;
+				await pg?.drop();
+			}
+		},
+}));
 
 /** The session cookie an access code gives. */
 export function cookieOf(

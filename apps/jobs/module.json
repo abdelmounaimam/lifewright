@@ -36,6 +36,7 @@
       "id": "remote",
       "ask": "Would you work from home?",
       "why": "It decides what happens to an offer that is far away but can be done from home.",
+      "later": true,
       "type": "choice",
       "options": [
         { "value": "possible", "label": "Yes, or in one of my places" },
@@ -48,6 +49,7 @@
       "id": "payFloor",
       "ask": "Under which pay for a year, before tax, would you not move?",
       "why": "An offer that says it pays less is left out, and the figures show your applications against this line.",
+      "later": true,
       "type": "number",
       "min": 0,
       "max": 100000000000
@@ -56,12 +58,14 @@
       "id": "refuse",
       "ask": "What do you refuse, whatever the pay?",
       "why": "The judge leaves out an offer that has it: a trade, a rhythm, a kind of contract.",
+      "later": true,
       "type": "list"
     },
     {
       "id": "silenceDays",
       "ask": "After how many days without an answer do you take it as a no?",
       "why": "An application that is older leaves the list of what is still possible and counts as unanswered.",
+      "later": true,
       "type": "number",
       "unit": "days",
       "min": 7,
@@ -72,12 +76,14 @@
       "id": "quiet",
       "ask": "Which companies must not learn that you are looking?",
       "why": "Their offers are left out, and the app asks you, by its name, before you apply to a company that may be one of them.",
+      "later": true,
       "type": "list"
     },
     {
       "id": "companies",
       "ask": "Which companies do you want to follow first? Paste the link of their careers page when you have it.",
       "why": "Your computer reads the job boards of the companies you follow and nothing else. You can add more in Settings.",
+      "later": true,
       "type": "list"
     }
   ]
