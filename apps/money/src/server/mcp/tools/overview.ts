@@ -59,11 +59,12 @@ export function overviewSummary(k: Kit, v: TodayView): string {
 		parts.push(
 			"Nobody said if the pay of these days was in the balance they told: it is taken as in it, the lower figure. Ask them, then say_balance with pay_in_it.",
 		);
-	const until = v.pay.opensMonth
-		? `payday ${onDay(v.nextPayday)}`
-		: v.pay.about
-			? `about ${onDay(v.pay.about).replace(/^on /, "")}`
-			: `the month ends ${onDay(addDays(v.nextPayday, -1))}`;
+	const until =
+		v.pay.opensMonth || v.pay.toPay
+			? `payday ${onDay(v.nextPayday)}`
+			: v.pay.about
+				? `about ${onDay(v.pay.about).replace(/^on /, "")}`
+				: `the month ends ${onDay(addDays(v.nextPayday, -1))}`;
 	const there = v.balance?.thereCents ?? 0;
 	if (s.periodCents < 0)
 		parts.push(
@@ -127,11 +128,11 @@ export function overviewSummary(k: Kit, v: TodayView): string {
 }
 
 export const getOverview = (k: Kit) => {
-	const { units, presentUpcoming, svc, shown } = k;
+	const { units, presentUpcoming, presentKept, svc, shown } = k;
 	return defineTool({
 		name: "get_overview",
 		title: "Today",
-		description: `Today's picture of their money: safe to spend (per day until the budget month ends, this week, the whole period, with the arithmetic), the three star metrics (savings rate, emergency fund months, ${shown.loan ? `what is left to repay on the loan (${shown.loan}) or ` : ""}net worth) with their status, up to three nudges (a fact, one move, a deadline), charges due in the next 7 days, data freshness, and what the figures rest on (their bank, only what they told and wrote, or the demo). Without a bank the figure starts from the balance they said and what was written since, and the stars are what was spent and what the plan sets aside, or until when the money lasts for who has no pay to come. Start here for almost any question, and for 'how much can I spend this weekend'.`,
+		description: `Today's picture of their money: safe to spend (per day until the next pay, or as far as the money has to last when no pay day is known, this week, the whole period, with the arithmetic), the three star metrics (savings rate, emergency fund months, ${shown.loan ? `what is left to repay on the loan (${shown.loan}) or ` : ""}net worth) with their status, up to three nudges (a fact, one move, a deadline), charges due in the next 7 days, data freshness, and what the figures rest on (their bank, only what they told and wrote, or the demo). Without a bank the figure starts from the balance they said and what was written since, and the stars are what was spent and what the plan sets aside, or until when the money lasts for who has no pay to come. Start here for almost any question, and for 'how much can I spend this weekend'.`,
 		inputSchema: {},
 		annotations: READ,
 		run: async () => {
@@ -158,6 +159,10 @@ export const getOverview = (k: Kit) => {
 									: units(v.balance.thereCents),
 								still_to_leave: units(v.balance.toLeaveCents),
 								still_to_leave_from: v.balance.toLeaveFrom,
+								// they said less: say_balance with already_left takes one off
+								...(v.balance.kept.length && {
+									kept: presentKept(v.balance.kept),
+								}),
 								// a balance said today: is the pay of this day in it? null: nothing to ask
 								ask_if_pay_in_it: v.balance.payDay,
 							}),
@@ -166,7 +171,7 @@ export const getOverview = (k: Kit) => {
 				month: v.month,
 				month_start: v.monthStart,
 				// a pay that does not come once a month has its own days, and none is made up
-				...(v.pay.about
+				...(v.pay.about || v.pay.toPay
 					? { lasts_to: addDays(v.nextPayday, -1) }
 					: { month_ends: addDays(v.nextPayday, -1) }),
 				next_payday: v.pay.next,
@@ -178,7 +183,8 @@ export const getOverview = (k: Kit) => {
 							per_day: units(s.perDayCents),
 							this_week: units(s.weekCents),
 							this_week_ends: s.weekEnd,
-							until_month_ends: units(s.periodCents),
+							[v.pay.about || v.pay.toPay ? "in_all" : "until_month_ends"]:
+								units(s.periodCents),
 							planned_per_day: units(s.paceCents),
 							month_over_plan: units(s.overPlanCents),
 							status: s.status,

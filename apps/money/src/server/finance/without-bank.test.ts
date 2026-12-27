@@ -316,7 +316,11 @@ describe("a file of the bank", () => {
 			assert.equal((await svc.today()).pay.next, null);
 			await svc.importLines({ lines, dryRun: false, addSimilar: false });
 			const t = await svc.today();
-			assert.deepEqual(t.pay, { opensMonth: false, next: "2026-12-10" });
+			assert.deepEqual(t.pay, {
+				opensMonth: false,
+				next: "2026-12-10",
+				toPay: true,
+			});
 			assert.equal(t.told.payCents, told);
 			assert.equal(t.monthStart, "2026-11-01");
 		}

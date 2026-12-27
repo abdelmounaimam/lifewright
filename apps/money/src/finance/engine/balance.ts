@@ -103,8 +103,8 @@ export function movedAfter(s: ToldPay, b: ToldBalance): (t: TxRow) => boolean {
 				byHand(t) &&
 				(!t.writtenAt || t.writtenAt > b.at));
 		if (!pay || !isPayOf(s, pay, t)) return after;
-		if (b.payIn !== undefined) return !b.payIn;
-		return after && t.bookingDate > b.day;
+		// what a balance holds was there that day: a pay dated after it never is in it, whatever they said
+		return b.payIn === false || t.bookingDate > b.day;
 	};
 }
 
@@ -160,6 +160,10 @@ export function lastWordOn(s: Snapshot): Day | null {
 	return last;
 }
 
+/** What a balance `b` shows over what the one before it and the lines since said; less than 0: under it. */
+export const unsaidIn = (s: Snapshot, a: ToldBalance, b: ToldBalance): Cents =>
+	b.cents - (a.cents + movedSince(s, a) - movedSince(s, b));
+
 /** What a balance shows that no line said: money out when it is under what was expected, in when over. Spread
  * over the days between the two, one part for each month they touch. */
 export function notWritten(
@@ -170,7 +174,7 @@ export function notWritten(
 	const out: { day: Day; cents: Cents }[] = [];
 	said.slice(1).forEach((b, i) => {
 		const a = said[i] as ToldBalance;
-		const gap = b.cents - (a.cents + movedSince(s, a) - movedSince(s, b));
+		const gap = unsaidIn(s, a, b);
 		if (!gap) return;
 		const days = Math.max(1, daysBetween(a.day, b.day));
 		let left = gap;

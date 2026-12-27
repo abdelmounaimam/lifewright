@@ -48,11 +48,20 @@ export function shortLabel(
 	const told = /^On your account, as you said (on .+)$/.exec(label);
 	if (told)
 		return { label: "On your account", detail: `As you said ${told[1]}` };
-	const cover = /^(.+) \((.+)\), what no pay before covers$/.exec(label);
+	const cover =
+		/^(.+) \((.+)\), (what no pay before covers|as far as the money goes)$/.exec(
+			label,
+		);
 	if (cover)
 		return {
 			label: shortLabel(cover[1], f, loan).label,
-			detail: `Of ${cover[2]}, what no pay before covers`,
+			detail: `Of ${cover[2]}, ${cover[3]}`,
+		};
+	const kept = /^(.+) of (.+) is kept$/.exec(label);
+	if (kept)
+		return {
+			label: kept[1],
+			detail: `Kept for ${kept[2]}: you said less leaves`,
 		};
 	const seen = /^Charges your lines show: (.+)$/.exec(label);
 	if (seen) return { label: "Charges seen before", detail: seen[1] };
@@ -205,7 +214,8 @@ export function BreakdownSheet({
 	const { whole, formatDay, formatWeekday } = format;
 	const { loan, mealVouchers } = useShown();
 	const s = view.safeToSpend;
-	const { opensMonth: byPay, about } = payOf(view);
+	const { opensMonth, toPay, about } = payOf(view);
+	const byPay = opensMonth || toPay;
 	const last = byPay ? view.nextPayday : addDays(view.nextPayday, -1);
 	const short = s.periodCents < 0;
 	const written = view.source === "written";
@@ -280,13 +290,13 @@ export function BreakdownSheet({
 									From the balance you said, with what you wrote since, minus
 									what must still leave your account{" "}
 									{view.told.irregular
-										? "before the month ends"
+										? "in the month to come"
 										: "before your next pay"}
 									.
 								</li>
 								<li>
 									{view.told.irregular
-										? "No pay is expected: it is never more than what your plan has for the month."
+										? "No pay is expected: a day of it is never more than what your plan still has for a day of this month."
 										: "A pay counts once it is on your account. One still to come pays the charges after it, never a purchase of today: what it does not cover is kept already."}
 								</li>
 								<li>

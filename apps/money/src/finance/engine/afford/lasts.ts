@@ -7,12 +7,13 @@ import type { AffordDraft, AffordInputs } from "./context";
 export function chooseOnWhatIsThere(x: AffordInputs, d: AffordDraft): void {
 	const { c, amount, period, today } = x;
 	const { say } = c;
-	const { free } = x.sts;
-	if (!x.future && amount <= period) {
+	const { free, planCents = period } = x.sts;
+	const fits = Math.min(period, planCents);
+	if (!x.future && amount <= fits) {
 		d.verdict = "yes";
 		d.viaSurplus = amount > x.envLeft;
 		d.reasons.push(
-			`It fits in what this month's plan still has: ${say.money(period)}.`,
+			`It fits in what this month's plan still has: ${say.money(fits)}.`,
 		);
 		return;
 	}

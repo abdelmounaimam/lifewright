@@ -7,6 +7,7 @@ import { asksToSetAside } from "../budget";
 import type { Ctx } from "../context";
 import { toldRules } from "../told-lines";
 import { twiceRule } from "../twice";
+import { waitsForPay } from "../written";
 import { categoryRules } from "./categories";
 import { chargeRules } from "./charges";
 import { faithRules } from "./faith";
@@ -38,6 +39,8 @@ const QUESTIONS = new Set(["P0", "P1", "P3", "P4", "P5", "P6", "P7"]);
 /** What judges a month against its plan: not the month somebody without a bank starts in, which the plan does
  * not ask anything of, nor who has no pay to set anything aside from. */
 const PLAN_RULES = new Set("R1 R2 C1 C2 C3 C4 C5 E2 E4 E5 E6".split(" "));
+/** A day of what is free beside a day of the plan: it judges no month, but where a pay opens it. */
+const PACE_RULES = new Set("R1 R2".split(" "));
 const PAY_PLAN_RULES = new Set("E2 E3 E4 E5 E6".split(" "));
 
 function holds(c: Ctx, rule: string): boolean {
@@ -45,7 +48,8 @@ function holds(c: Ctx, rule: string): boolean {
 	if (!c.written) return true;
 	if (!WRITTEN_RULES.has(rule)) return false;
 	// how long the money lasts says it better than a pace to the end of the month
-	if (c.irregular) return rule !== "R1" && rule !== "R2";
+	if (c.irregular) return !PACE_RULES.has(rule);
+	if (!c.byPay && PACE_RULES.has(rule)) return !waitsForPay(c);
 	return !PLAN_RULES.has(rule) || asksToSetAside(c, c.current);
 }
 

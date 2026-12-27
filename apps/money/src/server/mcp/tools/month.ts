@@ -32,7 +32,7 @@ export const categoriesFor = (shown: Shown) =>
 		],
 	);
 
-/** One day count everywhere (days_left, Today, the nudges): the days until payday, or the end of a month that starts on the 1st,
+/** The days left of the month (days_left, the envelopes): until payday, or the end of a month that starts on the 1st,
  * today included. */
 const daysLeftText = (m: MonthView) => {
 	const n = Math.max(1, m.daysLeft ?? m.daysTotal - m.daysElapsed + 1);

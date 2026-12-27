@@ -109,13 +109,15 @@ function DayStrip({
 			</div>
 			<div className="flex flex-wrap justify-between gap-x-3 text-caption text-muted-foreground">
 				<span>{formatDay(start)}</span>
-				{!pay.opensMonth && !pay.next && !paydayDate ? (
+				{!pay.opensMonth && !pay.next && !pay.about && !paydayDate ? (
 					<span>The last day of the month</span>
 				) : !pay.opensMonth ? (
 					<span>
 						{pay.next ? "Next pay " : pay.about ? "About " : null}
 						<span className="font-medium text-foreground">
-							{formatWeekday(pay.next ?? addDays(payday, -1))}
+							{formatWeekday(
+								pay.toPay ? payday : (pay.next ?? addDays(payday, -1)),
+							)}
 						</span>
 					</span>
 				) : paydayDate ? (
@@ -150,6 +152,7 @@ function Hero({
 	const { whole, formatWeekday } = format;
 	const s = view.safeToSpend;
 	const pay = payOf(view);
+	const toPay = pay.opensMonth || pay.toPay;
 	// below zero the figure is the gap itself ("£161 short"), not a negative amount a day
 	const short = s.periodCents < 0;
 	// what the figure rests on when it is less than what is known
@@ -218,16 +221,14 @@ function Hero({
 					{short ? (
 						<>
 							<span className="whitespace-nowrap">
-								{pay.opensMonth
+								{toPay
 									? "until payday "
 									: pay.about
 										? "until about "
 										: "until the month ends "}
 								<span className="font-medium text-foreground">
 									{formatWeekday(
-										pay.opensMonth
-											? view.nextPayday
-											: addDays(view.nextPayday, -1),
+										toPay ? view.nextPayday : addDays(view.nextPayday, -1),
 									)}
 								</span>
 							</span>
@@ -247,7 +248,7 @@ function Hero({
 							{" · "}
 							<span className="whitespace-nowrap">
 								{plural(view.daysLeft, "day")}{" "}
-								{pay.opensMonth ? (
+								{toPay ? (
 									"to payday"
 								) : pay.about ? (
 									<>
@@ -276,7 +277,7 @@ function Hero({
 				<DayStrip
 					// it can run into the next month: it starts today then
 					start={
-						pay.about
+						pay.about || pay.toPay
 							? addDays(view.nextPayday, -view.daysLeft)
 							: view.monthStart
 					}

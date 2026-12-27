@@ -25,7 +25,7 @@ import type { Ctx } from "./context";
 import type { Entry } from "./ledger";
 import { leftOut } from "./left-out";
 import type { BudgetMonth } from "./months";
-import { moveContext, safeToSpend } from "./safe-to-spend";
+import { moveContext } from "./safe-to-spend";
 import { ratio } from "./util";
 import { sourceOf } from "./written";
 
@@ -237,8 +237,8 @@ export function monthView(c: Ctx, key?: MonthKey): MonthView {
 		short: ctx.short === true,
 		daysElapsed: d.elapsed,
 		daysTotal: d.total,
-		// one count with Today: days left until payday, today included
-		daysLeft: d.isPast ? 0 : d.isCurrent ? safeToSpend(c).daysLeft : d.total,
+		// the days of this month still to live, today included. With a pay that opens it, the count of Today
+		daysLeft: d.isPast ? 0 : d.isCurrent ? d.total - d.elapsed + 1 : d.total,
 		flow: {
 			inCents: n.income,
 			outCents: n.spent,

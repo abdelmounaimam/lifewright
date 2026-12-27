@@ -126,6 +126,10 @@ export const sayBalanceInput = z.object({
 	payIn: z.boolean().optional(),
 	homeDay: monthDay.optional(),
 	notLeft: z.object({ what: shortText(200).min(1), day }).optional(),
+	leftAlready: z
+		.array(z.object({ what: shortText(200).min(1), day }))
+		.max(50)
+		.optional(),
 });
 
 export const editLineInput = z.object({

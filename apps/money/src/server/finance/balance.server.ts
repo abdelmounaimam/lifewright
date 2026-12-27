@@ -48,8 +48,10 @@ export async function sayBalance(
 	const payIn =
 		input.payIn ?? (more || (last?.payIn && samePay) ? last?.payIn : undefined);
 	const notLeft = [
-		...((more && last?.notLeft) || []),
+		// a new balance holds what left and what did not: what they said of a day still to come goes on
+		...(last?.notLeft ?? []).filter((n) => more || n.day > day),
 		...(input.notLeft ? [input.notLeft] : []),
+		...(input.leftAlready ?? []),
 	];
 	const told: ToldBalance = {
 		// more is said of the last one: it stays what it was, when it was
@@ -64,7 +66,6 @@ export async function sayBalance(
 					: stillToLeave(ctxOf(s))
 				: input.toLeaveCents,
 		...(payIn !== undefined && { payIn }),
-		// a new balance holds what left and what did not
 		...(notLeft.length > 0 && { notLeft }),
 	};
 	const settings = await loadSettings(me);

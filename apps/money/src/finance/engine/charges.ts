@@ -15,7 +15,7 @@ import type { Ctx } from "./context";
 import { addMonths, addMonthsToDay, daysInMonth, ymOf } from "./dates";
 import type { Entry } from "./ledger";
 import { monthlyAfter } from "./recurring";
-import { payOfUnknownDay } from "./written";
+import { horizon } from "./written";
 
 /** A charge that comes back. Never one guessed from the pay. */
 export interface Charge {
@@ -266,16 +266,16 @@ function duesOf(c: Ctx, x: Charge, b: ToldBalance, from: Day, to: Day): Due[] {
 	const { today } = c.s;
 	if (!x.paid.length && !x.on) {
 		const out: Due[] = [];
-		const unknown = c.s.settings.payday.rhythm?.every === "month";
-		const pay = unknown ? payOfUnknownDay(c) : null;
+		const last = c.cal.nextPay ? null : horizon(c);
+		// a month from today holds one of it, whichever day it leaves
+		const one = last === addMonthsToDay(today, 1);
 		for (let day = from; day <= to;) {
 			const next = addMonthsToDay(day, 1);
 			// the last one can still come, the ones before it have left
 			if (day < today && next > today) day = today;
-			// nor on which day the pay comes: one more is for this pay only when it more likely than not leaves before
-			// the next one
-			if (day > today && pay && addDays(day, 15) > addMonthsToDay(pay, 1))
-				break;
+			// nor on which day the pay comes: one more is for the money there only when it more likely than not leaves
+			// while it lasts
+			if (day > today && last && (one || addDays(day, 14) > last)) break;
 			out.push({ of: x, day, left: null, supposed: true });
 			// the one after comes with the pay, or in a month
 			day = c.byPay && day === today ? addDays(c.cal.of(day).end, 1) : next;

@@ -226,3 +226,26 @@ test("did it leave: the answer the assistant is given is the one the app underst
 		assert.equal(await day.left(), before + (left ? 0 : 64_000));
 	}
 });
+
+test("nothing more leaves, they say: the rent of the 5th is kept, until they say that it has left", async () => {
+	const on = await nadia("nadia-nothing-more");
+	const day = on("2026-12-30");
+	const { text, json } = await day.ask("say_balance", {
+		balance: 1_812,
+		still_to_leave: 0,
+	});
+	assert.match(text, /Your home of Tue 5 Jan 2027 is kept: 640 €\./);
+	assert.match(text, /already_left/);
+	assert.equal(json.in_all, 1_172);
+	const [kept] = json.kept;
+	assert.equal((await day.ask("get_overview")).json.kept[0].charge, "home");
+	const gone = await day.ask("say_balance", {
+		already_left: { charge: kept.charge, day: kept.day },
+	});
+	assert.equal(gone.json.in_all, 1_812);
+	assert.equal(gone.json.kept, undefined);
+	// the balance of the next day knows it still
+	const next = on("2026-12-31");
+	const { json: then } = await next.ask("say_balance", { balance: 1_800 });
+	assert.equal(then.in_all, 1_800);
+});

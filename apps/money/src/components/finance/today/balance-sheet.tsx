@@ -11,7 +11,7 @@ import { SwitchControl } from "@lifewright/ui/switch";
 import { Well } from "@lifewright/ui/well";
 import { useId, useState } from "react";
 
-import type { TodayView } from "#/finance/contract";
+import type { DatedCharge, TodayView } from "#/finance/contract";
 import { actions } from "#/lib/actions";
 import { useFormat } from "#/lib/use-format";
 
@@ -23,7 +23,11 @@ interface Said {
 	leave: string;
 	/** is the pay of these days in it? null until they say: nobody answers for them */
 	payIn: "yes" | "no" | null;
+	/** charges of a day to come that have left already */
+	gone: string[];
 }
+
+const idOf = (x: DatedCharge) => `${x.what} ${x.day}`;
 
 export function BalanceSheet({
 	open,
@@ -45,7 +49,13 @@ export function BalanceSheet({
 		below: false,
 		leave: now?.toLeaveSaid ? centsToInput(now.toLeaveCents) : "",
 		payIn: null,
+		gone: [],
 	};
+	const leaves = parseAmount(f.leave);
+	// the days are known: what they type does not free the money of these, unless they have left already
+	const dated = now?.dated ?? [];
+	const known = dated.reduce((t, x) => t + x.amountCents, 0);
+	const kept = leaves !== null && leaves < known ? dated : [];
 	const payDay = now?.payDay ?? null;
 	const { formRef, errors, check, clear, reset } = useFieldErrors<
 		"there" | "leave" | "payIn"
@@ -71,6 +81,9 @@ export function BalanceSheet({
 					// left empty, what they told and wrote stands for it
 					toLeaveCents: leave,
 					...(payDay && { payIn: f.payIn === "yes" }),
+					leftAlready: kept
+						.filter((x) => f.gone.includes(idOf(x)))
+						.map(({ what, day }) => ({ what, day })),
 				}),
 			{ success: "Counted from here" },
 		);
@@ -83,7 +96,7 @@ export function BalanceSheet({
 		setTyped(null);
 	};
 	const until = view.told.irregular
-		? "before the month ends"
+		? "in the month to come"
 		: "before your next pay";
 	return (
 		<ResponsiveSheet
@@ -178,6 +191,39 @@ export function BalanceSheet({
 						invalid={Boolean(errors.leave)}
 					/>
 				</FormField>
+				{kept.length > 0 ? (
+					<Well className="divide-y divide-border overflow-hidden p-0">
+						{kept.map((x) => {
+							const gone = f.gone.includes(idOf(x));
+							return (
+								<label
+									key={idOf(x)}
+									htmlFor={`${id}-${idOf(x)}`}
+									className="pressable flex min-h-13 cursor-pointer items-center gap-3 px-3 py-2.5"
+								>
+									<span className="min-w-0 flex-1 text-body leading-snug">
+										{x.label}{" "}
+										{gone ? "is not kept" : `is kept: ${money(x.amountCents)}`}
+										<span className="block text-caption text-muted-foreground">
+											It has left already
+										</span>
+									</span>
+									<SwitchControl
+										id={`${id}-${idOf(x)}`}
+										checked={gone}
+										onCheckedChange={(on) =>
+											set({
+												gone: on
+													? [...f.gone, idOf(x)]
+													: f.gone.filter((g) => g !== idOf(x)),
+											})
+										}
+									/>
+								</label>
+							);
+						})}
+					</Well>
+				) : null}
 				<Well className="overflow-hidden p-0">
 					<label
 						htmlFor={`${id}-below`}

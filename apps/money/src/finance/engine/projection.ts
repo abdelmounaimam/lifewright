@@ -6,6 +6,8 @@
 // Exceptional income in a month where the loan's schedule asks more than the plan's debt line pays the loan
 // first (the same order as safe to spend).
 
+import { addDays } from "@lifewright/app/dates";
+
 import type { Cents, Day, ExpectedEvent, Goal, MonthKey } from "../contract";
 import type { Ctx } from "./context";
 import { addMonths, addMonthsToDay } from "./dates";
@@ -73,7 +75,7 @@ export function emergencyPath(c: Ctx): EmergencyPath {
 		const savingsLeft = sts.parts.savings - short;
 		let bal = now + savingsLeft + onTheWay;
 		const points: EmergencyPoint[] = [{ day: today, balanceCents: bal }];
-		const nextKey: MonthKey = c.cal.of(sts.nextPayday).key;
+		const nextKey: MonthKey = c.cal.of(addDays(c.current.end, 1)).key;
 		let loanLeft = c.balances.debtLeft(today) - loanReserve(c).reserve;
 		for (let i = 0; i < PROJECTION_MONTHS; i++) {
 			const key = addMonths(nextKey, i);

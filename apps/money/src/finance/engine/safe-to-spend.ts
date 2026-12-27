@@ -49,6 +49,8 @@ export interface SafeToSpend {
 	safe: Omit<TodayView["safeToSpend"], "overPlanCents">;
 	daysLeft: number;
 	nextPayday: Day;
+	/** no pay to come: what the plan still has for the days left of the month */
+	planCents?: Cents;
 	/** the salary of this month has not landed yet (expected month, no payday): never an R3 alert */
 	salaryPending: boolean;
 	/** the pots it keeps outside: all of RESERVED, or none in the month somebody without a bank starts in */
@@ -308,17 +310,25 @@ export const lastOfWeek = (c: Ctx): Day =>
 	addDays(weekOf(c.s.today, c.s.weekStartsOn), 6);
 
 /** An amount over the days that are left, and over the ones of this week. */
-export function spread(c: Ctx, periodCents: Cents, daysLeft: number) {
+export function spread(
+	c: Ctx,
+	periodCents: Cents,
+	daysLeft: number,
+	/** the days a week of it can count: a month of the plan that ends in the week does not cut it short */
+	lasts = daysLeft,
+) {
 	const perDayCents = Math.round(periodCents / daysLeft);
 	const weekEnd = lastOfWeek(c);
-	const inWeek = Math.min(daysLeft, daysBetween(c.s.today, weekEnd) + 1);
+	const inWeek = Math.min(lasts, daysBetween(c.s.today, weekEnd) + 1);
 	return {
 		periodCents,
 		perDayCents,
 		weekCents:
 			periodCents < 0
 				? periodCents
-				: Math.min(perDayCents * inWeek, periodCents),
+				: inWeek > daysLeft
+					? perDayCents * inWeek
+					: Math.min(perDayCents * inWeek, periodCents),
 		weekEnd,
 	};
 }

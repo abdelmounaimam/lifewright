@@ -13,7 +13,7 @@ import {
 } from "../budget";
 import type { Ctx } from "../context";
 import { dayName } from "../dates";
-import { lastOfWeek, moveContext, safeToSpend } from "../safe-to-spend";
+import { lastOfWeek, moveContext } from "../safe-to-spend";
 import { round10 } from "../text";
 import { ratio } from "../util";
 import { envelopeHref, n } from "./make";
@@ -24,8 +24,8 @@ export function categoryRules(c: Ctx): Nudge[] {
 	const out: Nudge[] = [];
 	const daysTotal = daysBetween(m.start, m.end) + 1;
 	const elapsed = daysBetween(m.start, c.s.today) + 1;
-	// one day count everywhere: days left until payday, today included (as on Today and get_month)
-	const daysLeft = safeToSpend(c).daysLeft;
+	// an envelope is a matter of its month: its days left, today included (as in get_month)
+	const daysLeft = daysBetween(c.s.today, m.end) + 1;
 	const weekEnd = lastOfWeek(c);
 	const nextWeek =
 		weekEnd === c.s.today
@@ -77,8 +77,8 @@ export function categoryRules(c: Ctx): Nudge[] {
 			const reason = fromLabel ? "" : noDonorReason(c.say, env, moveCtx, plan);
 			const tip = fromLabel
 				? // the pause on eating out lasts until the move is decided; without one it lasts until payday
-					`${habit(env === "going_out" ? nextWeek : c.turn)}, and decide ${atWeekEnd} whether to move ${c.say.exactMoney(over)} from ${fromLabel}.`
-				: `${habit(c.turn)} (${daysLeft} day${daysLeft > 1 ? "s" : ""}): ${/^while the month is short/.test(reason) ? "the month is short" : reason}.`;
+					`${habit(env === "going_out" ? nextWeek : c.monthTurn)}, and decide ${atWeekEnd} whether to move ${c.say.exactMoney(over)} from ${fromLabel}.`
+				: `${habit(c.monthTurn)} (${daysLeft} day${daysLeft > 1 ? "s" : ""}): ${/^while the month is short/.test(reason) ? "the month is short" : reason}.`;
 			out.push(
 				n(
 					"C1",
@@ -105,7 +105,7 @@ export function categoryRules(c: Ctx): Nudge[] {
 					? "One planned shop this week rather than day to day trips."
 					: env === "going_out"
 						? "Pick the one outing that matters most this week."
-						: `Keep the next purchase for after ${c.turn}.`;
+						: `Keep the next purchase for after ${c.monthTurn}.`;
 			out.push(
 				n(
 					"C2",

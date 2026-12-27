@@ -272,9 +272,9 @@ function floorRule(c: Ctx): Nudge[] {
 		const now = !pushed.length
 			? ""
 			: avoidable >= missing
-				? `Spending ${c.say.money(missing)} less ${there} before ${c.turnOn} brings it back to the floor (at this pace ${c.say.money(avoidable)} more goes ${there}). `
+				? `Spending ${c.say.money(missing)} less ${there} before ${c.monthTurnOn} brings it back to the floor (at this pace ${c.say.money(avoidable)} more goes ${there}). `
 				: avoidable > 0
-					? `Spending nothing more ${there} before ${c.turnOn} keeps ${c.say.money(avoidable)} of it; the rest of the gap stays this month. `
+					? `Spending nothing more ${there} before ${c.monthTurnOn} keeps ${c.say.money(avoidable)} of it; the rest of the gap stays this month. `
 					: "What pushed it is already spent or due: this month stays under the floor. ";
 		const next = `${c.byPay ? `From ${c.turnOn}` : "From the 1st"} next month's plan starts again: keep the savings transfer as planned${num.target < 0.1 ? `, and raise the savings line in the plan (it sets aside ${c.say.pct(num.target)})` : ""}.`;
 		out.push(

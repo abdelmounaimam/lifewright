@@ -9,6 +9,7 @@ import { isWritten } from "#/bank/written";
 
 import type {
 	Cents,
+	DatedCharge,
 	Day,
 	EnvelopeId,
 	MoneySource,
@@ -23,6 +24,7 @@ import {
 	lastWordOn,
 	movedAfter,
 	payDayAt,
+	unsaidIn,
 } from "./balance";
 import { FLEXIBLE, planLine } from "./budget";
 import { type Charge, type Due, duesSince } from "./charges";
@@ -85,9 +87,13 @@ export function balanceLines(c: Ctx): Part[] {
 	];
 }
 
-/** The last day before the pay that comes after the day of a balance. No pay to come, or no day known: the end of
- * the month. */
-function dayBeforePay(c: Ctx, b: ToldBalance): Day {
+/** The last day before the pay that comes after the day of a balance: as they were told it, or as it surely comes.
+ * No pay to come, or no day known: as far as the money of that day had to last. */
+function dayBeforePay(
+	c: Ctx,
+	b: ToldBalance,
+	comes = (day: Day): Day => day,
+): Day {
 	const { rhythm, rule } = c.s.settings.payday;
 	const next = (
 		rhythm
@@ -98,7 +104,14 @@ function dayBeforePay(c: Ctx, b: ToldBalance): Day {
 					)
 				: []
 	).find((d) => d > b.day);
-	return next ? addDays(next, -1) : lastDay(ymOf(b.day));
+	return next ? addDays(comes(next), -1) : leavesBy(c, b.day);
+}
+
+/** The last day "what must still leave" speaks for, said on `day` when no day of a pay is known: a month holds a
+ * charge of that day once. */
+function leavesBy(c: Ctx, day: Day): Day {
+	const to = withoutPayDay(c, day);
+	return to === addMonthsToDay(day, 1) ? addDays(to, -1) : to;
 }
 
 /** How long what "must still leave" speaks for: to the day before the next pay. */
@@ -130,10 +143,46 @@ interface SaidToLeave {
 	names: Day;
 	/** what they said, and what no line says has left of it by then */
 	saidCents: Cents;
+	restCents: Cents;
+	/** what still leaves: that rest, or these charges when they are more */
 	cents: Cents;
+	kept: Due[];
 }
 
-/** What they said must still leave before the next pay, less what left since. Null: they do not know. */
+/** A charge this close to the balance may have left early: their word about it stands. */
+const EARLY_DAYS = 3;
+
+/** The charges they told or their lines show, still to leave from some days after `since` to `to`, on a day that is
+ * known. "Nothing more leaves" is easily said of the month that ends: it does not free the rent of the next. */
+const datedOf = (dues: readonly Due[], since: Day, to: Day): Due[] =>
+	dues.filter(
+		(d) =>
+			!d.left &&
+			!d.supposed &&
+			d.day > addDays(since, EARLY_DAYS) &&
+			d.day <= to,
+	);
+
+/** The ones a balance said today would keep, whatever is said to leave. */
+export function datedCharges(c: Ctx): Due[] {
+	const b = lastBalance(c.s);
+	if (!b) return [];
+	const { today } = c.s;
+	const to = leavesNow(c);
+	return datedOf(duesSince(c, b, today, to), today, to);
+}
+
+/** One of them, as a screen and a tool name it. */
+export const datedAs = (c: Ctx, { of: x, day }: Due): DatedCharge => ({
+	what: x.key,
+	day,
+	label: `${x.kind === "home" ? "Your home" : x.kind === "loan" ? "Your loan" : x.name} of ${c.say.dayAround(day, c.s.today)}`,
+	amountCents: x.cents,
+	seen: x.kind === "seen",
+});
+
+/** What they said must still leave before the next pay, less what left since; never less than the charges of these
+ * days whose day is known. Null: they do not know. */
 function saidToLeave(c: Ctx): SaidToLeave | null {
 	return c.cached("said-to-leave", () => {
 		const b = lastBalance(c.s);
@@ -147,27 +196,57 @@ function saidToLeave(c: Ctx): SaidToLeave | null {
 			return t + e.debtRepaid + (fixed ? Math.max(0, e.spend) : 0);
 		}, 0);
 		// written after that, a charge of these days is one less too
-		const names = laterOf(until, dayBeforePay(c, b));
-		const cents = duesSince(c, b, addDays(until, 1), names)
+		const names = laterOf(
+			until,
+			dayBeforePay(c, b, (day) => surely(c, day)),
+		);
+		const dues = duesSince(c, b, addDays(until, 1), names);
+		// one that is out of it is taken from what they said when it was in it: when it is as large
+		const restCents = dues
 			.filter((d) => d.left && (d.left === "no" || d.left > until))
 			.reduce(
-				(rest, d) =>
-					d.day <= until || d.of.cents <= rest ? rest - d.of.cents : rest,
-				b.toLeaveCents - gone,
+				(rest, d) => (d.of.cents <= rest ? rest - d.of.cents : rest),
+				Math.max(0, b.toLeaveCents - gone),
 			);
+		const dated = datedOf(dues, b.day, until);
+		const known = dated.reduce((t, d) => t + d.of.cents, 0);
 		return {
 			until,
 			names,
 			saidCents: b.toLeaveCents,
-			cents: Math.max(0, cents),
+			restCents,
+			cents: Math.max(restCents, known),
+			kept: known > restCents ? dated : [],
 		};
 	});
 }
 
-/** What must still leave before the next pay, as they said; null when they did not, or once that pay came. */
-export function stillToLeave(c: Ctx): Cents | null {
+/** The last day before the next pay, for a balance said today: one may hold the pay that comes about now, and it
+ * speaks for the month after it. */
+function leavesNow(c: Ctx): Day {
+	const { today } = c.s;
+	const next = c.cal.nextPay;
+	if (next) return laterOf(addDays(surely(c, next), -1), today);
+	const pay = c.irregular ? null : lastPay(c);
+	return pay && today >= aboutNow(pay)
+		? addDays(addMonthsToDay(today, 1), -1)
+		: leavesBy(c, today);
+}
+
+/** What they said, while it speaks for the same days as if they said it today: not once that pay came, nor when the
+ * money has longer to last since. */
+function saidNow(c: Ctx): SaidToLeave | null {
 	const said = saidToLeave(c);
-	return said && said.until >= c.s.today ? said.cents : null;
+	return said && said.until >= c.s.today && said.names >= leavesNow(c)
+		? said
+		: null;
+}
+
+/** What must still leave, as they said: a new balance keeps it. Null when it says nothing of these days, or less
+ * than what is known of them. */
+export function stillToLeave(c: Ctx): Cents | null {
+	const said = saidNow(c);
+	return said && !said.kept.length ? said.cents : null;
 }
 
 /** They said nothing of what must still leave: what they told and wrote stands for it. */
@@ -179,29 +258,39 @@ export function toLeaveNow(c: Ctx): {
 	cents: Cents;
 	from: string;
 	said: boolean;
+	/** charges kept though they said less */
+	kept: Due[];
 } {
 	const b = lastBalance(c.s);
-	const said = saidToLeave(c);
+	const said = saidNow(c);
 	const when = b && c.say.dayAround(b.day, c.s.today);
-	if (said && said.until >= c.s.today) {
-		const left = said.saidCents - said.cents;
+	if (said) {
+		const left = said.saidCents - said.restCents;
+		// a shop is a text of their bank: it is counted here, and named on its line of the arithmetic
+		const kept = said.kept.map((d) => {
+			const { label, seen, amountCents } = datedAs(c, d);
+			const name = seen
+				? `A charge your lines show, of ${c.say.dayAround(d.day, c.s.today)},`
+				: label;
+			return ` ${name} is kept: ${c.say.money(amountCents)}.`;
+		});
 		return {
 			cents: said.cents,
 			said: true,
-			from: `${c.say.money(said.saidCents)} said on ${when}, ${left > 0 ? `${c.say.money(left)} written since` : "nothing written since"}.`,
+			from: `${c.say.money(said.saidCents)} said on ${when}, ${left > 0 ? `${c.say.money(left)} written since` : "nothing written since"}.${kept.join("")}`,
+			kept: said.kept,
 		};
 	}
-	// the charges they told and their lines show, to the day before the next pay
-	const next = c.cal.nextPay;
-	const end =
-		next && !c.irregular ? addDays(next, -1) : (lastsTo(c) ?? c.current.end);
-	const due = movesTo(c, end < c.s.today ? c.s.today : end).filter((x) =>
-		["home", "loan", "seen"].includes(x.kind),
+	// the charges they told and their lines show, to the day before the next pay or as far as the money has to last
+	const end = leavesNow(c);
+	const due = movesTo(c, end).filter(
+		(x) => x.day <= end && ["said", "home", "loan", "seen"].includes(x.kind),
 	);
 	const cents = due.reduce((t, x) => t + x.cents, 0);
 	// a shop is a text of their bank: it is counted here, and named on its line of the arithmetic
 	const seen = new Set(due.flatMap((x) => (x.kind === "seen" ? x.name : [])));
 	const names = [
+		...(due.some((x) => x.kind === "said") ? ["what you said"] : []),
 		...(due.some((x) => x.kind === "home") ? ["your home"] : []),
 		...(due.some((x) => x.kind === "loan") ? ["your loan"] : []),
 		...(seen.size ? [`${plural(seen.size, "charge")} your lines show`] : []),
@@ -209,6 +298,7 @@ export function toLeaveNow(c: Ctx): {
 	return {
 		cents,
 		said: false,
+		kept: [],
 		from: cents
 			? `From what you told and wrote: ${listOf(names)}.`
 			: "Nothing you told or wrote leaves before then.",
@@ -226,8 +316,25 @@ interface Move {
 	due?: Due;
 	/** they told it for that day, or for before the next pay: the others are supposed */
 	sure: boolean;
+	/** kept though they said less: it is named, with its day */
+	kept?: true;
 	/** a pay that is late: nothing can be spent on it, and nobody is called short of it */
 	late?: boolean;
+}
+
+/** The days of what leaves, to `to`. A month from today holds the next one of what leaves every month, and one only:
+ * a bill some days early or late from one month to the next does not come in twice, nor go for some days. */
+function duesTo(c: Ctx, b: ToldBalance, from: Day, to: Day): Due[] {
+	const { today } = c.s;
+	if (to !== addMonthsToDay(today, 1)) return duesSince(c, b, from, to);
+	const next = new Set<Charge>();
+	return duesSince(c, b, from, addDays(to, ABOUT_DAYS)).filter((d) => {
+		if (d.day <= today || d.supposed || d.of.every < 28 || d.of.every > 31)
+			return d.day <= to;
+		if (next.has(d.of)) return false;
+		next.add(d.of);
+		return true;
+	});
 }
 
 /** What surely moves the account to `to`: the pays they told on their days, what must leave, the one-off costs.
@@ -242,20 +349,27 @@ function movesTo(c: Ctx, to: Day): Move[] {
 	const open = spoken >= today;
 	const out: Move[] = [];
 	// what they said must leave names its charges as far as it goes; the rest of it has no name
-	let rest = said?.cents ?? 0;
+	const kept = new Set(said?.kept.map((d) => `${d.day} ${d.of.key}`));
+	let rest = kept.size ? 0 : (said?.cents ?? 0);
 	const pays = new Set([c.current.start, ...payDaysTo(c, to)]);
 	const from = said ? addDays(spoken, 1) : b.day;
-	for (const due of duesSince(c, b, from, to)) {
+	for (const due of duesTo(c, b, from, to)) {
 		const { of: x, day } = due;
 		if (due.left) continue;
-		if (day <= spoken) {
+		const own = kept.has(`${day} ${x.key}`);
+		if (day <= spoken && !own) {
 			if (x.cents > rest) continue;
 			rest -= x.cents;
 		} else if (said && !due.supposed && day <= said.names && x.cents <= rest)
 			rest -= x.cents;
-		const as = { cents: x.cents, name: x.name, due };
+		const as = {
+			cents: x.cents,
+			name: x.name,
+			due,
+			...(own && { kept: true as const }),
+		};
 		const last = x.paid.at(-1);
-		if (day <= spoken && open)
+		if (day <= spoken && open && !own)
 			out.push({ ...as, day: laterOf(day, today), kind: "said", sure: true });
 		else if (day < today)
 			out.push({ ...as, day: today, kind: "gone", sure: false });
@@ -270,7 +384,8 @@ function movesTo(c: Ctx, to: Day): Move[] {
 						? surely(c, day)
 						: day,
 				kind: x.kind,
-				sure: x.sure && !due.supposed && day > today,
+				// kept against their word, it takes the money there and calls nobody short
+				sure: x.sure && !due.supposed && !own && day > today,
 			});
 	}
 	out.push({
@@ -303,6 +418,15 @@ function movesTo(c: Ctx, to: Day): Move[] {
 			name: "",
 			sure: true,
 			late: awaited < today,
+		});
+	else if (waitsForPay(c))
+		out.push({
+			day: addDays(today, 1),
+			cents: payCents(c, today),
+			kind: "pay",
+			name: "",
+			sure: true,
+			late: true,
 		});
 	return out
 		.filter((x) => x.cents > 0)
@@ -401,38 +525,87 @@ function surely(c: Ctx, day: Day): Day {
 	return day;
 }
 
-/** The pay comes once a month, nobody knows when: the last day the money of this month has to last to. A month
- * after the last pay, or the end of the month; never a few days only, at the end of one that brought nothing. */
-export function lastsTo(c: Ctx): Day | null {
-	if (!c.written || c.s.settings.payday.rhythm?.every !== "month") return null;
-	const last = payOfUnknownDay(c);
-	return [
-		c.current.end,
-		addDays(c.s.today, 6),
-		...(last ? [addDays(addMonthsToDay(last, 1), -1)] : []),
-	].reduce(laterOf);
+/** The last day the money there today has to last to. Every figure without a bank reads this one: what is free, a
+ * day of it, what must still leave, "until when". The day before the next pay; when no day of it is known, or no pay
+ * is expected, about a month. The end of the calendar month is only the matter of the Month screen: it brings
+ * nobody any money. With a bank, the budget month. */
+export const horizon = (c: Ctx): Day =>
+	c.cached("horizon", () => {
+		if (!c.written) return c.current.end;
+		// the one of today may be there or not: what is there has to last to the next
+		const next = c.byPay
+			? c.cal.nextPay
+			: c.cal
+					.unpaid(c.s, addDays(c.s.today, 45), "")
+					.find((d) => d > c.s.today);
+		return next ? addDays(next, -1) : withoutPayDay(c, c.s.today);
+	});
+
+/** A pay whose day nobody knows is looked for some days around a month after the last one. */
+const ABOUT_DAYS = 7;
+
+/** The first day the pay after this one is looked for. */
+const aboutNow = (pay: Day): Day =>
+	addDays(addMonthsToDay(pay, 1), -ABOUT_DAYS);
+
+/** No day of a pay is known: the money there on `day` has to last a month after the last pay, the next one comes
+ * about then. From that day on, or without a pay to come: a month from that day. */
+function withoutPayDay(c: Ctx, day: Day): Day {
+	const pay = c.irregular ? null : lastPay(c, day);
+	const next = pay && addMonthsToDay(pay, 1);
+	return next && day < next ? addDays(next, -1) : addMonthsToDay(day, 1);
 }
 
-/** That pay: the last line of one, or the day of a balance they said it was in. */
-export function payOfUnknownDay(c: Ctx): Day | null {
-	const line = c.cal.landedDays.at(-1) ?? null;
-	const b = balancesOf(c.s)
-		.filter((x) => x.payIn)
-		.at(-1);
-	return b && (!line || b.day > line) ? b.day : line;
+/** More than the lines say by this share of a pay, on the days one is looked for: it is the pay nobody wrote. */
+const PAY_SHOWS = 0.1;
+
+/** The day of the last pay up to `day`: its line, or the balance that holds it, as they said or as it shows. */
+export function lastPay(c: Ctx, day: Day = c.s.today): Day | null {
+	const said = balancesOf(c.s);
+	const pay = payCents(c, c.s.today);
+	const seen = said.map((b, i) => {
+		const before = said[i - 1];
+		const more = before ? unsaidIn(c.s, before, b) : 0;
+		const shows = b.payIn === undefined && pay > 0 && more >= pay * PAY_SHOWS;
+		// since when it can have come
+		const from = before && before.day < b.day ? addDays(before.day, 1) : b.day;
+		return { day: b.day, is: b.payIn ?? false, shows, from };
+	});
+	const lines = c.cal.landedDays.map((d) => ({
+		day: d,
+		is: true,
+		shows: false,
+		from: d,
+	}));
+	return [...seen, ...lines]
+		.filter((x) => x.day <= day)
+		.sort((x, y) => x.day.localeCompare(y.day))
+		.reduce<Day | null>((last, x) => {
+			if (x.is) return x.day;
+			if (!last || !x.shows || x.day < aboutNow(last)) return last;
+			// it was there before they looked: on the day it was looked for, as far as that fits
+			const due = laterOf(addMonthsToDay(last, 1), x.from);
+			return due < x.day ? due : x.day;
+		}, null);
 }
 
-/** How far the account is walked: every charge of a month and the pays around it. Without a pay on a day that is
- * known: as far as the money has to last. */
+/** A pay is looked for now and nobody knows its day: no pay was seen yet, or a month went by since the last one. As
+ * with one that is late, nothing is spent on it, nobody is called short of it, and what is there is not measured
+ * against the plan it will pay for. */
+export function waitsForPay(c: Ctx): boolean {
+	if (c.irregular || c.cal.nextPay) return false;
+	const pay = lastPay(c);
+	return !pay || c.s.today >= addMonthsToDay(pay, 1);
+}
+
+/** How far the account is walked: from the next pay, every charge of a month and the pays around it. Counted from
+ * that pay and not from today, a charge comes in with a pay, never on a day nothing happened. Without a pay on a
+ * day that is known: as far as the money has to last. */
 const WALK_DAYS = 45;
-function walkTo(c: Ctx): Day {
-	const { today } = c.s;
-	const end = c.current.end;
-	if (c.irregular) return end;
-	if (c.cal.nextPay && c.plan(c.current.key).expectedNetCents > 0)
-		return addDays(today, WALK_DAYS);
-	return lastsTo(c) ?? end;
-}
+const walkTo = (c: Ctx): Day =>
+	c.cal.nextPay && c.plan(c.current.key).expectedNetCents > 0
+		? addDays(horizon(c), WALK_DAYS)
+		: horizon(c);
 
 export interface Kept {
 	/** what is left on the lowest day to come: free to spend, before anything the plan sets aside */
@@ -491,13 +664,16 @@ export function keptFor(c: Ctx): Kept {
 		);
 		const short = facts.low < 0;
 		const { low, kept } = short ? facts : all;
-		// a supposed charge never makes a hole: it is taken as far as the money goes, the last one first
+		// what makes nobody short is taken as far as the money goes: what is supposed goes first, then the last one
 		let over = short ? 0 : Math.max(0, -low);
-		const lines = [...kept].reverse().map(([x, cents]) => {
-			const cut = x.sure ? 0 : Math.min(over, cents);
-			over -= cut;
-			return { x, whole: x.cents, cents: cents - cut };
-		});
+		const lines = [...kept]
+			.reverse()
+			.sort(([x], [y]) => Number(x.sure) - Number(y.sure))
+			.map(([x, cents]): KeptLine => {
+				const cut = Math.min(over, cents);
+				over -= cut;
+				return { x, whole: x.cents, cents: cents - cut, cut };
+			});
 		const sum = (f: (x: Move) => boolean) =>
 			lines.filter((l) => f(l.x)).reduce((t, l) => t + l.cents, 0);
 		return {
@@ -518,30 +694,43 @@ export function keptFor(c: Ctx): Kept {
 	});
 }
 
+/** What is kept of a move: whole, but for what a pay before it covers and what the money there does not reach. */
+interface KeptLine {
+	x: Move;
+	whole: Cents;
+	cents: Cents;
+	cut: Cents;
+}
+
 /** What is kept, in the words of the "how is this computed" list. */
-function linesOf(
-	c: Ctx,
-	kept: { x: Move; whole: Cents; cents: Cents }[],
-): Part[] {
+function linesOf(c: Ctx, kept: KeptLine[]): Part[] {
 	const { today } = c.s;
 	const part = (label: string, of: typeof kept): Part => {
 		const amountCents = of.reduce((t, l) => t + l.cents, 0);
 		const whole = of.reduce((t, l) => t + l.whole, 0);
+		const why = of.some((l) => l.cut)
+			? "as far as the money goes"
+			: of.some((l) => l.x.day > today) && "what no pay before covers";
 		return {
 			label:
-				amountCents < whole && of.some((l) => l.x.day > today)
-					? `${label} (${c.say.money(whole)}), what no pay before covers`
+				amountCents < whole && why
+					? `${label} (${c.say.money(whole)}), ${why}`
 					: label,
 			amountCents,
 		};
 	};
-	const of = (kind: Move["kind"]) => kept.filter((l) => l.x.kind === kind);
+	const of = (kind: Move["kind"]) =>
+		kept.filter((l) => l.x.kind === kind && !(l.x.kept && kind !== "gone"));
+	const above = kept.filter((l) => l.x.kept && l.x.kind !== "gone");
 	const named = (ls: typeof kept) =>
 		listOf([...new Set(ls.map((l) => l.x.name))]);
 	const late = of("one-off").filter((l) => l.x.day <= today);
 	const due = of("one-off").filter((l) => l.x.day > today);
 	return [
 		part("What must still leave it, as you said", of("said")),
+		...above.map((l) =>
+			part(`${datedAs(c, l.x.due as Due).label} is kept`, [l]),
+		),
 		part("Your home", of("home")),
 		part(
 			c.s.settings.loan.name
@@ -573,6 +762,14 @@ export function daysAway(c: Ctx): number {
 export const usualADay = (c: Ctx, m: BudgetMonth): number =>
 	FLEXIBLE.reduce((t, e) => t + planLine(c, m, e), 0) /
 	(daysBetween(m.start, m.end) + 1);
+
+/** What the plan has for the last `days` days, each in its own month. */
+export function usualOf(c: Ctx, days: number): Cents {
+	let sum = 0;
+	for (let i = 0; i < days; i++)
+		sum += usualADay(c, c.cal.of(addDays(c.s.today, -i)));
+	return Math.round(sum);
+}
 
 /** Money that comes when it comes: what the plan of this month still has for everyday spending. The month
  * they started in counts from that day. */

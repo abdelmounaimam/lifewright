@@ -60,7 +60,10 @@ async function coherent(s: Snapshot, at: string) {
 	if (over && sts.periodCents >= 0)
 		assert.match(overview.text, /over its plan/, `${at}: 1`);
 	assert.equal(
-		Math.round(overview.json.safe_to_spend.until_month_ends * 100),
+		Math.round(
+			(overview.json.safe_to_spend.until_month_ends ??
+				overview.json.safe_to_spend.in_all) * 100,
+		),
 		sts.periodCents,
 		`${at}: 7`,
 	);
@@ -72,12 +75,16 @@ async function coherent(s: Snapshot, at: string) {
 	if (!month.byPay) {
 		// "the month ends on Thu Dec 31", "until the month ends, today included, on Thu Dec 31"
 		const ends = /the month ends,? ?(?:today included,)? on ([^,(:)]+)/;
-		assert.match(overview.text, ends, at);
-		assert.equal(
-			ends.exec(m.text)?.[1]?.trim(),
-			ends.exec(overview.text)?.[1]?.trim(),
-			`${at}: 8`,
-		);
+		assert.match(m.text, ends, at);
+		// without a bank the end of the month brings no money: only the Month screen speaks of it
+		if (today.source === "written")
+			assert.match(overview.text, /a day until (payday on|about) /, `${at}: 8`);
+		else
+			assert.equal(
+				ends.exec(m.text)?.[1]?.trim(),
+				ends.exec(overview.text)?.[1]?.trim(),
+				`${at}: 8`,
+			);
 	}
 	const last = engine.review(s, addMonths(month.month, -1));
 	assert.doesNotMatch(last.verdict.sentence, /this month/, `${at}: 9`);

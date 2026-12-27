@@ -62,7 +62,7 @@ export function paceRules(c: Ctx): Nudge[] {
 		perDayCents: perDay,
 		paceCents: pace,
 	} = sts.safe;
-	const until = c.say.dayAround(sts.nextPayday, c.s.today);
+	const until = c.about ? c.turn : c.say.dayAround(sts.nextPayday, c.s.today);
 	// the pay of this month has not landed yet: the balance is not the month's, never an alarm
 	if (sts.salaryPending && period < 0) return [];
 	const key = shortfallKey(c);
@@ -120,7 +120,7 @@ export function paceRules(c: Ctx): Nudge[] {
 			"R2",
 			`R2:${m.key}`,
 			r >= 0.7 ? "watch" : "alert",
-			`${c.say.whole(perDay)} a day until ${c.byPay ? until : c.turn}`,
+			`${c.say.whole(perDay)} a day until ${c.turn === "payday" ? until : c.turn}`,
 			`${c.say.whole(perDay)} per day until ${until}, against ${c.say.whole(pace)} planned.${sts.parts.toEmergency > 0 ? ` The ${c.say.money(sts.parts.toEmergency)} left over from earlier months goes to ${emergencyName(c)} first, so it is not in the daily amount.` : ""} ${close}`,
 			[{ label: "See the month", href: "/month" }],
 		),

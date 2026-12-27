@@ -14,6 +14,7 @@ import { takesPocket } from "#/bank/pockets";
 import {
 	type AccountRow,
 	type Cents,
+	type DatedCharge,
 	type Day,
 	type DebtView,
 	ENVELOPES,
@@ -184,6 +185,17 @@ function wordsFor(style: MoneyStyle, today: Day) {
 		bank_text: bankText({ label: u.label }),
 	});
 
+	/** Charges kept though they said less leaves. The name of a shop is a text of their bank. */
+	const presentKept = (kept: readonly DatedCharge[]) =>
+		kept.map((x) => ({
+			charge: x.what,
+			day: x.day,
+			amount: units(x.amountCents),
+			...(x.seen
+				? { bank_text: bankText({ label: x.label }) }
+				: { name: x.label }),
+		}));
+
 	/** An amount a person gives, in whole units ("89.9"). The cap stops a slip, not a purchase: 1 million
 	 * pounds, or as many yen as the engine can hold. */
 	const max = f.unit === 1 ? 1_000_000_000 : 100_000_000;
@@ -210,6 +222,7 @@ function wordsFor(style: MoneyStyle, today: Day) {
 		monthText,
 		payoffText,
 		presentTx,
+		presentKept,
 		presentUpcoming,
 		AMOUNT,
 		PLAIN_AMOUNT,

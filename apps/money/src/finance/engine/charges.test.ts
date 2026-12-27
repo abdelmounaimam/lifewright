@@ -248,14 +248,12 @@ describe("the pay came, and nobody knows its day", () => {
 		assert.equal(left(s), (812 + 2_050 - 640 - 190) * 100);
 	});
 
-	test("not there yet: to the end of the month, and never less than a week", () => {
-		assert.equal(
-			engine.today(on("2026-12-30", [], { payInIt: false })).daysLeft,
-			7,
-		);
+	test("not there yet: a month from today", () => {
+		const t = engine.today(on("2026-12-30", [], { payInIt: false }));
+		assert.equal(t.pay.about, "2027-01-30");
 	});
 
-	test("early in a month, the end of the month is the later of the two", () => {
+	test("early in a month, it is a month as well", () => {
 		const t = engine.today(life("2027-01-02", [], NADIA, [], "2027-01-02"));
 		assert.equal(t.daysLeft, 31);
 	});

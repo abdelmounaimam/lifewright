@@ -21,7 +21,7 @@ import { type Texts, textsFor } from "./text";
 import { maybeTold, type ToldLines, withTold } from "./told-lines";
 import { countedOnce } from "./twice";
 import { scaleOf } from "./util";
-import { lastsTo } from "./written";
+import { horizon } from "./written";
 
 export class Ctx {
 	/** what every figure is made from */
@@ -49,14 +49,17 @@ export class Ctx {
 	readonly needsBalance: boolean;
 	/** money that comes when it comes, or no pay: what is there has to last, on the plan of a month */
 	readonly irregular: boolean;
-	/** the pay opens the month (once a month); otherwise it starts on the 1st */
+	/** a pay opens the month (once a month, on a day that is known); otherwise it starts on the 1st */
 	readonly byPay: boolean;
-	/** once a month, some day nobody knows: the day the money has to last to, when it is after the month */
+	/** without a bank, no day of the next pay is known: the day the money has to last to */
 	readonly about: Day | null;
-	/** what ends the month, in a sentence: "until payday", "until the end of the month" */
+	/** what the money has to last to, in a sentence: "until payday", "until about Sat 2 Jan" */
 	readonly turn: string;
 	/** the same with its day: "until payday on Mon 30 Nov" */
 	readonly turnOn: string;
+	/** what ends the month of the plan and its envelopes: "until payday", "until the end of the month" */
+	readonly monthTurn: string;
+	readonly monthTurnOn: string;
 	/** "add it from the next payday", "from next month" */
 	readonly nextTurn: string;
 	/** "each payday", "each month" */
@@ -83,20 +86,24 @@ export class Ctx {
 		this.ledger = new Ledger(s, this.cal, this.recurring);
 		this.balances = new Balances(s);
 		this.current = this.cal.of(s.today);
-		this.byPay = !s.settings.payday.rhythm;
+		this.byPay =
+			!s.settings.payday.rhythm && !(this.written && !this.cal.nextPay);
 		this.irregular =
 			isIrregular(s.settings.payday.rhythm) &&
 			(this.written || this.plan(this.current.key).expectedNetCents === 0);
-		const to = lastsTo(this);
-		this.about = to && to > this.current.end ? to : null;
-		this.turn = this.byPay
+		const to = horizon(this);
+		const payday = this.byPay || Boolean(this.written && this.cal.nextPay);
+		this.about = this.written && !payday ? to : null;
+		this.turn = payday
 			? "payday"
 			: this.about
 				? `about ${this.say.dayAround(this.about, s.today)}`
 				: "the end of the month";
-		this.turnOn = this.byPay
-			? `payday on ${this.say.dayAround(addDays(this.current.end, 1), s.today)}`
+		this.turnOn = payday
+			? `payday on ${this.say.dayAround(addDays(to, 1), s.today)}`
 			: this.turn;
+		this.monthTurn = this.byPay ? "payday" : "the end of the month";
+		this.monthTurnOn = this.byPay ? this.turnOn : this.monthTurn;
 		this.nextTurn = this.byPay ? "the next payday" : "next month";
 		this.eachTurn = this.byPay ? "each payday" : "each month";
 	}

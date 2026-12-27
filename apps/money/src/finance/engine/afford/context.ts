@@ -2,6 +2,8 @@
 // spend, the envelope's room, this month's donors, the shortfall plan's share of the gap, and what a
 // provision's pot holds payday by payday. Plus the draft the steps fill in, in order.
 
+import { addDays } from "@lifewright/app/dates";
+
 import type {
 	AffordAnswer,
 	AffordVerdict,
@@ -168,7 +170,7 @@ export function affordInputs(c: Ctx, q: AffordQuery): AffordInputs {
 		.filter((x) => x.left > 0);
 	const donorsLeft = donors.reduce((t, x) => t + x.left, 0);
 	const future = q.day !== undefined && q.day > m.end;
-	const nextKey = c.cal.of(sts.nextPayday).key;
+	const nextKey = c.cal.of(addDays(m.end, 1)).key;
 	const nextMonth = c.cal.byKey(nextKey);
 	// a provision carries its pot over: what it holds now beyond the part of this month's gap only it can
 	// close (the savings transfer closes the rest of its share), then the plan line at each payday

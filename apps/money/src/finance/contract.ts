@@ -205,13 +205,14 @@ export interface ToldBalance {
 	/** the day it was on the account, and when they said it */
 	day: Day;
 	at: string;
-	/** what had still to leave it before the next pay (no pay to come: before the month ends); null: they do
+	/** what had still to leave it before the next pay (no pay to come: in the month after); null: they do
 	 * not know */
 	toLeaveCents: Cents | null;
 	/** said on a pay day or just after it: was that pay in it? Absent: nobody said, and it is taken as in it,
 	 * the lower figure */
 	payIn?: boolean;
-	/** charges that did not leave on their day since, as they said when they were asked (charges.ts) */
+	/** days of charges that are not taken off, by their word: it did not leave, or, for a day to come, it has
+	 * left already (charges.ts) */
 	notLeft?: { what: string; day: Day }[];
 }
 
@@ -362,6 +363,18 @@ export interface ImportInput {
 	balance?: { cents: Cents; day: Day };
 }
 
+/** A charge still to leave on a day that is known, more than some days ahead. */
+export interface DatedCharge {
+	/** as an answer names it (`leftAlready`) */
+	what: string;
+	day: Day;
+	/** "Your home of Wed 19 Aug", or the name on their line */
+	label: string;
+	amountCents: Cents;
+	/** the name is a text of their bank */
+	seen: boolean;
+}
+
 /** What is on the account they pay from, as they say it. */
 export interface SayBalanceInput {
 	/** below zero when it is. Left out: the last one they told, to say more about it */
@@ -377,6 +390,8 @@ export interface SayBalanceInput {
 	homeDay?: number;
 	/** a charge that did not leave on its day, since the last balance: it is no longer taken off */
 	notLeft?: { what: string; day: Day };
+	/** charges of a day to come that have left already: they are not kept */
+	leftAlready?: { what: string; day: Day }[];
 }
 
 /** Who said the category of a shop: a rule of the person, the assistant now or in an earlier file, the
@@ -590,11 +605,13 @@ export type MoneySource = "bank" | "demo" | "written";
 export interface TodayView {
 	month: MonthKey;
 	monthStart: Day;
-	/** the day the next month starts: the next pay day, or the 1st for who is not paid once a month */
+	/** the day after the last one the figures count: the next pay day, or the 1st with a bank for who is not paid once
+	 * a month, and for who lives on the plan of a month */
 	nextPayday: Day;
-	/** the pay opens the month. `next`: the true day of the next pay, null when nobody said it. `about`: then,
-	 * the day the money has to last to when it is not the end of the month, about a month after the last pay */
-	pay: { opensMonth: boolean; next: Day | null; about?: Day };
+	/** the pay opens the month. `next`: the true day of the next pay, null when nobody said it. Without a bank the
+	 * end of the month brings no money: the figures count to that pay (`toPay`) or, when its day is not known, to the
+	 * day the money has to last to (`about`): about a month */
+	pay: { opensMonth: boolean; next: Day | null; toPay?: true; about?: Day };
 	daysLeft: number; // until next payday, today included
 	safeToSpend: {
 		periodCents: Cents;
@@ -631,6 +648,10 @@ export interface TodayView {
 		toLeaveFrom: string;
 		/** they said it, for before the next pay */
 		toLeaveSaid: boolean;
+		/** the charges that are kept though what they said is less: their day is known (`toLeaveFrom` says it) */
+		kept: DatedCharge[];
+		/** the ones a word said today would be raised to */
+		dated: DatedCharge[];
 		/** the pay day a balance said today may hold or not, and no line says; null: nothing to ask */
 		payDay: Day | null;
 		/** the last balance was said without that answer: the pay is taken as in it */
@@ -737,7 +758,7 @@ export interface MonthView {
 	short?: boolean;
 	daysElapsed: number;
 	daysTotal: number;
-	/** days left until payday, today included: the same count as Today's daysLeft (0 for a past month).
+	/** days left of the month, until payday when a pay opens it, today included (0 for a past month).
 	 * Always set by the engine. */
 	daysLeft?: number;
 	flow: MonthFlow;

@@ -30,7 +30,13 @@ import {
 	safeToSpend,
 	upcoming,
 } from "./safe-to-spend";
-import { lastsUntil, sourceOf, toLeaveNow } from "./written";
+import {
+	datedAs,
+	datedCharges,
+	lastsUntil,
+	sourceOf,
+	toLeaveNow,
+} from "./written";
 
 const STALE_MS = 12 * 3_600_000;
 
@@ -235,12 +241,14 @@ export function stars(c: Ctx): Metric[] {
 
 /** What the sheet that says the balance again starts from. */
 function balanceSheet(c: Ctx): TodayView["balance"] {
-	const { cents, from, said } = toLeaveNow(c);
+	const { cents, from, said, kept } = toLeaveNow(c);
 	return {
 		thereCents: c.balances.mainNow(),
 		toLeaveCents: cents,
 		toLeaveFrom: from,
 		toLeaveSaid: said,
+		kept: kept.map((d) => datedAs(c, d)),
+		dated: datedCharges(c).map((d) => datedAs(c, d)),
 		payDay: c.irregular ? null : payToAsk(c),
 		payInDoubt: payInDoubt(c) !== null,
 	};
@@ -264,7 +272,10 @@ export function todayView(c: Ctx): TodayView {
 		pay: {
 			opensMonth: c.byPay,
 			next: c.cal.nextPay,
-			...(c.about && { about: c.about }),
+			...(!c.byPay && c.written && c.cal.nextPay && { toPay: true as const }),
+			// on the plan of a month, it is the month that ends
+			...(c.about &&
+				addDays(c.about, 1) === sts.nextPayday && { about: c.about }),
 		},
 		daysLeft: sts.daysLeft,
 		safeToSpend: needsBalance

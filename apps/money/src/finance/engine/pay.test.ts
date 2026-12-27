@@ -137,19 +137,24 @@ describe("a pay that does not come once a month", () => {
 	test("the month starts on the 1st and the next pay day is the true one", () => {
 		const t = engine.today(barista("2026-12-27", [], twoWeeks));
 		assert.equal(t.monthStart, "2026-12-01");
-		assert.equal(t.nextPayday, "2027-01-01");
-		assert.equal(t.daysLeft, 5);
-		assert.deepEqual(t.pay, { opensMonth: false, next: "2027-01-07" });
+		// the money there has to last to it, not to the end of the month
+		assert.equal(t.nextPayday, "2027-01-07");
+		assert.equal(t.daysLeft, 11);
+		assert.deepEqual(t.pay, {
+			opensMonth: false,
+			next: "2027-01-07",
+			toPay: true,
+		});
 	});
 
 	test("a pay to come pays the charges after it, never a purchase of today", () => {
 		const home = line("2026-12-01", -65_000, "HOUSING", "Landlord");
-		// 520 there once the home left; 700 more on the 24th, 220 for the plan, and the home again on the 1st
+		// 520 there once the home left; 700 more on the 24th, and the home again on the 1st
 		const first = [home, pay("2026-12-10")];
-		assert.equal(left(barista("2026-12-12", first, twoWeeks)), 35_000);
+		assert.equal(left(barista("2026-12-12", first, twoWeeks)), 52_000);
 		// 1 190 there; the home leaves before the pay of the 7th
 		const both = [...first, pay("2026-12-24")];
-		assert.equal(left(barista("2026-12-27", both, twoWeeks)), 32_000);
+		assert.equal(left(barista("2026-12-27", both, twoWeeks)), 54_000);
 		// a home larger than one pay: what the pay before it does not cover is kept already
 		const dear = (today: string) =>
 			left(
@@ -178,13 +183,14 @@ describe("a pay that does not come once a month", () => {
 		const word = line("2026-12-11", -1_000, "GROCERIES");
 		// 490 there, and the home they told may leave before a pay whose day nobody knows
 		assert.equal(left(barista("2026-12-12", [word], some)), 0);
-		// it came, and the home left on the 5th: 490 + 1 400 - 650, less the 220 of the plan
+		// it came, and the home left on the 5th: 490 + 1 400 - 650. No month says when the plan's
+		// savings come out of it: nothing is taken off for them
 		const paid = [
 			word,
 			line("2026-12-05", -65_000, "HOUSING", "Landlord"),
 			pay("2026-12-12", 140_000),
 		];
-		assert.equal(left(barista("2026-12-12", paid, some)), 37_000);
+		assert.equal(left(barista("2026-12-12", paid, some)), 59_000);
 	});
 
 	test("twice a month, on the 15th and the last day", () => {
@@ -361,15 +367,16 @@ describe("every day of two years, for every way to be paid", () => {
 				// a home told without its day may leave with the pay that comes next: what that pay does not
 				// cover is kept already. And who starts with the pay just in starts the plan with it
 				let uncovered = 0;
-				const soon = (pays ?? []).filter(
-					(d) => d > today && d <= addDays(today, 45),
+				const walked = addDays(
+					(pays ?? []).find((d) => d > today) ?? today,
+					45,
 				);
+				const soon = (pays ?? []).filter((d) => d > today && d <= walked);
 				const sure = soon.map((d) => by(name, d));
 				let run = 0;
-				// no day known: at the end of a month the money has a week to last, and the home of the next is in it
-				let leaves = soon[0] ?? (name === "no day" ? next : "9999");
-				const far = name === "no day" ? 6 : 45;
-				for (let d = today; d <= addDays(today, far); d = addDays(d, 1)) {
+				// no day known: what they said must leave speaks for the month the money has to last, the home in it
+				let leaves = soon[0] ?? "9999";
+				for (let d = today; d <= walked; d = addDays(d, 1)) {
 					if (sure.includes(d)) run += each;
 					// it leaves with the pay, when the pay is there
 					if (d === (soon.includes(leaves) ? by(name, leaves) : leaves)) {
@@ -389,11 +396,13 @@ describe("every day of two years, for every way to be paid", () => {
 				const month = Math.round(
 					(flex * daysBetween(today, next)) / daysBetween(start, next),
 				);
+				// no pay to come: the lower of a day of the plan and of what is there, over the month it has to last
+				const plan = daysBetween(today, next);
+				const far = daysBetween(today, monthLater(today)) + 1;
+				const lives = /changes|none/.test(name);
 				assert.equal(
 					safeToSpend(c).safe.periodCents,
-					app.settings.payday.rhythm?.every.match(/changes|none/)
-						? Math.min(there, month)
-						: there,
+					lives && month / plan < Math.max(0, there) / far ? month : there,
 					at,
 				);
 				assert.equal(
@@ -452,7 +461,7 @@ const monthLater = (d: string) => {
 };
 
 /** The account walked by hand: what is there, day after day, with the pays they told and the charges they told
- * or wrote once. The lowest day is what is free; what the plan sets aside is out of it once the month ends. */
+ * or wrote once. The lowest day is what is free. What the plan sets aside is out of it once the month ends, where a pay opens it. */
 function live(
 	name: string,
 	answers: Record<string, unknown>,
@@ -487,12 +496,10 @@ function live(
 		plan.expectedNetCents /
 			(name.startsWith("week") ? 4 : /two|twice/.test(name) ? 2 : 1),
 	);
-	// what they said must still leave speaks until the next pay, or the end of the month
-	const firstPay = irregular
-		? next(since)
-		: (payDays.find((d) => d > since) as string);
-	const spoken =
-		name === "no day" && firstPay > next(since) ? next(since) : firstPay;
+	// what they said must still leave speaks until the next pay, or for a month when no day of one is known
+	const aMonth = addDays(monthLater(since), 1);
+	const firstPay = payDays.find((d) => d > since) ?? aMonth;
+	const spoken = name === "no day" && firstPay > aMonth ? aMonth : firstPay;
 	let bal = 300_000;
 	const app = setUp(
 		{ ...answers, balance: 3_000, stillToLeave: charges(since, spoken) / 100 },
@@ -543,27 +550,22 @@ function live(
 		const got = safeToSpend(look(d, app, lines)).safe.periodCents;
 		const last = payDays.filter((x) => x <= d && x > since).at(-1);
 		const end = addDays(next(d), -1);
-		const monthly = last && addDays(monthLater(last), -1);
 		const far = irregular
-			? end
+			? monthLater(d)
 			: name === "no day"
-				? [end, addDays(d, 6), monthly || end].reduce((x, y) => (x > y ? x : y))
+				? last
+					? addDays(monthLater(last), -1)
+					: monthLater(d)
 				: addDays(d, 45);
 		// a home whose day no line said may leave any day once what they said is over
 		let run = bal - (d < spoken ? charges(addDays(d, 1), spoken) : 0);
 		if (!homeSeen && d >= spoken) run -= home;
 		const toSave = asked && savedIn !== m ? plan.savingsTargetCents : 0;
-		const noPay = name === "no day" && !(last && last >= m);
-		const aside = asked
-			? toSave +
-				kept +
-				(noPay ? 0 : of("giving")) -
-				(noPay ? pots - of("giving") : 0)
-			: 0;
+		const aside =
+			asked && starts === payDays ? toSave + kept + of("giving") : 0;
 		let low = run;
 		const sure = new Set(payDays.filter((p) => p > d).map((p) => by(name, p)));
-		let hand =
-			d >= end ? run - (noPay ? Math.max(0, aside - toSave) : aside) : run;
+		let hand = d >= end ? run - aside : run;
 		for (let x = addDays(d, 1); x <= far; x = addDays(x, 1)) {
 			if (name !== "no day" && sure.has(x)) run += each;
 			const counted = x >= spoken;
@@ -571,25 +573,22 @@ function live(
 			if (counted && !homeSeen && x === spoken) run -= home;
 			if (counted && restSeen && on(x, homeDay + 1)) run -= rest;
 			low = Math.min(low, run);
-			if (x >= end)
-				hand = Math.min(
-					hand,
-					run - (noPay ? Math.max(0, aside - toSave) : aside),
-				);
+			if (x >= end) hand = Math.min(hand, run - aside);
 		}
-		if (far < end)
-			hand = Math.min(
-				hand,
-				run - (noPay ? Math.max(0, aside - toSave) : aside),
-			);
 		hand = Math.min(hand, low);
 		if (irregular) {
 			const from = m > since ? m : since;
 			const days = daysBetween(from, next(d));
-			const flex =
-				(everyday(plan) * days) / daysBetween(m, next(d)) -
-				food * (daysBetween(from, d) + (from === since ? 0 : 1));
-			hand = Math.min(hand, Math.max(0, Math.round(flex)));
+			const aDay = everyday(plan) / daysBetween(m, next(d));
+			const still = daysBetween(d, next(d));
+			const flex = Math.min(
+				aDay * still,
+				aDay * days - food * (daysBetween(from, d) + (from === since ? 0 : 1)),
+			);
+			const month = Math.max(0, Math.round(flex));
+			// the lower of a day of the plan and of what is there over the month it has to last
+			if (month / still < Math.max(0, hand) / (daysBetween(d, far) + 1))
+				hand = month;
 		}
 		assert.equal(got, hand, `${name} from ${since}, ${d}`);
 	}
