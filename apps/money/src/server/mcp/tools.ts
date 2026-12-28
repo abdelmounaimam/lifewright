@@ -4,7 +4,7 @@
 // every write of the FinanceService to its tool (or says why it stays in the app). Few tools, high level:
 // the model chooses better among 17 than among 40.
 //
-// sync_now is left out on purpose: a call from Claude is not the person in front of the bank (no PSU
+// sync_now is left out on purpose: a call from the assistant is not the person in front of the bank (no PSU
 // headers), so it would spend one of the 4 unattended PSD2 accesses a day the background sync already
 // uses. "Sync now" stays a button in Settings.
 

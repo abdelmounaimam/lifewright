@@ -1,5 +1,5 @@
-// Two copies of one workout made one, set by set, so the phone and Claude (the MCP server) can both
-// write to the same open session: a set ticked on the phone and a set logged by Claude at the same
+// Two copies of one workout made one, set by set, so the phone and the assistant (the MCP server) can both
+// write to the same open session: a set ticked on the phone and a set logged by the assistant at the same
 // time are both kept, whichever copy reaches the server last.
 //
 // Each part of a workout carries when it last changed: a set (`at`), an exercise's own fields (`at`:
@@ -390,7 +390,7 @@ function beforeFinish(now: Workout, seen: Workout): Workout {
 
 /**
  * `current` without one change, the one that made `after` out of `before`. What was done since, here or by
- * Claude, stays: a set ticked in an exercise that the change brought stays with that exercise.
+ * the assistant, stays: a set ticked in an exercise that the change brought stays with that exercise.
  */
 export function undoChange(
 	current: Workout,

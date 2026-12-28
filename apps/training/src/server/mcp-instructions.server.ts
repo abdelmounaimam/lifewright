@@ -1,4 +1,4 @@
-// What Claude reads when it connects to the app (the `instructions` of initialize): the same rules as
+// What the assistant reads when it connects to the app (the `instructions` of initialize): the same rules as
 // the coach in the app (prompt.server.ts), without what only applies to its screen (cards, chips,
 // embeds), plus how to change the logbook safely. The frame adds the rules of what the app holds
 // (knowledge_ tools), the person's language and their standing rules.

@@ -19,7 +19,7 @@ const {
 	slots,
 	photo,
 	cookie,
-	claude,
+	assistant,
 	close,
 } = await people(["robin", "noor", "sam"]);
 const { Route: upload } = await import("#/routes/api/upload");
@@ -132,12 +132,12 @@ test("a photo that is removed leaves the database for good", async () => {
 test("what is said of a removed photo is true: the app, the backups, the history", async () => {
 	const mine = await profile("sam");
 	await mine.addPhoto(1, bytes);
-	const { text } = await claude("sam", "remove_my_photos");
+	const { text } = await assistant("sam", "remove_my_photos");
 	assert.match(text, /gone from the app/);
 	assert.match(text, /backups already made still have them/);
 	assert.match(text, /pnpm lw backup wardrobe/);
 	assert.match(text, /history still has the photos/);
-	assert.match((await claude("sam", "remove_my_photos")).text, /no photo/);
+	assert.match((await assistant("sam", "remove_my_photos")).text, /no photo/);
 });
 
 const other = await sharp(bytes).flip().toBuffer();

@@ -1,4 +1,4 @@
-// What the log holds and what may be written to it, for the screen, the server and Claude alike. Start a
+// What the log holds and what may be written to it, for the screen, the server and the assistant alike. Start a
 // new app here: name its things and their limits, everything else follows.
 
 import { isDay } from "@lifewright/app/dates";

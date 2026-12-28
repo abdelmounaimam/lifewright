@@ -170,7 +170,7 @@ export function Settings() {
 				},
 			]}
 			kindIcons={{ rest: TimerIcon, coach: MessageCircleIcon }}
-			connectorReach="read your plan, your log and your progress, log sets while you train, and propose or change a plan once you agree"
+			connectorReach="It reads your plan, your log and your progress, logs sets while you train, and proposes or changes a plan once you agree."
 			signOut={AROUND_SIGN_OUT}
 		/>
 	);

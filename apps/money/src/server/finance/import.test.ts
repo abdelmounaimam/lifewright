@@ -212,7 +212,7 @@ describe("a refund goes back where it was spent", () => {
 		assert.equal(await spent(svc, "going_out"), 475);
 	});
 
-	test("the question on the pay comes before every warning, and Claude is told how to answer it", async () => {
+	test("the question on the pay comes before every warning, and the assistant is told how to answer it", async () => {
 		const svc = await barista("asks-first");
 		await read(svc, [
 			l("2026-12-10", 670, "VIREMENT CAFE DU PARC"),
@@ -224,8 +224,8 @@ describe("a refund goes back where it was spent", () => {
 		assert.equal(nudges[0]?.rule, "P1");
 		assert.ok(nudges.some((n) => n.status === "alert"));
 
-		const claude = await on(await svc.snapshot());
-		const { out } = await claude.call("get_overview", {});
+		const assistant = await on(await svc.snapshot());
+		const { out } = await assistant.call("get_overview", {});
 		const [asked] = JSON.parse(String(out[1])).nudges;
 		const pay = (await svc.snapshot()).transactions.find(
 			(t) => t.amountCents > 0,
@@ -233,7 +233,7 @@ describe("a refund goes back where it was spent", () => {
 		assert.equal(asked.rule, "P1");
 		assert.equal(asked.answer_with.tool, "categorize");
 		assert.equal(asked.answer_with.transaction_id, pay?.id);
-		await claude.close();
+		await assistant.close();
 	});
 });
 

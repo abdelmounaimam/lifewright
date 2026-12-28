@@ -23,7 +23,7 @@ import { zakatSummary } from "./tools/progress";
 type Answer = { error: boolean; out: string[] };
 
 let fake = createFakeService();
-/** Claude's side, on the canned views as `fake` holds them. */
+/** The assistant's side, on the canned views as `fake` holds them. */
 const connect = () => connectTo(fake);
 const kit = kitFor(fake);
 const TOOLS = toolsOf(fake);

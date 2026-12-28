@@ -1,4 +1,4 @@
-// Search and filters of the rack, and one view of the fitting room: pure, for the screens and for Claude's tools.
+// Search and filters of the rack, and one view of the fitting room: pure, for the screens and for the assistant's tools.
 // Colour, price and sizes are read per colour: a piece matches through one of its colours and opens on it.
 
 import {

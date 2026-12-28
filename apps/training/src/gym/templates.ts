@@ -1,7 +1,7 @@
 // Starting points: two ordinary weeks, for a person who has no plan yet. Common practice, signed by nobody,
 // and said to be so on the screen and in the rules of the plan. The days, the equipment and the length of
 // a session come from the person's answers. Once one is used it is a plan like any other: changed
-// with Claude, or replaced by the plan the person builds.
+// with the assistant, or replaced by the plan the person builds.
 
 import { toKg, unit } from "./measure";
 import type { Muscle, PlanDay, PlanExercise, StoredPlan } from "./program";
@@ -571,7 +571,7 @@ export function startingPlans({
 				},
 				{
 					title: "Where this comes from",
-					body: "Common practice, an ordinary starting point. Nobody signs it: change it, or make your own with Claude.",
+					body: "Common practice, an ordinary starting point. Nobody signs it: change it, or make your own with your assistant.",
 				},
 			],
 		};

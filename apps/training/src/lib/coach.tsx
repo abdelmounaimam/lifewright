@@ -4,7 +4,7 @@
 import { createContext, useContext } from "react";
 
 export type CoachView = {
-	/** the server has a key to answer with: the Coach tab talks here, else in Claude */
+	/** the server has a key to answer with: the Coach tab talks here, else it sends to their assistant */
 	chat: boolean;
 	/** null when the app holds nothing of anyone: no advice is then said to come from someone */
 	held: {

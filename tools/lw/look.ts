@@ -1,5 +1,5 @@
 // One look at the outside for one person, the first two steps of `lw work`: worker/collect.ts of the app
-// reads the sources, then Claude judges what is new (judge.ts). What a look learned stays in
+// reads the sources, then their assistant judges what is new (judge.ts). What a look learned stays in
 // .data/work/<id>/<person>/ on this computer:
 //
 //   things.json  each thing, its verdict, and what the app was told of it
@@ -45,7 +45,7 @@ const FORGOTTEN_AFTER_MS = 90 * 86_400_000;
 /** A source that showed this much and then nothing is broken, not quiet. */
 const USUALLY_MANY = 10;
 
-/** A thing that Claude never has a verdict for is left out after so many runs, and is not paid for again
+/** A thing that never gets a verdict is left out after so many runs, and is not paid for again
  * before --again. */
 const UNJUDGED_RUNS = 3;
 export const UNJUDGED = "could not be judged";
@@ -398,6 +398,7 @@ export async function look(
 					list.map((t) => t.item),
 					rules,
 					folder,
+					o.root,
 					(i, verdict) =>
 						Object.assign(list[i], {
 							verdict,

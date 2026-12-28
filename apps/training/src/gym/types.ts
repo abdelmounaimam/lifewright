@@ -357,7 +357,7 @@ export function mergeLogbooks(a: Logbook, b: Logbook): Logbook {
 	};
 	return {
 		v: 1,
-		// a workout merges set by set: the phone and Claude can both write to an open session
+		// a workout merges set by set: the phone and the assistant can both write to an open session
 		workouts: joinOpen(pick(a.workouts, b.workouts, okWorkout, mergeWorkouts)),
 		body: pick(a.body, b.body, okBody),
 		plans: pick(a.plans, b.plans, okPlan),
@@ -391,7 +391,7 @@ export function sameLogbook(a: Logbook, b: Logbook) {
 /**
  * A short tag of what a logbook holds. The phone sends its own with each read (If-None-Match): the
  * server answers "unchanged" with no body when its copy has the same, so the phone can ask often
- * while a workout is open (Claude may be writing to it through the MCP server).
+ * while a workout is open (the assistant may be writing to it through the MCP server).
  */
 export function logbookTag(l: Logbook) {
 	const text = signature(l);

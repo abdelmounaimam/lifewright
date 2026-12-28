@@ -1,4 +1,4 @@
-// What Claude reads first about the app. The frame adds who the person is, their language and formats.
+// What the assistant reads first about the app. The frame adds who the person is, their language and formats.
 
 import module from "../../../module.json" with { type: "json" };
 

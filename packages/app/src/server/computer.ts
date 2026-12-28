@@ -237,7 +237,7 @@ export function computerOf(
 }
 export type Computer = ReturnType<typeof computerOf>;
 
-/** The tool every app with a computer door gives to Claude. */
+/** The tool every app with a computer door gives to the assistant. */
 export const computerTool = {
 	name: "computer_work",
 	title: "What the computer did",

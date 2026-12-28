@@ -18,7 +18,7 @@ const problems = (text: string) => {
 	return planProblems(folder, "extensions");
 };
 const template = readFileSync(
-	join(ROOT, ".claude/skills/first-principles/WHY.md"),
+	join(ROOT, ".agents/skills/first-principles/WHY.md"),
 	"utf8",
 );
 

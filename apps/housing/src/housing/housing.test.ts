@@ -101,8 +101,8 @@ test("a pasted link is kept, asks to be read, and is filled once", async () => {
 		before: [],
 	});
 	// reading it closes the request
-	const claude = await of("link", "assistant");
-	const { before } = await claude.updateHome(added, FLAT);
+	const assistant = await of("link", "assistant");
+	const { before } = await assistant.updateHome(added, FLAT);
 	assert.equal((await computer.requests())[0]?.status, "withdrawn");
 	const home = await me.home(added);
 	assert.equal(home.unread, false);
@@ -149,8 +149,8 @@ test("a message is kept in its words, with its link or without one", async () =>
 	assert.deepEqual((await me.paste(`${text} `)).known, [told]);
 	assert.equal((await me.homes()).length, 2);
 	// once read, its facts name it, and its words stay with it
-	const claude = await of("message", "assistant");
-	await claude.updateHome(told, { place: "Weir Street", rentAll: 1050 });
+	const assistant = await of("message", "assistant");
+	await assistant.updateHome(told, { place: "Weir Street", rentAll: 1050 });
 	const read = await me.home(told);
 	assert.deepEqual(
 		[read.name, read.unread, read.pasted],
@@ -159,12 +159,12 @@ test("a message is kept in its words, with its link or without one", async () =>
 	// a page read under its address is the home that was pasted, and joins its twin
 	const flat = { place: "Harbour", surface: 42, rent: 800 };
 	const photos = ["https://img.example/7.jpg"];
-	const twin = await claude.addHome({
+	const twin = await assistant.addHome({
 		...flat,
 		photos,
 		url: "https://b.example/ad/1",
 	});
-	const now = await claude.addHome({ ...flat, photos, url: link });
+	const now = await assistant.addHome({ ...flat, photos, url: link });
 	assert.equal(now.id, (await me.home(linked)).id);
 	assert.equal((await me.home(linked)).id, (await me.home(twin.id)).id);
 });
@@ -202,14 +202,14 @@ test("a visit is never written on a day read wrong", async () => {
 
 test("the advert that gives the door completes the one that names the street", async () => {
 	const me = await of("door");
-	const claude = await of("door", "assistant");
+	const assistant = await of("door", "assistant");
 	const photos = { ...FLAT, floor: "2" };
-	const { id } = await claude.addHome({
+	const { id } = await assistant.addHome({
 		...photos,
 		address: "Quay Road",
 		url: "https://a.example/1",
 	});
-	const other = await claude.addHome({
+	const other = await assistant.addHome({
 		...photos,
 		address: "12 Quay Road",
 		url: "https://b.example/1",

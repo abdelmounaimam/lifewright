@@ -1,4 +1,4 @@
-// The tools an app gives to Claude. Each one is a name, a description written for the model, the
+// The tools an app gives to the assistant. Each one is a name, a description written for the model, the
 // arguments (zod) and what it does for the person who is asking:
 //
 //   const { defineTool } = toolKit<typeof tables>();

@@ -29,7 +29,7 @@ import { readRegistry } from "@lifewright/core/registry";
 import { closeSet, databaseCopy, openAgain } from "../lw/containers.ts";
 import { writeLocal } from "../lw/local.ts";
 import { putPlan } from "../lw/test-plan.ts";
-import { claudeOf } from "./claude.ts";
+import { connectTo } from "./assistant.ts";
 import { hasPicture, sendPicture, takesPictures } from "./pictures.ts";
 import { labelled, linesOf, removeSets } from "./sets.ts";
 
@@ -217,8 +217,8 @@ async function withDockerAlone() {
 			Boolean(await signIn(address(id), code)),
 			`${id}: the code opens it`,
 		);
-	const claude = await claudeOf(address("food"), code);
-	await claude.ask("log_weight", { kg: 71.3 });
+	const assistant = await connectTo(address("food"), code);
+	await assistant.ask("log_weight", { kg: 71.3 });
 	const seen = await weightIn(address("training"), code);
 	expect(
 		seen.from === "food" && seen.weights?.[0]?.kg === 71.3,
@@ -317,12 +317,12 @@ async function withDockerAlone() {
 		next !== code &&
 			(await goes(phone)) === 401 &&
 			!(await signIn(address("food"), code)) &&
-			(await claude.ask("log_weight", { kg: 71.4 }).then(
+			(await assistant.ask("log_weight", { kg: 71.4 }).then(
 				() => false,
 				() => true,
 			)) &&
 			(await goes(await signIn(address("food"), next))) === 200,
-		"it is lost, and a new code shuts it out, with the old code and Claude",
+		"it is lost, and a new code shuts it out, with the old code and the assistant",
 	);
 	return { address: address("food"), compose };
 }
@@ -378,16 +378,16 @@ async function ownCopy(tryOut: Awaited<ReturnType<typeof withDockerAlone>>) {
 	const codes = lw("code");
 	const code = /Kim: (.*)/.exec(codes)?.[1] ?? "";
 	const garden = async (who = code) =>
-		(await claudeOf(GARDEN, who)).ask("read_log", {});
+		(await connectTo(GARDEN, who)).ask("read_log", {});
 	await (
-		await claudeOf(GARDEN, code)
+		await connectTo(GARDEN, code)
 	).ask("add_entry", { body: "planted basil" });
 	const cookie = await signIn(GARDEN, code);
 	const picture = await sendPicture(GARDEN, cookie);
 	await (
-		await claudeOf(GARDEN, code)
+		await connectTo(GARDEN, code)
 	).ask("add_entry", { body: `photo ${picture}` });
-	await (await claudeOf(FOOD, code)).ask("log_weight", { kg: 64.2 });
+	await (await connectTo(FOOD, code)).ask("log_weight", { kg: 64.2 });
 	expect(
 		(await weightIn(TRAINING, code)).from === "app",
 		"each app has its own database: training knows nothing of the weigh-in",
@@ -451,7 +451,7 @@ async function ownCopy(tryOut: Awaited<ReturnType<typeof withDockerAlone>>) {
 	const content = (text: string) => text.split("\n").slice(1).join("\n");
 	const before = saved("my_garden");
 	expect(before.includes("planted basil"), "a backup");
-	await (await claudeOf(GARDEN, code)).ask("add_entry", { body: "a mistake" });
+	await (await connectTo(GARDEN, code)).ask("add_entry", { body: "a mistake" });
 	lw("restore", "my_garden", "--yes");
 	expect(!(await garden()).includes("a mistake"), "a restore");
 
@@ -569,7 +569,7 @@ async function ownCopy(tryOut: Awaited<ReturnType<typeof withDockerAlone>>) {
 	expect(folders().sort().join() === IDS.join(), "each in its folder");
 
 	await (
-		await claudeOf(GARDEN, code)
+		await connectTo(GARDEN, code)
 	).ask("add_entry", { body: "picked basil" });
 	lw("start", "--docker");
 	expect(
@@ -592,7 +592,7 @@ async function ownCopy(tryOut: Awaited<ReturnType<typeof withDockerAlone>>) {
 			if (cuts % 4 === 0) {
 				lw("start", "my_garden");
 				const note = `after ${cuts} cuts, ${to}`;
-				await (await claudeOf(GARDEN, code)).ask("add_entry", { body: note });
+				await (await connectTo(GARDEN, code)).ask("add_entry", { body: note });
 				const now = await garden();
 				expect(
 					now.includes("picked basil") &&

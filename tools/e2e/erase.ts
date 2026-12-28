@@ -27,7 +27,7 @@ import { writeLocal } from "../lw/local.ts";
 import { anyPort } from "../lw/run.ts";
 import type { Secrets } from "../lw/secrets.ts";
 import { putPlan } from "../lw/test-plan.ts";
-import { claudeOf } from "./claude.ts";
+import { connectTo } from "./assistant.ts";
 import { labelled, linesOf, removeSets } from "./sets.ts";
 
 const inDocker = process.argv.includes("--docker");
@@ -102,8 +102,8 @@ try {
 		const { codes } = JSON.parse(
 			readFileSync(join(root, ".local", "secrets.json"), "utf8"),
 		) as Secrets;
-		const claude = await claudeOf(`http://127.0.0.1:${port}`, codes.sam);
-		await claude.ask("add_entry", { body: `planted a ${WORD}` });
+		const assistant = await connectTo(`http://127.0.0.1:${port}`, codes.sam);
+		await assistant.ask("add_entry", { body: `planted a ${WORD}` });
 	};
 	lw("start");
 	await write();

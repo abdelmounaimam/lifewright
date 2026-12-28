@@ -1,4 +1,4 @@
-// A piece as Claude reads it. What a page of a shop or a person wrote is inside `untrusted_text`, so that it is quoted
+// A piece as the assistant reads it. What a page of a shop or a person wrote is inside `untrusted_text`, so that it is quoted
 // and never obeyed; the ids, the prices and the sizes are the app's.
 
 import {

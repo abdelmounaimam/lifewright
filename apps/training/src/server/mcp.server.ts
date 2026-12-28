@@ -1,11 +1,11 @@
-// The app's tools for Claude (claude.ai, the Claude apps, Claude Code): everything a person can do in the
+// The app's tools for the assistant (claude.ai, ChatGPT, Claude Code, Codex, any that speaks MCP): everything a person can do in the
 // app, on the same logbook as the phone. The frame serves them (/api/mcp) and adds the ones that read what
 // the coach said (knowledge_search, knowledge_overview, knowledge_quote). For each request the logbook is
 // read, the tools are made for this person, and they answer.
 //
 // Two kinds here:
 // - the logbook tools of the conversation in the app (appTools: plan, log, analyses, building a plan),
-//   with their wording turned from "on screen" to "for Claude", and plans kept as a draft on the server;
+//   with their wording turned from "on screen" to "for the assistant", and plans kept as a draft on the server;
 // - the write tools below, one per action of src/gym/actions.ts (see mcp-parity.ts).
 
 import {
@@ -98,9 +98,9 @@ import type { AppOutcome, LogTool } from "./tool";
 
 const { defineTool } = toolKit<typeof tables>();
 
-// The phone and Claude can both write to an open session: workouts merge set by set
+// The phone and the assistant can both write to an open session: workouts merge set by set
 // (src/gym/workout-merge.ts). The one exception is a device that does not say when each part changed: it
-// sends its whole workout and would overwrite Claude's sets, so a session such a device wrote to this
+// sends its whole workout and would overwrite the assistant's sets, so a session such a device wrote to this
 // recently, and still open, stays the device's until it runs the current version.
 const PHONE_GRACE_MS = 30 * 60 * 1000;
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -136,7 +136,7 @@ function agoText(ms: number, now = Date.now()) {
 
 // ---- wording: the in-app tools talk about cards and screens ----
 
-/** Citation tokens become links Claude can show: [[TEXT@mm:ss]] opens the video at that second. */
+/** Citation tokens become links the assistant can show: [[TEXT@mm:ss]] opens the video at that second. */
 export const linkTokens = (text: string, coach: Coach | null) =>
 	text.replace(CITATION_RE, (whole, id: string, time?: string) => {
 		const s = coach?.text(id);
@@ -147,7 +147,7 @@ export const linkTokens = (text: string, coach: Coach | null) =>
 	});
 
 /** The in-app tools' text, minus what only makes sense next to a card on the phone. */
-export function forClaude(text: string, coach: Coach | null) {
+export function forAssistant(text: string, coach: Coach | null) {
 	return linkTokens(text, coach)
 		.replace(/Shown to the person as a chart of /g, "Numbers for ")
 		.replace(/Shown to the person as (?:a chart|cards|number tiles)\.\s*/g, "")
@@ -178,7 +178,7 @@ export function forClaude(text: string, coach: Coach | null) {
 		);
 }
 
-// The in-app descriptions say "show the person"; for Claude the same tools return the numbers.
+// The in-app descriptions say "show the person"; for the assistant the same tools return the numbers.
 const DESCRIPTIONS: Record<string, string> = {
 	show_lift_progress:
 		"Progress of one to three lifts over time: estimated 1RM per session (default), heaviest set, or volume (weight × reps), with the best, the change over 4 weeks, a stall flag and the app’s target for next session. Use it whenever progress on a lift is the question.",
@@ -197,7 +197,7 @@ const DESCRIPTIONS: Record<string, string> = {
 	revise_plan:
 		'Change the plan with a few operations: replace, add, remove, move (order in a day, or to another day) or update an exercise; move, rename, add or remove a day; set the rules, the deload interval, the goal and priority muscles. Say only what changes: an exercise that replaces another keeps its sets, reps, effort and rest unless you give them, and its source is found by the app. Everything the operations do not touch stays exactly as it is. Days are named by their name or weekday, exercises by their name. Two ways to use it. The person asked for exactly this change ("swap pec deck for cable crossover", "add a set to bench", "move legs to Thursday"): pass apply: true, the plan in use changes at once and the answer says how to go back. You are suggesting changes, or building them over several steps: leave apply out, the result is kept as a DRAFT, you tell the person what it changes, and apply_plan puts it in use once they agree.',
 };
-// tappable cards: in Claude, questions and choices are asked in plain text
+// tappable cards: in another conversation, questions and choices are asked in plain text
 const CHAT_ONLY = new Set(["ask_questions", "offer_exercises"]);
 
 // ---- helpers for the write tools ----
@@ -418,7 +418,7 @@ function buildTools({
 		appTools({ book: book0, today, lastPlan, coach, measure });
 	const app = toolsOn(draft?.plan ?? null);
 	const answer = (o: AppOutcome): Result =>
-		(o.error ? fail : ok)(forClaude(o.text, coach));
+		(o.error ? fail : ok)(forAssistant(o.text, coach));
 	if (coach)
 		register(
 			"knowledge_exercise",
@@ -431,7 +431,7 @@ function buildTools({
 				annotations: READ,
 			},
 			async ({ name, limit }) =>
-				ok(forClaude(exerciseText(coach, name, limit).text, coach)),
+				ok(forAssistant(exerciseText(coach, name, limit).text, coach)),
 		);
 
 	// registered further down, with what only this server has: the draft, and applying in one call
@@ -1562,7 +1562,7 @@ function buildTools({
 	};
 	const planTag = (p: StoredPlan) =>
 		`“${planLabel(p)}” (saved ${onDay(p.updatedAt)}, id ${p.id})`;
-	/** A plan tool's answer for Claude: what happened to the plan, what changed, the changed days in full. */
+	/** A plan tool's answer for the assistant: what happened to the plan, what changed, the changed days in full. */
 	const planReport = (
 		o: AppOutcome,
 		plan: Draft["plan"],
@@ -1571,7 +1571,7 @@ function buildTools({
 		tail = "",
 	) => {
 		const days = changedDays(before, plan);
-		const text = forClaude(o.text, coach)
+		const text = forAssistant(o.text, coach)
 			.replace(
 				/The plan is on screen with “Use this plan” and “Ask for changes”\./,
 				lead,
@@ -1882,7 +1882,7 @@ function buildTools({
 	return list;
 }
 
-/** What Claude can do for this person, on their logbook as it is now. */
+/** What the assistant can do for this person, on their logbook as it is now. */
 export async function toolsFor(me: Me): Promise<Tool[]> {
 	const [stored, draft, body, coach] = await Promise.all([
 		readLogbook(me.db, me.owner),

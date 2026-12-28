@@ -1,16 +1,20 @@
-// The middle step of `lw work`, and the only one where a model reads what strangers wrote. Claude gets no
-// tool, no connector, no setting, an empty folder and an answer that must fit a shape: a trap in what it
-// reads finds nothing to use. The worst it can do is a wrong verdict.
+// The middle step of `lw work`, and the only one where a model reads what strangers wrote. It gets no tool,
+// no connector, no setting, an empty folder and an answer that must fit a shape: a trap in what it reads
+// finds nothing to use. The worst it can do is a wrong verdict. engines.ts holds the programs that can be run
+// so, and how each is.
 //
-// It is the person's own Claude, on the quota of their conversations: what was judged once is kept, and a
+// It is the person's own assistant, on the quota of their conversations: what was judged once is kept, and a
 // run judges a limited number of things.
 
-import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { type Answers, KEEP, type Module } from "@lifewright/core/module";
+import {
+	type Answers,
+	type JudgeSize,
+	KEEP,
+	type Module,
+} from "@lifewright/core/module";
 import type { Subject } from "@lifewright/core/profile";
 import {
 	type Item,
@@ -19,22 +23,23 @@ import {
 	type VerdictFields,
 } from "@lifewright/core/worker";
 
+import { judgeOf } from "./assistant.ts";
+import { type Ask, ENGINES, modelOf, programOf } from "./engines.ts";
 import { hashOf } from "./run.ts";
-import { findProgram, Refusal } from "./shell.ts";
+import { Refusal } from "./shell.ts";
 
 const AT_ONCE = 10;
 const CHARS_AT_ONCE = 60_000;
 /** Of one text, which is paid for: its start says what the thing is, its end often has the figures. */
 const CHARS_OF_A_TEXT = 6000;
 const CHARS_OF_ITS_END = 2500;
-const ANSWERS_WITHIN_MS = 5 * 60_000;
 
-/** Claude answered, and nothing in it could be used. */
+/** The judge answered, and nothing in it could be used. */
 export class NoVerdict extends Refusal {}
 
 export type Rules = {
-	model: string;
-	/** what Claude is told */
+	size: JudgeSize;
+	/** what the judge is told */
 	text: string;
 	answer: ReturnType<typeof judgeAnswer>;
 	/** changes when anything above does */
@@ -76,116 +81,36 @@ One verdict for every n. "${KEEP}", or the reason why it is left out, one of: ${
 why: one sentence, with the fact that decided. A fact that is not in the text is unknown: never guess it.`;
 	const answer = judgeAnswer(judge.reasons, more);
 	return {
-		model: judge.model,
+		size: judge.model,
 		text,
 		answer,
-		name: hashOf(JSON.stringify([judge.model, text, answer.json])),
+		// whoever judges, a size has one name here: a person who changes assistant pays for no verdict twice
+		name: hashOf(
+			JSON.stringify([ENGINES.claude.models?.[judge.model], text, answer.json]),
+		),
 	};
 }
 
-/** What Claude needs from this process, and nothing else: a key of an API in the environment would be
- * used, and paid for, in place of the subscription. */
-const PASSED = [
-	"PATH",
-	"HOME",
-	"USER",
-	"LOGNAME",
-	"LANG",
-	"TMPDIR",
-	"CLAUDE_CONFIG_DIR",
-	"CLAUDE_CODE_OAUTH_TOKEN",
-	"HTTPS_PROXY",
-	"HTTP_PROXY",
-	"NO_PROXY",
-	"NODE_EXTRA_CA_CERTS",
-	// Windows
-	"USERPROFILE",
-	"APPDATA",
-	"LOCALAPPDATA",
-	"SYSTEMROOT",
-	"TEMP",
-	"TMP",
-];
-
-export function claudeProgram(): string {
-	const claude = findProgram("claude");
-	if (!claude)
-		throw new Refusal(
-			"Claude Code (claude) is not found on this computer, and it is what judges.",
-		);
-	return claude;
+/** Refuses when nobody can judge here: asked before the sources are read for nothing. */
+export function refuseWithoutJudge(size: JudgeSize, root: string) {
+	const { id, model } = judgeOf(root);
+	programOf(id);
+	modelOf(id, size, model);
 }
 
-/** One question to Claude. Null: an answer that cannot be used. A Refusal: it cannot answer now. */
-async function ask(
+/** One question. Null: an answer that cannot be used. A Refusal: nobody can answer now. */
+async function verdictsOf(
+	ask: Ask,
 	rules: Rules,
-	rulesFile: string,
 	things: unknown[],
 ): Promise<Map<number, Verdict> | null> {
-	const empty = mkdtempSync(join(tmpdir(), "lifewright-judge-"));
-	try {
-		const { out, err } = await new Promise<{ out: string; err: string }>(
-			(done) => {
-				const child = execFile(
-					claudeProgram(),
-					[
-						"-p",
-						...["--model", rules.model],
-						...["--system-prompt-file", rulesFile],
-						...["--tools", ""],
-						"--strict-mcp-config",
-						"--no-chrome",
-						...["--setting-sources", ""],
-						"--disable-slash-commands",
-						"--no-session-persistence",
-						...["--output-format", "json"],
-						...["--json-schema", JSON.stringify(rules.answer.json)],
-					],
-					{
-						cwd: empty,
-						env: Object.fromEntries(
-							PASSED.flatMap((k) =>
-								process.env[k] ? [[k, process.env[k]]] : [],
-							),
-						),
-						timeout: ANSWERS_WITHIN_MS,
-						maxBuffer: 32 * 1024 * 1024,
-						windowsHide: true,
-					},
-					(_, stdout, stderr) => done({ out: stdout, err: stderr }),
-				);
-				// it may stop before it has read everything
-				child.stdin?.on("error", () => {});
-				child.stdin?.end(JSON.stringify(things));
-			},
-		);
-		let said: {
-			is_error?: boolean;
-			subtype?: string;
-			result?: unknown;
-			structured_output?: unknown;
-		};
-		try {
-			said = JSON.parse(out) as typeof said;
-		} catch {
-			throw new Refusal(
-				`Claude did not answer: ${err.trim().slice(-300) || "nothing was said"}`,
-			);
-		}
-		if (said.subtype === "error_max_structured_output_retries") return null;
-		// not signed in, no quota left, a model that does not exist
-		if (said.is_error)
-			throw new Refusal(
-				`Claude did not answer: ${typeof said.result === "string" ? said.result : said.subtype}`,
-			);
-		const answer = rules.answer.schema.safeParse(said.structured_output);
-		if (!answer.success) return null;
-		return new Map(
-			answer.data.verdicts.map(({ n, ...verdict }) => [n, verdict as Verdict]),
-		);
-	} finally {
-		rmSync(empty, { recursive: true, force: true });
-	}
+	const answer = rules.answer.schema.safeParse(
+		await ask(JSON.stringify(things)),
+	);
+	if (!answer.success) return null;
+	return new Map(
+		answer.data.verdicts.map(({ n, ...verdict }) => [n, verdict as Verdict]),
+	);
 }
 
 /** The start and the end of a long text, with how much is missing between them. */
@@ -214,36 +139,48 @@ function batchesOf(items: Item[]): unknown[][] {
 	return batches;
 }
 
-/** Judges these things, and stops with a Refusal when Claude cannot. One that gets no verdict, even alone,
+/** Judges these things, and stops with a Refusal when nobody can. One that gets no verdict, even alone,
  * is not given: nobody judged it, and it must not look as if someone did. */
 export async function judge(
 	items: Item[],
 	rules: Rules,
 	/** a folder that only this person reads: the rules say who they are */
 	folder: string,
+	/** this copy: it says who judges */
+	root: string,
 	given: (index: number, verdict: Verdict) => void,
 	/** after each few things: what is paid for is kept, whatever comes next */
 	save: () => void,
+	by = judgeOf(root),
 ) {
 	if (!items.length) return;
 	const rulesFile = join(folder, "rules.md");
 	writeFileSync(rulesFile, rules.text, { mode: 0o600 });
+	const { id, model } = by;
+	const ask = await ENGINES[id].ready({
+		rules: rules.text,
+		rulesFile,
+		shape: rules.answer.json,
+		model: modelOf(id, rules.size, model),
+		folder,
+		settings: join(root, ".local", "judge"),
+	});
 	const batches = batchesOf(items);
 	let answered = 0;
 	for (const batch of batches) {
 		const numbers = batch.map((thing) => (thing as { n: number }).n);
 		const verdicts =
-			(await ask(rules, rulesFile, batch)) ?? new Map<number, Verdict>();
+			(await verdictsOf(ask, rules, batch)) ?? new Map<number, Verdict>();
 		// one text can spoil the answer about the others: what is missing is asked again, alone
 		for (const [i, n] of numbers.entries()) {
 			if (verdicts.has(n)) continue;
-			const alone = (await ask(rules, rulesFile, [batch[i]]))?.get(n);
+			const alone = (await verdictsOf(ask, rules, [batch[i]]))?.get(n);
 			if (alone) verdicts.set(n, alone);
 		}
 		answered += numbers.filter((n) => verdicts.has(n)).length;
 		if (!answered && (numbers.length > 2 || batch === batches.at(-1)))
 			throw new NoVerdict(
-				`Claude gave no usable verdict on any of ${numbers.length} things. Read worker/JUDGE.md again: does it ask for something that the answer has no place for?`,
+				`${ENGINES[id].name} gave no usable verdict on any of ${numbers.length} things. Read worker/JUDGE.md again: does it ask for something that the answer has no place for?`,
 			);
 		for (const n of numbers) {
 			const verdict = verdicts.get(n);

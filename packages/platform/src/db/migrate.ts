@@ -164,7 +164,7 @@ export async function adoptPublicLayout(
 		const lookalikes = publicTables.filter((t) => declared.has(t));
 		if (lookalikes.length)
 			throw new Error(
-				`[db] public holds ${lookalikes.join(", ")} but no _migrations: not creating a second, empty copy in ${schema}. Nothing was changed. Move them into ${schema} by hand, or remove them (packages/platform/CLAUDE.md, Adoption).`,
+				`[db] public holds ${lookalikes.join(", ")} but no _migrations: not creating a second, empty copy in ${schema}. Nothing was changed. Move them into ${schema} by hand, or remove them (packages/platform/AGENTS.md, Adoption).`,
 			);
 		return null;
 	}
@@ -185,7 +185,7 @@ export async function adoptPublicLayout(
 				recorded.length === 0
 					? "it is empty"
 					: `${foreign.join(", ")} unknown to this app or changed since`
-			}): nothing was moved, nothing was changed. If another app of the platform lives in public on this database, start its new version first (it moves itself into its schema); otherwise see packages/platform/CLAUDE.md, Adoption.`,
+			}): nothing was moved, nothing was changed. If another app of the platform lives in public on this database, start its new version first (it moves itself into its schema); otherwise see packages/platform/AGENTS.md, Adoption.`,
 		);
 
 	// The schema must not hold anything yet: SET SCHEMA would fail on a name taken, and anything there

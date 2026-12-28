@@ -843,7 +843,7 @@ function EntryCard({
 						</Toggle>
 					) : null}
 				</div>
-				{/* a note written elsewhere meanwhile (Claude, another device) opens the field too */}
+				{/* a note written elsewhere meanwhile (the assistant, another device) opens the field too */}
 				{noteOpen || e.note ? <Note w={w} e={e} /> : null}
 				{next ? (
 					<Button
@@ -865,7 +865,7 @@ function Note({ w, e }: { w: Workout; e: EntryLog }) {
 	const stored = e.note ?? "";
 	const [text, setText] = useState(stored);
 	// the note changed in the logbook: what was typed here comes back trimmed and stays as typed,
-	// anything else was written elsewhere (Claude, another device) and replaces the field
+	// anything else was written elsewhere (the assistant, another device) and replaces the field
 	const [seen, setSeen] = useState(stored);
 	if (stored !== seen) {
 		setSeen(stored);

@@ -1,5 +1,5 @@
 // What a plan is, and the plan in use. A plan lives in the person's logbook and nowhere else: it was
-// made with Claude, or from a starting point of templates.ts. A new account has none, and every screen
+// made with the assistant, or from a starting point of templates.ts. A new account has none, and every screen
 // and tool works without one.
 
 import { snapKg } from "./measure";
@@ -134,7 +134,7 @@ export type StoredPlan = {
 	goal?: "build" | "cut" | "maintain";
 	/** the muscles they chose to prioritise */
 	priority?: Muscle[];
-	/** made by a change applied in one call through Claude (see useNow in mcp.server.ts) */
+	/** made by a change applied in one call through the assistant (see useNow in mcp.server.ts) */
 	direct?: boolean;
 	deleted?: boolean;
 };

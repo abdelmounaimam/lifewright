@@ -1,4 +1,4 @@
-// The phone and Claude on the same data, through the real tools of the connector:
+// The phone and the assistant on the same data, through the real tools of the connector:
 // - both write to the same open workout and every set is kept, whoever sends last;
 // - a phone still on a version that cannot merge set by set holds its open workout for 30 minutes;
 // - a session told in one message is logged in one call, or not at all;
@@ -78,13 +78,13 @@ function asOldVersion(book: Logbook, at: number): Logbook {
 	return { ...book, workouts: { ...book.workouts, [w.id]: old } };
 }
 
-test("a workout started on the phone: Claude and the phone both log to it, every set is kept", async () => {
+test("a workout started on the phone: the assistant and the phone both log to it, every set is kept", async () => {
 	// the phone starts the session and ticks a set
 	let phone = actions.startWorkout(await read(), days()[0].id, clock()).book;
 	phone = await send(tick(phone, 0));
 	const names = open(phone).entries.map((e) => e.name);
 
-	// Claude logs another exercise seconds later: no refusal
+	// the assistant logs another exercise seconds later: no refusal
 	const logged = await call("log_sets", {
 		exercise: names[1],
 		sets: [{ weight: 26, reps: 11 }, { reps: 9 }],
@@ -103,7 +103,7 @@ test("a workout started on the phone: Claude and the phone both log to it, every
 	assert.deepEqual(doneBy(merged).slice(0, 3), [1, 2, 1]);
 	assert.equal(open(merged).entries[0].note, "Bench on 3");
 
-	// and Claude finishes it while the phone still shows it open
+	// and the assistant finishes it while the phone still shows it open
 	const done = await call("finish_workout");
 	assert.equal(done.error, false, done.text);
 	assert.match(done.text, /^Finished: .*4 sets over 3 exercises/);
@@ -167,7 +167,7 @@ test("an old version that stopped writing 30 minutes ago holds nothing", async (
 	assert.equal(gone.error, false, gone.text);
 });
 
-test("Claude and a phone whose clock is wrong: the change made on what was seen wins", async () => {
+test("The assistant and a phone whose clock is wrong: the change made on what was seen wins", async () => {
 	for (const minutes of [3, -3, 24 * 60, -24 * 60]) {
 		const at = () => Date.now() + minutes * 60_000;
 		const where = `the phone ${minutes} minutes off`;
@@ -181,7 +181,7 @@ test("Claude and a phone whose clock is wrong: the change made on what was seen 
 		const [{ id: eid, name, sets }] = entries;
 		const first = async () => (await read()).workouts[id].entries[0].sets[0];
 
-		// Claude corrects the set of the phone
+		// the assistant corrects the set of the phone
 		const edited = await call("edit_set", { exercise: name, set: 1, reps: 6 });
 		assert.equal(edited.error, false, edited.text);
 		assert.equal((await first()).reps, 6, where);
@@ -197,12 +197,12 @@ test("Claude and a phone whose clock is wrong: the change made on what was seen 
 			),
 		);
 		assert.equal((await first()).reps, 8, where);
-		// Claude removes it, and the old copy of the phone does not bring it back
+		// the assistant removes it, and the old copy of the phone does not bring it back
 		const removed = await call("remove_set", { exercise: name, set: 1 });
 		assert.equal(removed.error, false, removed.text);
 		await send(phone);
 		assert.notEqual((await first()).id, sets[0].id, where);
-		// the phone adds one, Claude deletes the workout, the phone brings it back
+		// the phone adds one, the assistant deletes the workout, the phone brings it back
 		phone = await send(actions.addSet(await read(), id, eid, clock(at())));
 		assert.equal(phone.workouts[id].entries[0].sets.length, sets.length, where);
 		assert.equal((await call("delete_workout", { workout: id })).error, false);
@@ -248,7 +248,7 @@ test("a tool that changed nothing says so, and writes nothing", async () => {
 	assert.equal(gone.error, false, gone.text);
 });
 
-test("the same day started on two phones offline: Claude sees one workout, never the empty one", async () => {
+test("the same day started on two phones offline: the assistant sees one workout, never the empty one", async () => {
 	const base = await read();
 	const one = actions.startWorkout(
 		base,
@@ -270,7 +270,7 @@ test("the same day started on two phones offline: Claude sees one workout, never
 	assert.match(seen.text, new RegExp(one.id));
 	assert.doesNotMatch(seen.text, new RegExp(two.id));
 	assert.doesNotMatch((await call("query_log")).text, new RegExp(two.id));
-	// what Claude logs now is on both phones
+	// what the assistant logs now is on both phones
 	const logged = await call("log_sets", {
 		exercise: open(book).entries[0].name,
 		sets: [{ weight: 30, reps: 8 }],
@@ -284,7 +284,7 @@ test("the same day started on two phones offline: Claude sees one workout, never
 	assert.equal(activeWorkout(await read()), undefined);
 });
 
-test("Claude logs to a lift started as assisted because the last time was", async () => {
+test("The assistant logs to a lift started as assisted because the last time was", async () => {
 	const session = async (weight: number) => {
 		await call("start_workout", { day: "Pull" });
 		const entry = async () =>

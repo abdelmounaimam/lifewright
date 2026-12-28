@@ -63,7 +63,7 @@ const claude = createModel({
 
 /** What the answer says when it stops before its end. */
 const CUT = {
-	refused: "Claude declined to answer this one. Try to ask it another way.",
+	refused: "The coach declined to answer this one. Try to ask it another way.",
 	too_long: "This answer was too long. Try a narrower question.",
 	cost: "This answer hit the cost limit for one message. Try a narrower question.",
 	steps: "The coach needed too many steps. Try a narrower question.",

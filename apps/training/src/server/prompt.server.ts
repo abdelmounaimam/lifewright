@@ -1,6 +1,6 @@
 // What the coach in the app is told. The same words as long as the person, the units and what the app
 // holds are the same (no date, no figure of the log), so the start of every request is read from the
-// cache. mcp-instructions.server.ts says the same rules to Claude when it comes through the connector.
+// cache. mcp-instructions.server.ts says the same rules to the assistant when it comes through the connector.
 
 import type { Measure } from "#/gym/measure";
 

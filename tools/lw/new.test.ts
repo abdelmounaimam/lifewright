@@ -1,11 +1,5 @@
 import assert from "node:assert/strict";
-import {
-	cpSync,
-	existsSync,
-	lstatSync,
-	readdirSync,
-	readFileSync,
-} from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
@@ -44,7 +38,14 @@ test("a new app is the template under its own id", () => {
 		const text = readFileSync(join(copy.root, file), "utf8");
 		assert.doesNotMatch(text, /starter/i, file);
 	}
-	assert.ok(lstatSync(join(copy.root, path, "AGENTS.md")).isSymbolicLink());
+	assert.equal(
+		readFileSync(join(copy.root, path, "CLAUDE.md"), "utf8"),
+		"@AGENTS.md\n",
+	);
+	assert.match(
+		readFileSync(join(copy.root, path, "AGENTS.md"), "utf8"),
+		/^# An app/,
+	);
 	const { entries, problems } = readRegistry(copy.root);
 	assert.deepEqual(problems, []);
 	assert.equal(entries[0]?.module.name, "Garden");

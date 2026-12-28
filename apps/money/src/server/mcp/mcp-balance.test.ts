@@ -1,4 +1,4 @@
-// Without a bank, what Claude hears of the balance: asked for when it is not known, said again when it is old,
+// Without a bank, what the assistant hears of the balance: asked for when it is not known, said again when it is old,
 // and what no line says is told as such. People are invented.
 
 import assert from "node:assert/strict";

@@ -1,5 +1,5 @@
 // Run from the root: node --test 'tools/instant-tabs/*.test.mjs'
-// The rule "Instant navigation" of packages/ui/CLAUDE.md, read from the sources of every app that uses
+// The rule "Instant navigation" of packages/ui/AGENTS.md, read from the sources of every app that uses
 // the shared frame (AppShell), so that a new app or a new section cannot skip it: the shared router
 // settings, a skeleton of its own for each section of the tab bar, no route that delays it, and, for
 // an app that reads its data with TanStack Query, the data loaded ahead with the code.

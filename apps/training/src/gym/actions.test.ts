@@ -250,7 +250,7 @@ test("one weigh-in per date, updated in place; delete and restore", () => {
 	assert.equal(b.body[recs[0].id].deleted, false);
 });
 
-test("the undo of a deleted weigh-in leaves the one Claude logged meanwhile", () => {
+test("the undo of a deleted weigh-in leaves the one the assistant logged meanwhile", () => {
 	const b = actions.logBody(
 		emptyLogbook(),
 		"2027-03-11",
@@ -283,9 +283,9 @@ test("the undo of a plan put in use leaves the one chosen since", () => {
 	const mine = actions.applyPlan(emptyLogbook(), plan("mine"), 2_000);
 	const back = actions.undoPlan(freeze(mine.book), "mine", mine.before, 3_000);
 	assert.equal(back.settings.planId, undefined);
-	const claude = actions.applyPlan(mine.book, plan("claude"), 2_500).book;
-	const kept = actions.undoPlan(freeze(claude), "mine", mine.before, 3_000);
-	assert.equal(kept, claude);
+	const assistant = actions.applyPlan(mine.book, plan("assistant"), 2_500).book;
+	const kept = actions.undoPlan(freeze(assistant), "mine", mine.before, 3_000);
+	assert.equal(kept, assistant);
 });
 
 test("a change that changes nothing gives the same logbook back", () => {

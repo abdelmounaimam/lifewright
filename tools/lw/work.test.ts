@@ -19,6 +19,9 @@ import { profileSchema } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
 import type { Collect, Now } from "@lifewright/core/worker";
 
+import { assistantCommand } from "./assistant.ts";
+import { ENGINES } from "./engines.ts";
+import { refuseWithoutJudge } from "./judge.ts";
 import {
 	forgetTold,
 	type Found,
@@ -27,24 +30,28 @@ import {
 	UNJUDGED,
 	writeNote,
 } from "./look.ts";
-import { fakeClaude } from "./test-claude.ts";
+import { type Call, fakeJudges, workWith } from "./test-judges.ts";
 import { reportOf, workToSay } from "./work.ts";
 
 const root = mkdtempSync(join(tmpdir(), "lifewright-work-"));
 const programs = join(root, "programs");
-const claude = fakeClaude(programs);
+const judges = fakeJudges(programs);
+workWith("claude", root);
 const PATH = process.env.PATH;
 process.env.PATH = `${programs}${delimiter}${PATH}`;
-process.env.ANTHROPIC_API_KEY = "never used";
+const KEYS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY"];
+for (const key of KEYS) process.env[key] = "never used";
 after(() => {
 	process.env.PATH = PATH;
-	delete process.env.ANTHROPIC_API_KEY;
+	for (const key of KEYS) delete process.env[key];
 	rmSync(root, { recursive: true, force: true });
 });
 afterEach(() => {
 	rmSync(join(root, ".data"), { recursive: true, force: true });
-	rmSync(join(programs, "limit"), { force: true });
-	claude.calls();
+	for (const state of ["limit", "newer", "curious"])
+		rmSync(join(programs, state), { force: true });
+	workWith("claude", root);
+	judges.calls();
 });
 
 const entry = (judge: object | null = {}): Entry => ({
@@ -68,6 +75,10 @@ const entry = (judge: object | null = {}): Entry => ({
 		],
 	}),
 });
+// held to the same rules as Claude Code, before they are offered to anybody
+ENGINES.codex.proven = true;
+ENGINES.opencode.proven = true;
+
 const profile = profileSchema.parse({
 	version: 1,
 	owner: "sam",
@@ -120,7 +131,7 @@ const sent = (found: Found) => {
 	return found;
 };
 const ids = (found: Found) => found.items.map((i) => i.id);
-const asked = () => claude.calls().map((c) => c.things.map((t) => t.id));
+const asked = () => judges.calls().map((c) => c.things.map((t) => t.id));
 
 test("what is new is judged, once; the rest of a long list waits its turn", async () => {
 	const first = sent(await run(page("a", "far1", "c", "d", "far2")));
@@ -150,20 +161,94 @@ test("what is new is judged, once; the rest of a long list waits its turn", asyn
 });
 
 test("what strangers wrote finds nothing to use, and only their text is data", async () => {
-	await run(page("a"));
-	const [call] = claude.calls();
-	const after = (name: string) => call.args[call.args.indexOf(name) + 1];
-	assert.equal(after("--tools"), "");
-	assert.equal(after("--setting-sources"), "");
-	assert.ok(call.args.includes("--strict-mcp-config"));
-	assert.ok(call.args.includes("--no-session-persistence"));
-	assert.deepEqual(call.folder, [], "an empty folder");
-	assert.ok(!call.variables.includes("ANTHROPIC_API_KEY"));
-	for (const known of ["Near.", "How much a month? 900", "no loans"]) {
-		assert.ok(call.rules.includes(known), known);
-		assert.ok(!call.args.join().includes(known), "not for other programs");
+	const without = {
+		claude({ args }: Call) {
+			const after = (name: string) => args[args.indexOf(name) + 1];
+			assert.equal(after("--tools"), "");
+			assert.equal(after("--setting-sources"), "");
+			assert.ok(args.includes("--strict-mcp-config"));
+			assert.ok(args.includes("--no-session-persistence"));
+		},
+		codex({ args }: Call) {
+			for (const flag of [
+				"--ephemeral",
+				"--ignore-user-config",
+				"--strict-config",
+				"read-only",
+			])
+				assert.ok(args.includes(flag), flag);
+			for (const part of ["shell_tool", "apps", "plugins", "hooks"])
+				assert.equal(args[args.indexOf(part) - 1], "--disable", part);
+		},
+		opencode({ args, settings, variables }: Call) {
+			assert.ok(args.includes("--pure"));
+			assert.deepEqual(settings.agent?.["lifewright-judge"].permission, {
+				"*": "deny",
+			});
+			assert.ok(variables.includes("OPENCODE_DISABLE_PROJECT_CONFIG"));
+			assert.ok(variables.includes("OPENCODE_DB"), "not kept");
+		},
+	};
+	for (const assistant of ["claude", "codex", "opencode"] as const) {
+		workWith(assistant, root);
+		const found = await run(page("a", "far1"));
+		assert.equal(found.run.problem, null, assistant);
+		assert.deepEqual(ids(found), ["a"]);
+		const [call] = judges.calls();
+		assert.equal(call.program, assistant);
+		without[assistant](call);
+		assert.deepEqual(call.folder, [], "an empty folder");
+		for (const key of KEYS) assert.ok(!call.variables.includes(key), key);
+		for (const known of ["Near.", "How much a month? 900", "no loans"]) {
+			assert.ok(call.rules.includes(known), known);
+			assert.ok(!call.args.join().includes(known), "not for other programs");
+		}
+		assert.ok(!call.rules.includes("Home a"));
+		rmSync(join(root, ".data"), { recursive: true });
 	}
-	assert.ok(!call.rules.includes("Home a"));
+});
+
+test("a version that keeps a tool, or uses one, judges nothing", async () => {
+	for (const assistant of ["codex", "opencode"]) {
+		workWith(assistant, root);
+		writeFileSync(join(programs, "newer"), "");
+		const newer = await run(page("a"));
+		assert.match(newer.run.problem ?? "", /keeps 1 tools in hand/);
+		assert.deepEqual(asked(), [], "it was given nothing to read");
+		rmSync(join(programs, "newer"));
+		writeFileSync(join(programs, "curious"), "");
+		const curious = await run(page("a"));
+		assert.match(curious.run.problem ?? "", /something else than answer/);
+		assert.deepEqual(curious.items, []);
+		rmSync(join(programs, "curious"));
+		writeFileSync(join(programs, "limit"), "");
+		assert.match((await run(page("a"))).run.problem ?? "", /hit your limit/);
+		rmSync(join(programs, "limit"));
+		judges.calls();
+	}
+});
+
+test("another assistant judges nothing again, and one that cannot judge says who can", async () => {
+	sent(await run(page("a")));
+	judges.calls();
+	workWith("codex", root);
+	sent(await run(page("a", "b")));
+	assert.deepEqual(asked(), [["b"]]);
+	const refused = (assistant: string) => {
+		workWith(assistant, root);
+		assert.throws(() => refuseWithoutJudge("small", root), {
+			message: /Cursor cannot judge.*Claude Code can.*the app works/s,
+		});
+	};
+	refused("Cursor");
+	const say = () => {};
+	assistantCommand(["--judge", "codex"], say, root);
+	refuseWithoutJudge("small", root);
+	assert.throws(() => assistantCommand(["--judge", "cursor"], say, root));
+	assistantCommand(["opencode"], say, root);
+	assert.throws(() => refuseWithoutJudge("small", root), /--model/);
+	assistantCommand(["--model", "any/small"], say, root);
+	refuseWithoutJudge("small", root);
 });
 
 test("what they changed in the app wins over what they answered at setup", async () => {
@@ -175,7 +260,7 @@ test("what they changed in the app wins over what they answered at setup", async
 	const now = { answers: { budget: 1200 }, given: { pages: ["one"] } };
 	await run(reads, { now });
 	assert.deepEqual(read, [{ budget: 1200 }, { pages: ["one"] }]);
-	assert.ok(claude.calls()[0].rules.includes("How much a month? 1200"));
+	assert.ok(judges.calls()[0].rules.includes("How much a month? 1200"));
 	await run(reads, { now: { answers: { budget: null } } });
 	assert.deepEqual(read, [{ budget: null }, null], "taken back in the app");
 	await run(reads);
@@ -184,7 +269,7 @@ test("what they changed in the app wins over what they answered at setup", async
 
 test("a run that was not sent loses nothing, and pays for no verdict twice", async () => {
 	await run(page("a", "far1"));
-	claude.calls();
+	judges.calls();
 	const next = await run(async ({ known }) => {
 		assert.equal(known(["a", "far1"]).size, 0, "the app does not have them");
 		return page("a", "far1")({} as never);
@@ -256,7 +341,7 @@ test("a run that fails leaves what was there", async () => {
 	const stopped = await run(page("a", "b", "c"));
 	assert.match(stopped.run.problem ?? "", /hit your limit/);
 	rmSync(join(programs, "limit"));
-	claude.calls();
+	judges.calls();
 	assert.deepEqual(ids(await run(page("a", "b", "c"))), ["a", "b", "c"]);
 	assert.deepEqual(asked(), [["c"]]);
 });
@@ -269,7 +354,7 @@ test("one text that spoils the answer costs only itself, and is not tried for ev
 	sent(await run(page("SPOILS", "b")));
 	const third = sent(await run(page("SPOILS", "c")));
 	assert.deepEqual(third.run.counts.leftOut, { [UNJUDGED]: 1 });
-	claude.calls();
+	judges.calls();
 	sent(await run(page("SPOILS", "d")));
 	assert.deepEqual(asked(), [["d"]]);
 	await run(page(), { again: true });
@@ -288,7 +373,7 @@ test("what the app did not take, or lost with an older backup, is sent again", a
 	found.told([1]);
 	assert.deepEqual((await run(page("a", "b"))).run.counts.before, 1);
 	assert.equal(forgetTold("my_homes", root), true);
-	claude.calls();
+	judges.calls();
 	const next = await run(async ({ known }) => {
 		assert.equal(known(["a", "b"]).size, 0);
 		return page("a", "b")({} as never);
@@ -300,7 +385,7 @@ test("what the app did not take, or lost with an older backup, is sent again", a
 
 test("--again judges what other rules judged, and says what the app must drop", async () => {
 	sent(await run(page("a", "b", "far1")));
-	claude.calls();
+	judges.calls();
 	assert.deepEqual((await run(page(), { again: true })).run.counts.waiting, 0);
 	assert.deepEqual(asked(), [], "the same rules: nothing to judge");
 
@@ -326,7 +411,7 @@ test("rules that changed judge again what the sources still show, a limited numb
 	const all = ["a", "b", "far1", "d", "e"];
 	sent(await run(page(...all)));
 	sent(await run(page(...all)));
-	claude.calls();
+	judges.calls();
 	heard.length = 0;
 	// the collect skips what is known, as one that opens a page for each thing does
 	const skips: Collect = async ({ known }) => {
@@ -371,7 +456,7 @@ test("a change of rules never holds back what is new, nor asks for ever", async 
 		const found = sent(await run(spoiled, { guide: "Nearer." }));
 		assert.ok(ids(found).includes("c"));
 	}
-	claude.calls();
+	judges.calls();
 	sent(await run(spoiled, { guide: "Nearer." }));
 	assert.deepEqual(asked(), []);
 
@@ -388,7 +473,7 @@ test("a long text keeps its end, and the cut is said", async () => {
 		items: [{ id: "a", text }],
 		sources: [{ name: "The page", ok: true, found: 1 }],
 	}));
-	const [call] = claude.calls();
+	const [call] = judges.calls();
 	const [{ text: read }] = call.things as unknown as { text: string }[];
 	assert.ok(read.startsWith("Start.") && read.endsWith("Pay: 30,000."));
 	assert.match(read, /\[\d+ characters are cut here\]/);
@@ -415,7 +500,7 @@ test("--again after a dry run: it collected, so there is something to judge agai
 	const nothing = await run(page(), { again: true });
 	assert.match(nothing.run.problem ?? "", /Nothing was collected yet/);
 	const dry = await run(page("a", "far1"));
-	claude.calls();
+	judges.calls();
 	const again = await run(page(), { again: true, guide: "Nearer." });
 	assert.deepEqual(asked().flat().sort(), ["a", "far1"]);
 	assert.deepEqual(ids(again), ["a"]);

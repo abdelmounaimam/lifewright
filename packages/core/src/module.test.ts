@@ -90,6 +90,24 @@ test("kinds, app and worker agree", () => {
 		);
 });
 
+test("the judge has a size, and a name that one company gave its model is read as one", () => {
+	const size = (model?: string) =>
+		moduleSchema.safeParse({
+			...food,
+			kinds: ["app", "worker"],
+			worker: {
+				does: "Reads offers.",
+				staleAfterHours: 48,
+				judge: { atMost: 40, reasons: ["too far"], model },
+			},
+		}).data?.worker?.judge?.model;
+	assert.equal(size(), "small");
+	assert.equal(size("medium"), "medium");
+	assert.equal(size("haiku"), "small");
+	assert.equal(size("sonnet"), "medium");
+	assert.equal(size("gpt"), undefined);
+});
+
 test("a question asked twice or with an impossible default is refused", () => {
 	const [goal] = food.questions;
 	assert.deepEqual(invalid({ questions: [goal, goal] }), ["questions.1.id"]);

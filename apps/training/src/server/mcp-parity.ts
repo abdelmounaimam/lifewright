@@ -4,7 +4,7 @@
 //
 // What stays on the phone on purpose (no logbook change, so no action): the rest timer (a live
 // countdown with a sound and a notification), the theme, manual sync, sign out, chat drafts and
-// threads (Claude has its own conversations), and the tappable question and choice cards (Claude
+// threads (the assistant has its own conversations), and the tappable question and choice cards (the assistant
 // asks in plain text).
 
 import type { ActionName } from "#/gym/actions";
@@ -15,7 +15,7 @@ export const PARITY: Record<ActionName, string> = {
 	addSet: "add_set",
 	removeSet: "remove_set",
 	swapExercise: "swap_exercise",
-	// asked through Claude only for now: the app has no button to add an exercise to a session
+	// asked through the assistant only for now: the app has no button to add an exercise to a session
 	addExercise: "add_exercise",
 	setAssisted: "set_assisted",
 	setEntryNote: "set_exercise_note",

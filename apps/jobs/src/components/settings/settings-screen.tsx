@@ -246,8 +246,8 @@ function SearchCard({ search, atMost }: { search: Search; atMost: number }) {
 				<p className="text-pretty text-meta text-muted-foreground">
 					After a change to the work, the places, the pay or what you refuse,
 					your computer reads again the offers that are still on their pages.
-					That uses your own Claude subscription: at most {atMost} offers at
-					each look, and each offer once for a change.
+					That uses the subscription of your own assistant: at most {atMost}{" "}
+					offers at each look, and each offer once for a change.
 				</p>
 			</div>
 		</SettingsCard>

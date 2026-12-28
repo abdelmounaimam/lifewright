@@ -1,5 +1,5 @@
 // The app's own environment variables, next to the ones every app has. The one file that reads the environment.
-// Without a key for pictures an outfit is laid flat; without ANTHROPIC_API_KEY the stylist's tab sends to Claude's app.
+// Without a key for pictures an outfit is laid flat; without ANTHROPIC_API_KEY the stylist's tab sends to their own assistant.
 
 import { defineEnv, numberOr, text } from "@lifewright/app/env";
 

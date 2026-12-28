@@ -1,6 +1,6 @@
 // What someone they trust said, from a text on this computer to the phone, for real: a fresh clone, an app
 // from the template, an invented gardener. The app is given the subject, a screen shows whose the advice
-// is, Claude questions it over OAuth, a newer version takes its place, and it is taken back.
+// is, the assistant questions it over OAuth, a newer version takes its place, and it is taken back.
 //
 //   node tools/e2e/knowledge.ts [--keep]
 
@@ -22,7 +22,7 @@ import { writeLocal } from "../lw/local.ts";
 import { anyPort } from "../lw/run.ts";
 import type { Secrets } from "../lw/secrets.ts";
 import { putPlan } from "../lw/test-plan.ts";
-import { claudeOf } from "./claude.ts";
+import { connectTo } from "./assistant.ts";
 
 const source = resolve(import.meta.dirname, "..", "..");
 const root = mkdtempSync(join(tmpdir(), "lifewright-knowledge-"));
@@ -203,8 +203,8 @@ try {
 		(
 			await fetch(`${address}/advice`, { headers: { cookie, ...fresh } })
 		).text();
-	const sam = await claudeOf(address, codes.sam);
-	const kim = await claudeOf(address, codes.kim);
+	const sam = await connectTo(address, codes.sam);
+	const kim = await connectTo(address, codes.kim);
 
 	// ---- nothing yet ----
 
@@ -245,14 +245,14 @@ try {
 	expect(
 		told.includes("Plants (plants): Ana Verde") &&
 			told.includes("never from memory"),
-		"Claude is told what is there and how to use it",
+		"the assistant is told what is there and how to use it",
 		told,
 	);
-	for (const claude of [sam, kim]) {
-		const found = await claude.ask("knowledge_search", { words: "water pots" });
+	for (const them of [sam, kim]) {
+		const found = await them.ask("knowledge_search", { words: "water pots" });
 		expect(
 			found.includes("[2015, advice] Ana Verde: Pots get one litre"),
-			"Claude finds it, for each of them",
+			"the assistant finds it, for each of them",
 			found,
 		);
 	}

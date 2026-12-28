@@ -1,4 +1,4 @@
-// `lw deploy`: the chosen apps on the internet, for the phone and for Claude anywhere. One project on the
+// `lw deploy`: the chosen apps on the internet, for the phone and for the assistant anywhere. One project on the
 // person's own Railway account, one database, one small service per app.
 //
 // The first time for an app, what it holds on this computer goes with it: the app is closed to everyone

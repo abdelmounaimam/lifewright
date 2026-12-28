@@ -1,4 +1,4 @@
-// What Claude can do: everything a screen does, with the same service. A description is written for the
+// What the assistant can do: everything a screen does, with the same service. A description is written for the
 // model: what the tool does, when to use it, how to take it back.
 
 import { data, READ, toolKit, WRITE } from "@lifewright/app/mcp";

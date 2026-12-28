@@ -340,7 +340,7 @@ export function createFiles(
 			/**
 			 * Erases a picture now and for good: no 30 days, no Undo. For someone who wants a photo of themselves
 			 * gone; remove the rows that name it in the same transaction. When someone else keeps the same picture,
-			 * theirs stays; when they had removed it too, their 30 days end. False: no such file. What is left elsewhere: packages/app/CLAUDE.md, "Pictures".
+			 * theirs stays; when they had removed it too, their 30 days end. False: no such file. What is left elsewhere: packages/app/AGENTS.md, "Pictures".
 			 */
 			erase: (id: string): Promise<boolean> =>
 				db.transaction(async (tx) => {

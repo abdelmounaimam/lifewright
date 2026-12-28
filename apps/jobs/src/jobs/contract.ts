@@ -1,4 +1,4 @@
-// What the app holds and what may be written to it, for the screens, the server, the computer and Claude
+// What the app holds and what may be written to it, for the screens, the server, the computer and the assistant
 // alike: the shapes, their limits, and the one service that the screens and the tools both call.
 
 import { isDay } from "@lifewright/app/dates";
@@ -534,7 +534,7 @@ export type Today = {
 export type Done = { id: string };
 
 /**
- * All that the app can do for one person. The screens and Claude's tools call this and nothing else, so
+ * All that the app can do for one person. The screens and the assistant's tools call this and nothing else, so
  * they can never disagree. Every write has its way back.
  */
 export interface JobsService {

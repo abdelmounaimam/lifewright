@@ -1,5 +1,5 @@
 // Before there is a plan: two plain ones to start from, made for the days, the equipment and the time the
-// person answered, and the way to a plan of their own with Claude.
+// person answered, and the way to a plan of their own with their assistant.
 
 import { cachedRead } from "@lifewright/app/screen";
 import { Button } from "@lifewright/ui/button";
@@ -51,7 +51,7 @@ export function startWith(start: StartingPlan) {
 	});
 }
 
-/** The Undo of a plan came after another one was chosen, here or by Claude. */
+/** The Undo of a plan came after another one was chosen, here or by the assistant. */
 export const planStays = () =>
 	toast("Another plan was chosen since: it stays in use.", {
 		id: "plan-undo",
@@ -123,8 +123,8 @@ export function NoPlan({ children }: { children?: React.ReactNode }) {
 			<div className={cn(CARD, "flex flex-col gap-1 p-5")}>
 				<h2 className="font-semibold text-xl tracking-tight">No plan yet</h2>
 				<p className="text-muted-foreground text-sm">
-					Start from one of these, or make your own with Claude: your days, your
-					equipment, what you want out of it.
+					Start from one of these, or make your own with your assistant: your
+					days, your equipment, what you want out of it.
 				</p>
 			</div>
 			<StartingPlans label="Start from" />

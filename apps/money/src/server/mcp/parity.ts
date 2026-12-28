@@ -1,5 +1,5 @@
 // Parity between the app and the MCP server. The screens and the tools call the same FinanceService
-// (src/finance/contract.ts), so what Claude or ChatGPT changes is what the app shows.
+// (src/finance/contract.ts), so what the assistant changes is what the app shows.
 // - SERVICE_METHODS lists every method of the contract (the type forces one entry per method, no
 //   more): parity.test.ts refuses a tool that calls anything else.
 // - WRITES maps every write to the tool that does it, or says why it stays in the app.
@@ -96,7 +96,7 @@ export const WRITES: Record<WriteMethod, Parity> = {
 	},
 	syncNow: {
 		appOnly:
-			"a call from Claude or ChatGPT is not attended (no PSU headers): it would spend one of the 4 unattended PSD2 accesses a day the background sync uses",
+			"a call from the assistant is not attended (no PSU headers): it would spend one of the 4 unattended PSD2 accesses a day the background sync uses",
 	},
 };
 

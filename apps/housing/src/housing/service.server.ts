@@ -1,4 +1,4 @@
-// Everything the app can do, for one person. The screens, Claude's tools and the work of their computer
+// Everything the app can do, for one person. The screens, the assistant's tools and the work of their computer
 // call this and nothing else, so they can never disagree. Every query names the owner. A write gives back
 // what it takes to undo it.
 

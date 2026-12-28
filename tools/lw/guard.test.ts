@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -442,3 +443,38 @@ test("git that does not find Node: the one that installed the guard is used; wit
 	assert.doesNotMatch(none.stderr, /not found/);
 	assert.equal(push("main").status, 0, "the one of the person");
 });
+
+test(
+	"where the git folder cannot be written, a guard that is there is on, and one that is not is said",
+	{
+		skip:
+			(process.platform === "win32" || process.getuid?.() === 0) &&
+			"the rights of a file do not stop them",
+	},
+	() => {
+		const mine = testCopy();
+		const hooks = join(mine.root, ".git", "hooks");
+		const home = join(mine.root, ".git", "lifewright");
+		const lock = (mode: number) => {
+			for (const file of [hooks, home])
+				if (existsSync(file)) chmodSync(file, mode);
+			for (const file of [join(home, "pre-push"), join(home, "guard.ts")])
+				if (existsSync(file)) chmodSync(file, mode);
+		};
+		try {
+			assert.equal(installGuard(mine.root), null);
+			// it is of another version, or was written with other programs at hand
+			writeFileSync(join(home, "guard.ts"), "// older");
+			lock(0o500);
+			assert.equal(installGuard(mine.root), null);
+			lock(0o700);
+			rmSync(join(hooks, "pre-push"));
+			lock(0o500);
+			assert.match(installGuard(mine.root) ?? "", /cannot be written.*sandbox/);
+			assert.match(guardAnyway(mine.root) ?? "", /OFF.*Push nothing/);
+		} finally {
+			lock(0o700);
+			mine.remove();
+		}
+	},
+);

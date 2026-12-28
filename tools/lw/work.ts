@@ -1,11 +1,11 @@
 // `lw work <id>`: the work an app needs from this computer.
 //
 //   collect  worker/collect.ts of the app reads the sources: code, no model
-//   judge    Claude says which things are worth showing, when the module has a judge
+//   judge    their assistant says which things are worth showing, when the module has a judge
 //   send     what is kept goes to the app, in one step
 //
-// It never runs in a container, even when the apps do: it works with the Claude the person is signed in to on
-// this computer, and with their own access to the sites, and neither may leave it.
+// It never runs in a container, even when the apps do: it works with the assistant the person is signed in to
+// on this computer, and with their own access to the sites, and neither may leave it.
 //
 // The first two are in look.ts and judge.ts. A run that fails says so in three places: here, in the app, and
 // at the start of the next conversation. A run never sends anything to anybody else: what the person asks
@@ -36,7 +36,7 @@ import {
 
 import { withApp } from "./backup.ts";
 import { askDoor, Unreachable } from "./door.ts";
-import { claudeProgram } from "./judge.ts";
+import { refuseWithoutJudge } from "./judge.ts";
 import {
 	failedRun,
 	type Found,
@@ -110,7 +110,7 @@ export async function work(
 		throw new Refusal(
 			`${name} cannot work on this computer: ${worker.join("; ")}.`,
 		);
-	if (described?.judge) claudeProgram();
+	if (described?.judge) refuseWithoutJudge(described.judge.model, root);
 	const lock = takeLock(join(root, ".local", "run", `work-${id}.lock`));
 	if ("heldBy" in lock)
 		throw new Refusal(
@@ -271,7 +271,7 @@ async function workNow(
 	const { profile, entry } = await oneApp(id, usage, tools);
 	const { id: app, name, worker } = entry.module;
 	if (values.every) {
-		if (worker?.judge) claudeProgram();
+		if (worker?.judge) refuseWithoutJudge(worker.judge.model, ROOT);
 		const timer = timerFor(app, `${name} (Lifewright)`, values.every);
 		installTimer(timer);
 		return say(
@@ -325,7 +325,7 @@ function logOf(id: string) {
 /** A computer that wakes runs its timers before its network is back: every source would seem broken. */
 async function online() {
 	for (let tries = 0; tries < 20; tries++) {
-		if (await lookup("api.anthropic.com").catch(() => null)) return;
+		if (await lookup("example.com").catch(() => null)) return;
 		await new Promise((done) => setTimeout(done, 10_000));
 	}
 }

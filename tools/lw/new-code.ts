@@ -1,5 +1,5 @@
 // `lw code --new`: a phone is lost, or someone knows the code. One person gets another code in every app,
-// and the apps close what the one before opened: every device, every connection of Claude
+// and the apps close what the one before opened: every device, every connection of an assistant
 // (packages/platform/src/sessions.server.ts).
 //
 // An app that runs here is started again at once, for until then the lost phone is still in. One that is on
@@ -82,7 +82,7 @@ export async function renew(
 	say(
 		[
 			`What ${name} does now: type the new code on each device, and turn notifications on again there, in the settings of each app.`,
-			"Claude is connected again to each app it was connected to: claude mcp login <id>.",
+			"The assistant is connected again to each app it was connected to: pnpm lw connect <id>.",
 			"Nothing else changes: backups, and the work of this computer, go on by themselves.",
 		].join("\n"),
 	);

@@ -11,7 +11,7 @@ export const { defineTool } = toolKit<typeof tables>();
 export type MoneyTool = ReturnType<typeof defineTool>;
 
 /**
- * The engine's words for the app's screens, said for a chat: Claude has no card to point to, so "the
+ * The engine's words for the app's screens, said for a chat: the assistant has no card to point to, so "the
  * shortfall card" becomes "the shortfall advice". Every tool answer goes through it.
  */
 export const forChat = (t: string): string =>

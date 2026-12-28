@@ -1,4 +1,4 @@
-// "Sign out everywhere", for a phone that was lost: this app closes on every other device, and Claude is
+// "Sign out everywhere", for a phone that was lost: this app closes on every other device, and the assistant is
 // disconnected. The device in their hand stays signed in: it is the one that can still do something. The
 // code is not changed, so the way to a new one is said, with what does it for every app at once.
 
@@ -57,7 +57,7 @@ export function SignOutEverywhere() {
 						<AlertDialogDescription>
 							{failed
 								? "It could not be done: the app did not answer. Try again with a connection."
-								: `${APP.name} closes on every other device, and Claude has to be connected again. Your code stays the same. If someone may know it, or for all your apps at once, ask your assistant for a new code.`}
+								: `${APP.name} closes on every other device, and your assistant has to be connected again. Your code stays the same. If someone may know it, or for all your apps at once, ask your assistant for a new code.`}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogActions>

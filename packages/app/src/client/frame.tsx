@@ -83,7 +83,7 @@ export async function requireViewer({
 	return { viewer };
 }
 
-/** Claude writes something, another device does: the screen follows. */
+/** The assistant writes something, another device does: the screen follows. */
 const LIVE_URL = "/api/live";
 
 /**

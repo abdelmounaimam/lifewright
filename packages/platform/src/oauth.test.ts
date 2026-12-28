@@ -240,7 +240,7 @@ const pkce = () => {
 /** A registered client signed in: its id and its first tokens. */
 async function connected() {
 	const reg = await registerReq({
-		client_name: "Claude",
+		client_name: "Assistant",
 		redirect_uris: [REDIRECT],
 	});
 	const { client_id } = (await reg.json()) as { client_id: string };
@@ -276,6 +276,9 @@ test("redirect URIs: the allow list, overridable by OAUTH_REDIRECT_ALLOW", () =>
 	assert.ok(okRedirect("https://chat.openai.com/aip/x/oauth/callback"));
 	assert.ok(okRedirect("http://localhost:33418/callback"));
 	assert.ok(okRedirect("http://127.0.0.1:5173/cb"));
+	assert.ok(okRedirect("http://[::1]:5173/cb"));
+	assert.ok(okRedirect("cursor://anysphere.cursor-mcp/oauth/callback"));
+	assert.ok(okRedirect("https://www.cursor.com/agents/mcp/oauth/callback"));
 	for (const bad of [
 		"https://evil.example/cb",
 		"https://claude.ai.evil.example/cb",
@@ -283,6 +286,14 @@ test("redirect URIs: the allow list, overridable by OAUTH_REDIRECT_ALLOW", () =>
 		"http://claude.ai/cb",
 		"https://claude.ai/cb#frag",
 		"https://user:pw@claude.ai/cb",
+		"http://localhost.evil.example:8787/callback",
+		// a scheme of an app and an address with a path are taken whole or not at all
+		"cursor://anysphere.cursor-mcp/oauth/callback2",
+		"cursor://anysphere.cursor-mcp/oauth/callback?to=evil",
+		"cursor://other.extension/oauth/callback",
+		"https://www.cursor.com/elsewhere",
+		"vscode://any.extension/callback",
+		"https://vscode.dev/redirect",
 		"javascript:alert(1)",
 	])
 		assert.equal(okRedirect(bad), false, bad);
@@ -294,6 +305,108 @@ test("redirect URIs: the allow list, overridable by OAUTH_REDIRECT_ALLOW", () =>
 	} finally {
 		delete process.env.OAUTH_REDIRECT_ALLOW;
 	}
+});
+
+/** The consent page of a client, as it asks for one of its addresses. */
+const consentPage = (client_id: string, redirect_uri: string) =>
+	authorizeGet(
+		new Request(
+			`${BASE}/oauth/authorize?${new URLSearchParams({
+				response_type: "code",
+				client_id,
+				redirect_uri,
+				state: "s1",
+				code_challenge: "x".repeat(43),
+				code_challenge_method: "S256",
+			})}`,
+		),
+	);
+
+test("the assistants that name several addresses, or take a free port, can sign in", async () => {
+	const cases = [
+		{
+			// what Cursor sends, whole
+			client_name: "Cursor",
+			redirect_uris: [
+				"cursor://anysphere.cursor-mcp/oauth/callback",
+				"https://www.cursor.com/agents/mcp/oauth/callback",
+				"http://localhost:8787/callback",
+			],
+			kept: 3,
+			opens: [
+				[
+					"cursor://anysphere.cursor-mcp/oauth/callback",
+					"The cursor app on this computer",
+					"cursor:",
+				],
+				[
+					"http://localhost:8787/callback",
+					"A program on this computer",
+					"http://localhost:8787",
+				],
+				[
+					"https://www.cursor.com/agents/mcp/oauth/callback",
+					"www.cursor.com",
+					"https://www.cursor.com",
+				],
+			],
+			refused: ["http://localhost:8787/elsewhere"],
+		},
+		{
+			// what VS Code sends: the two pages that pass the answer on are left out, and its own port is
+			// free to change
+			client_name: "Visual Studio Code",
+			redirect_uris: [
+				"https://insiders.vscode.dev/redirect",
+				"https://vscode.dev/redirect",
+				"http://127.0.0.1/",
+				"http://127.0.0.1:33418/",
+			],
+			kept: 2,
+			opens: [
+				[
+					"http://127.0.0.1:33418/",
+					"A program on this computer",
+					"http://127.0.0.1:33418",
+				],
+				[
+					"http://127.0.0.1:50123/",
+					"A program on this computer",
+					"http://127.0.0.1:50123",
+				],
+			],
+			refused: ["https://vscode.dev/redirect", "http://localhost:33418/"],
+		},
+	];
+	for (const { client_name, redirect_uris, kept, opens, refused } of cases) {
+		const reg = await registerReq({ client_name, redirect_uris });
+		assert.equal(reg.status, 201, client_name);
+		const { client_id, redirect_uris: said } = (await reg.json()) as {
+			client_id: string;
+			redirect_uris: string[];
+		};
+		assert.equal(said.length, kept);
+		for (const [uri, who, goesTo] of opens) {
+			const res = await consentPage(client_id, uri);
+			assert.equal(res.status, 200, uri);
+			assert.ok(
+				(res.headers.get("content-security-policy") ?? "").includes(
+					`form-action 'self' ${goesTo};`,
+				),
+				uri,
+			);
+			const html = await res.text();
+			assert.ok(html.includes(`<b class="host">${who}</b> wants to`), uri);
+			assert.ok(html.includes(`It calls itself “${client_name}”`));
+		}
+		for (const uri of refused)
+			assert.equal((await consentPage(client_id, uri)).status, 400, uri);
+	}
+	// none that is allowed: nothing is registered
+	const none = await registerReq({
+		redirect_uris: ["https://vscode.dev/redirect", "https://evil.example/cb"],
+	});
+	assert.equal(none.status, 400);
 });
 
 test("registration is rate limited per address", async () => {
@@ -565,32 +678,24 @@ test("past the ceiling of an app with a short code, the OAuth sign-in page says 
 	}
 });
 
-test("consent page: the redirect host comes before the name the app chose", async () => {
-	const reg = await register(
-		new Request(`${BASE}/oauth/register`, {
-			method: "POST",
-			body: JSON.stringify({
-				client_name: "Test official",
-				redirect_uris: [REDIRECT],
-			}),
-		}),
-	);
-	const { client_id } = (await reg.json()) as { client_id: string };
-	const q = new URLSearchParams({
-		response_type: "code",
-		client_id,
-		redirect_uri: REDIRECT,
-		state: "s1",
-		code_challenge: "x".repeat(43),
-		code_challenge_method: "S256",
-	});
-	const res = await authorizeGet(new Request(`${BASE}/oauth/authorize?${q}`));
-	assert.equal(res.status, 200);
-	const html = await res.text();
-	const host = html.indexOf('<b class="host">localhost:8976</b> wants');
-	const name = html.indexOf("Test official");
-	assert.ok(host > 0, "the host leads the sentence");
-	assert.ok(name > host, "the chosen name comes after the host");
+test("consent page: where the access goes comes before the name the client chose", async () => {
+	for (const [redirect_uri, who] of [
+		[REDIRECT, "A program on this computer"],
+		["https://claude.ai/api/mcp/auth_callback", "claude.ai"],
+	]) {
+		const reg = await registerReq({
+			client_name: "Test official",
+			redirect_uris: [redirect_uri],
+		});
+		const { client_id } = (await reg.json()) as { client_id: string };
+		const res = await consentPage(client_id, redirect_uri);
+		assert.equal(res.status, 200);
+		const html = await res.text();
+		const where = html.indexOf(`<b class="host">${who}</b> wants`);
+		const name = html.indexOf("Test official");
+		assert.ok(where > 0, "where it goes leads the sentence");
+		assert.ok(name > where, "the chosen name comes after");
+	}
 });
 
 test("Allow, as <label>: same site only (use_session)", async () => {

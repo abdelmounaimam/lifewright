@@ -474,7 +474,7 @@ function Shell({ threadId }: { threadId?: string }) {
 								) : (
 									// the key was taken away: what was said stays readable
 									<p className="text-balance pb-2 text-center text-muted-foreground text-sm">
-										The chat is off in this copy. Ask in Claude instead.
+										The chat is off in this copy. Ask your assistant instead.
 									</p>
 								)}
 								{/* phones: the disclaimer shows in a new chat only, the conversation keeps the room */}
@@ -608,7 +608,7 @@ function ThreadView({
 }
 
 // Sending scrolls the new question to the top of the view, even when the reader was scrolled up (like
-// ChatGPT and Claude), and the view follows the steps below it. Once the answer starts, the view holds
+// other chat apps), and the view follows the steps below it. Once the answer starts, the view holds
 // with the question and the answer's first line together (or the answer's first line when the question
 // is long), never at the end of a long answer. Scrolling up, or the scroll button, ends the hold.
 function ScrollManager({ thread }: { thread: Thread }) {

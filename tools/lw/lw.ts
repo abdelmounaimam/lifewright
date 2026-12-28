@@ -12,6 +12,7 @@ import type { Profile } from "@lifewright/core/profile";
 import type { Entry } from "@lifewright/core/registry";
 
 import { guardAnyway } from "./guard.ts";
+import { refuseInSandbox } from "./sandbox.ts";
 import { installed, Refusal, ROOT } from "./shell.ts";
 
 const HELP = `pnpm lw <command>
@@ -22,6 +23,13 @@ const HELP = `pnpm lw <command>
   modules <id>           one of them: its questions, those that can wait marked "later", what it needs, and the
                          address of each screen
   profile check          whether profile/profile.json is right
+  assistant [name]       which assistant this copy works with: claude, codex, opencode, gemini, or the name of
+                         another one. Alone: which one it is, and who judges what strangers wrote (work)
+                         [--judge claude: another one judges, when this one cannot]
+                         [--model <model>: the model that judges]
+  connect <id...>        gives the tools of an app to this assistant: a page opens, the person types their code.
+                         For an assistant without commands of its own, says what to tell it
+                         [--remove: takes them back]
   start [id...]          start the chosen apps on this computer (all of them by default)
                          [--docker: in Docker from now on] [--no-docker: without it from now on].
                          What the apps hold goes with them, and every other command stays the same
@@ -62,6 +70,7 @@ const HELP = `pnpm lw <command>
                          the rules it must keep; keeps the cookies piped to it; removes them
   erase --everything     says all that this copy has of the person, and what it cannot reach. Deletes nothing
                          [--yes <name of this folder>: once they said yes to that list, deletes it for good]
+  skills                 writes the pages of .claude/skills again, from .agents/skills
   scan [--history]       nothing private in what would be published
 `;
 
@@ -104,7 +113,7 @@ async function sameSecrets() {
 }
 
 const cameAlong = (id: string, moved: { rows: number; kept: string | null }) =>
-	`  what it held came with it: ${moved.rows} rows, compared one by one. What it was before is kept (${moved.kept}). What belongs to one server is asked again: Claude (claude mcp login ${id}), notifications, a bank`;
+	`  what it held came with it: ${moved.rows} rows, compared one by one. What it was before is kept (${moved.kept}). What belongs to one server is asked again: the assistant (pnpm lw connect ${id}), notifications, a bank`;
 
 /** Pictures that nothing has any more: said loudly, and the command does not end well, unless the person said
  * to go on without them. */
@@ -215,6 +224,27 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 		];
 		if (wrong.length) throw new Refusal(wrong.join("\n"));
 		say("The profile is right.");
+	},
+
+	async assistant(args) {
+		const { assistantCommand } = await import("./assistant.ts");
+		assistantCommand(args, say);
+	},
+
+	async connect(args) {
+		if (!installed()) throw new Refusal("Run first: pnpm install");
+		const { connectCommand } = await import("./connect.ts");
+		await connectCommand(args, chosenApps, say);
+	},
+
+	async skills() {
+		const { writePages } = await import("./skills.ts");
+		const changed = writePages();
+		say(
+			changed.length
+				? `Written: ${changed.join(", ")}`
+				: "They are right already.",
+		);
 	},
 
 	async start(args) {
@@ -559,7 +589,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
 			origin: values.core ? "apps" : "extensions",
 		});
 		say(
-			`${m.name} is in ${path}, on port ${m.app?.port}. Next: pnpm install, then read ${path}/CLAUDE.md.`,
+			`${m.name} is in ${path}, on port ${m.app?.port}. Next: pnpm install, then read ${path}/AGENTS.md.`,
 		);
 	},
 
@@ -649,6 +679,7 @@ if (!command) {
 	const guard = ["status", "doctor"].includes(name) ? null : guardAnyway();
 	if (guard) console.error(guard);
 	try {
+		refuseInSandbox(name, args);
 		await command(args);
 	} catch (e) {
 		// a mistake in the command or something to fix: said plainly. Anything else is a bug: its stack helps

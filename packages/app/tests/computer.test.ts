@@ -228,10 +228,10 @@ test("a request: one for each thing, taken back while nobody is on it, done once
 	await assert.rejects(mine.withdraw(second.id, taken), /Too late/);
 });
 
-test("Claude reads what the last run did and what waits", async () => {
-	const claude = await connectTools(server, "alex");
+test("The assistant reads what the last run did and what waits", async () => {
+	const assistant = await connectTools(server, "alex");
 	try {
-		const said = async () => (await claude.call("computer_work")).out.join();
+		const said = async () => (await assistant.call("computer_work")).out.join();
 		assert.match(await said(), /has not looked yet/);
 		await send(
 			[],
@@ -249,7 +249,7 @@ test("Claude reads what the last run did and what waits", async () => {
 			/3 seen, 1 new and kept\. No answer from The other\. 1 requests wait/,
 		);
 	} finally {
-		await claude.close();
+		await assistant.close();
 	}
 });
 

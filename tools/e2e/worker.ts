@@ -1,5 +1,5 @@
 // Work done on the person's computer, checked for real: a fresh clone, an app from the template that takes
-// homes to visit, a collect that reads two pages served here, a Claude that is not the real one. A run
+// homes to visit, a collect that reads two pages served here, an assistant that is not a real one. A run
 // arrives in the app and on an open screen, a broken source is said, nothing is judged twice, a wrong
 // thing refuses the whole run, and what is asked in the app is done from the computer.
 //
@@ -24,13 +24,13 @@ import type { LastRun, Request } from "@lifewright/core/worker";
 import { writeLocal } from "../lw/local.ts";
 import { anyPort } from "../lw/run.ts";
 import type { Secrets } from "../lw/secrets.ts";
-import { fakeClaude } from "../lw/test-claude.ts";
+import { fakeJudges } from "../lw/test-judges.ts";
 import { putPlan } from "../lw/test-plan.ts";
 
 const source = resolve(import.meta.dirname, "..", "..");
 const root = mkdtempSync(join(tmpdir(), "lifewright-worker-"));
 const programs = mkdtempSync(join(tmpdir(), "lifewright-programs-"));
-const claude = fakeClaude(programs);
+const judges = fakeJudges(programs);
 
 const started = Date.now();
 const step = (what: string) =>
@@ -207,6 +207,7 @@ try {
 	await must("git", ["clone", "-q", source, root]);
 	putPlan(join(root, "extensions", "my_homes"));
 	await must("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"]);
+	await lw("assistant", "claude");
 	await lw("new", "homes", "--name", "Homes", "--tagline", "Homes to visit.");
 	giveWorker(join(root, "extensions", "my_homes"));
 	await must("pnpm", ["install", "--no-frozen-lockfile", "--prefer-offline"]);
@@ -288,7 +289,7 @@ try {
 		heard,
 	);
 	expect(
-		claude.calls().length === 1,
+		judges.calls().length === 1,
 		"the dry run paid for the verdicts, the real one did not",
 	);
 
@@ -312,7 +313,7 @@ try {
 		"and at the start of a conversation",
 	);
 	expect((await screen()).includes("bakery"), "what it gave before is kept");
-	const things = claude.calls().flatMap((c) => c.things.map((t) => t.id));
+	const things = judges.calls().flatMap((c) => c.things.map((t) => t.id));
 	expect(things.join() === "h3", "only what is new was judged", things.join());
 
 	// ---- a wrong thing, alone ----

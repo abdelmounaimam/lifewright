@@ -2,7 +2,7 @@
 //   engine   (src/finance/engine/*)  pure functions: Snapshot in, views out. No I/O, no clock.
 //   data     (src/server/finance/*)  Postgres, bank sync, loadSnapshot(), mutations, notifications.
 //   api      (src/server/finance/api.functions.ts) the server functions the screens call.
-//   tools    (src/server/mcp/tools/*) what Claude calls: the same service as the screens.
+//   tools    (src/server/mcp/tools/*) what the assistant calls: the same service as the screens.
 // Amounts are integers in the smallest unit of the person's currency ("cents" in every name). Days are
 // "YYYY-MM-DD" in the person's time zone.
 
@@ -1111,7 +1111,7 @@ export interface Engine {
 
 // ---------------------------------------------------------------------------------------------
 // The service (data side). Implemented in src/server/finance/service.server.ts, used by the server
-// functions and by the tools, so a screen and Claude always do the same thing.
+// functions and by the tools, so a screen and the assistant always do the same thing.
 // ---------------------------------------------------------------------------------------------
 
 export interface FinanceService {

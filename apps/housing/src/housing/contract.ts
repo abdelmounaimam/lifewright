@@ -1,5 +1,5 @@
 // The things the app holds, their limits, and what a screen or a tool reads. Shared by the screens, the
-// server, Claude's tools and the collect of the computer. Start here.
+// server, the assistant's tools and the collect of the computer. Start here.
 //
 // Three rules that every shape follows:
 // - what nobody said is null, and it is shown as "not said", never as zero nor as no;

@@ -171,7 +171,7 @@ function hydrate() {
 }
 
 // ---- watching the server while the app is on screen ----
-// Claude can write to the logbook through the MCP server while the app is open (a set logged during
+// The assistant can write to the logbook through the MCP server while the app is open (a set logged during
 // the session, a workout started for the person): the phone asks the server now and then whether its
 // copy changed, often while a workout is open, rarely otherwise, never while hidden. The request says
 // what the phone holds, and an unchanged logbook answers with no body (see pull).
@@ -284,7 +284,7 @@ async function pull() {
 			const wasOpen = activeWorkout(state.book);
 			setState({ book: merged });
 			saveLocal();
-			// finished or deleted elsewhere (Claude, another device): its rest is over too
+			// finished or deleted elsewhere (the assistant, another device): its rest is over too
 			if (wasOpen && !activeWorkout(merged) && rest) clearRest();
 		}
 		if (localAhead || dirty) {

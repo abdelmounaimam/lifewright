@@ -1,4 +1,4 @@
-// Two copies of one open workout (the phone's and the server's, where Claude writes through the MCP
+// Two copies of one open workout (the phone's and the server's, where the assistant writes through the MCP
 // server) merge set by set: nothing logged on one side is lost to the other, whatever the order.
 
 import assert from "node:assert/strict";
@@ -67,17 +67,17 @@ const both = (a: Workout, b: Workout) => {
 	return ab;
 };
 
-test("a set ticked on the phone and a set logged by Claude are both kept", () => {
+test("a set ticked on the phone and a set logged by the assistant are both kept", () => {
 	const { book, id } = started();
-	// the phone ticks the first set of the first exercise; it has not seen Claude's set
+	// the phone ticks the first set of the first exercise; it has not seen the assistant's set
 	const phone = tick(book, id, 0, 0, 2_000);
-	// Claude, on the server's copy, logs the first set of the second exercise a moment later
+	// the assistant, on the server's copy, logs the first set of the second exercise a moment later
 	const server = tick(book, id, 1, 0, 3_000);
 	const m = both(phone.workouts[id], server.workouts[id]);
 	assert.equal(done(m)[0][0], "x");
 	assert.equal(done(m)[1][0], "x");
 	assert.equal(m.updatedAt, 3_000);
-	// the phone's push arriving after Claude's write changes nothing to that
+	// the phone's push arriving after the assistant's write changes nothing to that
 	const late = mergeLogbooks(server, phone).workouts[id];
 	assert.deepEqual(plain(late), plain(m));
 });
@@ -109,7 +109,7 @@ test("a removed set does not come back from a copy that still has it; a set chan
 	const m = both(phone.workouts[id], server.workouts[id]);
 	assert.equal(m.entries[0].sets.length, e.sets.length - 1);
 	assert.equal(done(m)[1][0], "x");
-	// the phone fills the very set Claude removed, after the removal: it is there again
+	// the phone fills the very set the assistant removed, after the removal: it is there again
 	const refilled = actions.updateSet(
 		book,
 		id,
@@ -136,7 +136,7 @@ test("sets added on both sides are all there, each after the one it followed", (
 	);
 });
 
-test("Claude finishes the workout while the phone ticks a set it had not sent", () => {
+test("The assistant finishes the workout while the phone ticks a set it had not sent", () => {
 	const { book, id } = started();
 	const base = tick(book, id, 0, 0, 1_500);
 	const server = actions.finishWorkout(base, id, 2_000);
@@ -169,7 +169,7 @@ test("a note and an assisted flag written on one side survive sets ticked on the
 test("a swap on one side keeps the sets done on the other for the first exercise", () => {
 	const { book, id } = started();
 	const e = book.workouts[id].entries[0];
-	// the phone swaps to the alternative with nothing done; Claude had logged a set first
+	// the phone swaps to the alternative with nothing done; the assistant had logged a set first
 	const server = tick(book, id, 0, 0, 2_000);
 	const phone = actions.swapExercise(book, id, e.id, clock(3_000));
 	const m = both(phone.workouts[id], server.workouts[id]);
@@ -240,10 +240,10 @@ const OFF = [3, -3, 24 * 60, -24 * 60].map((m) => m * MINUTE);
 test("a change made after another was seen wins, whatever the clock of the device says", () => {
 	for (const off of OFF) {
 		// two hands on one workout, `off` apart: each makes a change on what the other sent
-		const at = { phone: (t: number) => t + off, claude: (t: number) => t };
+		const at = { phone: (t: number) => t + off, assistant: (t: number) => t };
 		for (const [one, two] of [
-			["phone", "claude"],
-			["claude", "phone"],
+			["phone", "assistant"],
+			["assistant", "phone"],
 		] as const) {
 			const where = `${two} after ${one}, the phone ${off / MINUTE} minutes off`;
 			const r = actions.startWorkout(
@@ -326,7 +326,7 @@ test("a weigh-in, a setting and a plan changed after they were seen win too", ()
 
 // ---- Undo ----
 
-test("Undo takes back one change, and what Claude logged meanwhile stays", () => {
+test("Undo takes back one change, and what the assistant logged meanwhile stays", () => {
 	const { book, id } = started();
 	const [e] = book.workouts[id].entries;
 	const changes: Record<string, (b: Logbook) => Logbook> = {
@@ -336,23 +336,23 @@ test("Undo takes back one change, and what Claude logged meanwhile stays", () =>
 	};
 	for (const [what, change] of Object.entries(changes)) {
 		const phone = change(book);
-		// Claude logs a set of the second exercise and a note, and the phone hears of it
-		let claude = tick(book, id, 1, 0, 3_000);
-		claude = actions.setEntryNote(
-			claude,
+		// the assistant logs a set of the second exercise and a note, and the phone hears of it
+		let assistant = tick(book, id, 1, 0, 3_000);
+		assistant = actions.setEntryNote(
+			assistant,
 			id,
-			claude.workouts[id].entries[2].id,
+			assistant.workouts[id].entries[2].id,
 			"seat 4",
 			3_100,
 		);
-		const synced = mergeLogbooks(phone, claude);
+		const synced = mergeLogbooks(phone, assistant);
 		const undone = actions.restoreWorkout(
 			synced,
 			book.workouts[id],
 			phone.workouts[id],
 			4_000,
 		).workouts[id];
-		const m = both(undone, claude.workouts[id]);
+		const m = both(undone, assistant.workouts[id]);
 		for (const w of [undone, m]) {
 			assert.ok(!w.deleted, what);
 			assert.deepEqual(
@@ -367,7 +367,7 @@ test("Undo takes back one change, and what Claude logged meanwhile stays", () =>
 	}
 });
 
-test("Undo of a swap leaves a set Claude ticked in the exercise it brought", () => {
+test("Undo of a swap leaves a set the assistant ticked in the exercise it brought", () => {
 	const { book, id } = started();
 	const [e] = book.workouts[id].entries;
 	const phone = actions.swapExercise(book, id, e.id, clock(2_000));
@@ -570,9 +570,9 @@ test("two copies from before the stamps merge as before: the most recent wins wh
 	assert.equal(mergeWorkouts(a, { ...a }), a);
 });
 
-test("an old version's copy counts whole as of its last change; what Claude wrote later stays", () => {
+test("an old version's copy counts whole as of its last change; what the assistant wrote later stays", () => {
 	const { book, id, w } = started();
-	// Claude logs a set at 2000 and another at 4000 (stamped); an old phone, which saw neither,
+	// the assistant logs a set at 2000 and another at 4000 (stamped); an old phone, which saw neither,
 	// ticks a set at 3000 and sends its whole workout
 	let server = tick(book, id, 1, 0, 2_000);
 	server = tick(server, id, 2, 0, 4_000);

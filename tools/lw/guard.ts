@@ -18,6 +18,7 @@ import {
 	mkdirSync,
 	readFileSync,
 	realpathSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -296,8 +297,34 @@ exec "$theirs" "$@"`
  *   hooks for the whole         hooks of our own, that go on to theirs. A setting of this copy leads git to
  *   computer, or a pre-push     them, and what the person has is not touched
  *   a setting of this copy      it is theirs, and it stays. The guard is off until their pre-push calls it
+ * Some assistants run commands where the git folder cannot be written (the sandbox of Codex): the guard that is
+ * there already stays as it is, and is on.
  */
 export function installGuard(root = ROOT): string | null {
+	try {
+		return putInPlace(root);
+	} catch (e) {
+		const { code = "" } = e as NodeJS.ErrnoException;
+		if (!["EROFS", "EACCES", "EPERM"].includes(code)) throw e;
+		if (isThere(root)) return null;
+		return `the git folder of this copy cannot be written from here (${code}). Run pnpm lw doctor where it can: outside of the sandbox of the assistant, if that is what forbids it`;
+	}
+}
+
+function isThere(root: string) {
+	const path = (...args: string[]) =>
+		run(["rev-parse", "--path-format=absolute", ...args], root) ?? "";
+	const hook = join(path("--git-path", "hooks"), "pre-push");
+	const text = existsSync(hook) ? readFileSync(hook, "utf8") : "";
+	return (
+		(text.includes(MARK) || text.includes(CALL)) &&
+		["pre-push", ...PARTS].every((part) =>
+			existsSync(join(path("--git-common-dir"), "lifewright", part)),
+		)
+	);
+}
+
+function putInPlace(root: string): string | null {
 	const path = (...args: string[]) =>
 		run(["rev-parse", "--path-format=absolute", ...args], root);
 	const common = path("--git-common-dir");
@@ -362,7 +389,7 @@ const same = (one: string, other: string) => {
 function put(file: string, text: string, mode?: number) {
 	if (!existsSync(file) || readFileSync(file, "utf8") !== text)
 		writeFileSync(file, text);
-	if (mode) chmodSync(file, mode);
+	if (mode && (statSync(file).mode & 0o777) !== mode) chmodSync(file, mode);
 }
 
 /** The guard, put in place by the way of another command, and what to say when it is off. A folder without git

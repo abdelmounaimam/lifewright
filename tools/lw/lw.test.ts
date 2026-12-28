@@ -63,7 +63,7 @@ test("the number of questions the first pages promise is the true one", () => {
 		.entries.filter((e) => e.origin === "apps")
 		.flatMap((e) => counts(e.module));
 	const said = `${words[ABOUT_THEM + Math.min(...first)]} to ${words[ABOUT_THEM + Math.max(...first)]} questions`;
-	for (const page of ["README.md", ".claude/skills/setup/SKILL.md"])
+	for (const page of ["README.md", ".agents/skills/setup/SKILL.md"])
 		assert.ok(
 			readFileSync(join(ROOT, page), "utf8").toLowerCase().includes(said),
 			`${page} must say "${said}"`,

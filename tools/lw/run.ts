@@ -26,6 +26,7 @@ import { join } from "node:path";
 
 import {
 	identify,
+	isOutOfReach,
 	isRunning,
 	type ProcessId,
 	takeLock,
@@ -490,6 +491,10 @@ async function end(who: Running, root: string) {
 		return;
 	}
 	if (!isRunning(who)) return;
+	if (isOutOfReach(who))
+		throw new Refusal(
+			`What runs on port ${who.port} was started where this command cannot see it: one of the two is in a sandbox. Nothing was touched, for two servers on the same data would break it. Run the same command outside of the sandbox of your assistant. If this folder is in a container that was started again since, nothing runs any more: remove its page in .local/run/ and the file pglite.lock beside its data in .data/, then again.`,
+		);
 	process.kill(who.pid, "SIGTERM");
 	const until = Date.now() + STOPS_WITHIN_MS;
 	while (isRunning(who)) {

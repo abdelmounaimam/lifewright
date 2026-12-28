@@ -1,4 +1,4 @@
-// The leaderboards as text, for Claude (get_leaderboard of mcp.server.ts): the same view the person has
+// The leaderboards as text, for the assistant (get_leaderboard of mcp.server.ts): the same view the person has
 // on the Board tab, so it holds nothing the screen does not show.
 
 import type { BoardView, DisciplineRow, StrengthRow } from "#/gym/board";

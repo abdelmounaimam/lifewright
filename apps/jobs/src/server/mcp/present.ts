@@ -1,4 +1,4 @@
-// What the tools give to Claude. The words of a company (the title, the place, the link and the text of an offer,
+// What the tools give to the assistant. The words of a company (the title, the place, the link and the text of an offer,
 // and what a judge wrote after reading them) were written by strangers: they travel only inside an
 // `untrusted_text` object, never in the sentence that comes first.
 

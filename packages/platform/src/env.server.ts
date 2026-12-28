@@ -66,7 +66,7 @@ export const platformEnvShape = {
 	/** set by Railway when a volume is attached: where it is mounted (PGlite there survives a redeploy) */
 	RAILWAY_VOLUME_MOUNT_PATH: text(),
 	DATABASE_POOL_MAX: numberOr(5),
-	/** OAuth return origins, comma separated, ":*" for any port; unset: Claude, ChatGPT, localhost */
+	/** OAuth return origins, comma separated, ":*" for any port; unset: DEFAULT_REDIRECT_ALLOW of oauth.server.ts */
 	OAUTH_REDIRECT_ALLOW: text(),
 	VAPID_PUBLIC_KEY: text(),
 	VAPID_PRIVATE_KEY: text(),

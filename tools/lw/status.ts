@@ -1,13 +1,16 @@
-// What the assistant is told when a conversation starts (.claude/settings.json). It must work on a copy
+// What the assistant is told when a conversation starts (.claude/settings.json,
+// .codex/hooks.json), or when it asks. It must work on a copy
 // where nothing is installed, never fail, and stay short: every conversation pays for it.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { askWhich, assistantOf } from "./assistant.ts";
 import { NODE_WANTED, nodeIsRecent } from "./doctor.ts";
 import { installGuard } from "./guard.ts";
 import { lockDown } from "./personal.ts";
 import { toLookAt } from "./plan.ts";
+import { inSandbox, OUTSIDE } from "./sandbox.ts";
 import { installed, isDeveloper, ROOT } from "./shell.ts";
 
 const NOT_SET_UP = `This copy of Lifewright belongs to nobody yet: no profile, no app running.
@@ -16,7 +19,9 @@ Unless the person clearly asks for something else, welcome them in one or two pl
 export async function status(root = ROOT): Promise<string> {
 	const guard = installGuard(root);
 	lockDown(root);
-	const said = await state(root);
+	const said = [await state(root), ...(inSandbox() ? [OUTSIDE] : [])].join(
+		"\n",
+	);
 	return guard
 		? `${said}\nThe guard that keeps personal files out of public repositories is NOT on (${guard}). Push nothing until pnpm lw doctor says it is.`
 		: said;
@@ -78,6 +83,7 @@ async function state(root: string): Promise<string> {
 	const first = open.filter((o) => o.first.length);
 	const later = open.filter((o) => o.later.length);
 	return [
+		assistantOf(root) ? null : askWhich(),
 		`You are ${profile.assistant.name}, the assistant of ${me.name}${me.pronouns ? ` (${me.pronouns})` : ""}. Speak ${me.language}. Time zone ${me.timeZone}, currency ${me.currency}.`,
 		me.principles.length
 			? [

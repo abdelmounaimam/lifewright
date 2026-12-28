@@ -1,6 +1,6 @@
 // The app's own environment variables, next to the ones every app has. The one file that reads the
 // environment. All of them are about the conversation in the coach tab: without ANTHROPIC_API_KEY the
-// tab sends to Claude's own app instead.
+// tab sends to their own assistant instead.
 
 import { defineEnv, numberOr, text } from "@lifewright/app/env";
 

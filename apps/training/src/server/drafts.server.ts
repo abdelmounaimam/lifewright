@@ -1,5 +1,5 @@
-// The plan Claude is preparing. In the conversation of the app a proposed plan waits on its card; for
-// Claude through the connector it waits here, one a person, until they agree to it.
+// The plan the assistant is preparing. In the conversation of the app a proposed plan waits on its card; for
+// the assistant through the connector it waits here, one a person, until they agree to it.
 
 import { loggable } from "@lifewright/platform/http";
 import { eq } from "drizzle-orm";

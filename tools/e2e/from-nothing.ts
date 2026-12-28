@@ -28,7 +28,7 @@ import { writeProfileFile } from "@lifewright/core/profile/server";
 import { writeLocal } from "../lw/local.ts";
 import type { Secrets } from "../lw/secrets.ts";
 import { putPlan } from "../lw/test-plan.ts";
-import { claudeOf } from "./claude.ts";
+import { connectTo } from "./assistant.ts";
 import { hasPicture, sendPicture, takesPictures } from "./pictures.ts";
 
 const source = resolve(import.meta.dirname, "..", "..");
@@ -158,10 +158,10 @@ try {
 	};
 	const cookie = await signIn(codes.sam);
 	const pictures: string[] = [];
-	const claude = await claudeOf(address, codes.sam);
+	const assistant = await connectTo(address, codes.sam);
 	for (let i = 0; i < 12; i++) {
 		pictures.push(await sendPicture(address, cookie));
-		await claude.ask("add_entry", { body: `photo ${pictures[i]}` });
+		await assistant.ask("add_entry", { body: `photo ${pictures[i]}` });
 	}
 	const allThere = async () =>
 		(

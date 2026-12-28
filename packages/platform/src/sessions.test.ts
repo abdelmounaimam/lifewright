@@ -38,7 +38,7 @@ const pair = (setCookie: string) => setCookie.split(";")[0] ?? "";
 const cookie = (label: string) => pair(access.issueCookie(label));
 const isIn = (c: string) => access.readAccess(c) !== null;
 
-/** The tokens Claude holds after "Allow, as me" with this session. */
+/** The tokens the assistant holds after "Allow, as me" with this session. */
 async function connect(session: string) {
 	const post = (path: string, body: Record<string, string>, json = false) =>
 		new Request(`${BASE}${path}`, {
@@ -102,27 +102,27 @@ async function connect(session: string) {
 	};
 }
 
-test("sign out everywhere: the cookies, Claude and the other devices of one person, now and after a restart", async () => {
+test("sign out everywhere: the cookies, the assistant and the other devices of one person, now and after a restart", async () => {
 	const [phone, laptop, kim] = [cookie("me"), cookie("me"), cookie("other")];
-	const claude = await connect(phone);
-	const claudeOfKim = await connect(kim);
+	const assistant = await connect(phone);
+	const assistantOfKim = await connect(kim);
 	const device = (n: string) => ({
 		endpoint: `https://fcm.googleapis.com/fcm/send/${n}`,
 		keys: { p256dh: "BPhoneKey", auth: "auth" },
 	});
 	for (const n of ["phone", "laptop"])
 		await push.saveSub("me", device(n), { alerts: true, updates: false });
-	assert.ok(isIn(phone) && (await claude.works()));
+	assert.ok(isIn(phone) && (await assistant.works()));
 
 	await sessions.endAll("me", device("laptop").endpoint);
 	const again = cookie("me");
 	const closed = async () => {
 		assert.ok(!isIn(phone) && !isIn(laptop));
-		assert.equal(await claude.works(), false);
-		assert.equal(await claude.renew(), 400);
+		assert.equal(await assistant.works(), false);
+		assert.equal(await assistant.renew(), 400);
 		// the one who asked, and everyone else, are still in
 		assert.ok(isIn(again) && isIn(kim));
-		assert.equal(await claudeOfKim.works(), true);
+		assert.equal(await assistantOfKim.works(), true);
 		assert.deepEqual(
 			(await push.readSubs("me")).map((s) => s.endpoint),
 			[device("laptop").endpoint],
@@ -136,15 +136,15 @@ test("sign out everywhere: the cookies, Claude and the other devices of one pers
 test("a new code, alone, ends what the old one opened", async () => {
 	const phone = cookie("me");
 	const kim = cookie("other");
-	const claude = await connect(phone);
-	const claudeOfKim = await connect(kim);
+	const assistant = await connect(phone);
+	const assistantOfKim = await connect(kim);
 	await withEnv({ ACCESS_CODES: codes("wxyz-wxyz-2345-2345") }, async () => {
 		// at once, before anything was read again
 		assert.equal(isIn(phone), false);
-		assert.equal(await claude.works(), false);
+		assert.equal(await assistant.works(), false);
 		await sessions.load();
-		assert.equal(await claude.renew(), 400);
-		assert.ok(isIn(kim) && (await claudeOfKim.works()));
+		assert.equal(await assistant.renew(), 400);
+		assert.ok(isIn(kim) && (await assistantOfKim.works()));
 		assert.ok(isIn(cookie("me")));
 	});
 	// the old code put back does not bring the old session back
@@ -171,7 +171,7 @@ test("with Google alone, where there is no code: lw says that it was renewed", a
 
 test("what was opened before this version goes on, until the code changes", async () => {
 	const db = await getDb();
-	const claude = await connect(cookie("me"));
+	const assistant = await connect(cookie("me"));
 	const old = Buffer.from(
 		JSON.stringify({ l: "me", e: Date.now() + 60 * 86_400_000 }),
 	).toString("base64url");
@@ -186,7 +186,7 @@ test("what was opened before this version goes on, until the code changes", asyn
 	};
 	await asBefore();
 	await sessions.load();
-	assert.ok(isIn(phone) && (await claude.works()));
+	assert.ok(isIn(phone) && (await assistant.works()));
 
 	// the new version and the new code arrive together: lw says so
 	await asBefore();
@@ -198,7 +198,7 @@ test("what was opened before this version goes on, until the code changes", asyn
 		async () => {
 			await sessions.load();
 			assert.equal(isIn(phone), false);
-			assert.equal(await claude.works(), false);
+			assert.equal(await assistant.works(), false);
 		},
 	);
 });

@@ -1,4 +1,4 @@
-// Everything the app can do, for one person: the screens, Claude's tools and the computer's door all call
+// Everything the app can do, for one person: the screens, the assistant's tools and the computer's door all call
 // this and nothing else. It gets a Caller (whose rows, the database, what day it is for them) and every
 // query names the owner.
 

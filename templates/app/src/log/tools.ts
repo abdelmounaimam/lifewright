@@ -1,4 +1,4 @@
-// What Claude can do in the app. A description is written for the model: what the tool does, when to
+// What the assistant can do in the app. A description is written for the model: what the tool does, when to
 // use it, how to undo it. The first text of an answer is one sentence that can be read aloud.
 
 import { data, fail, READ, toolKit, WRITE } from "@lifewright/app/mcp";

@@ -65,21 +65,27 @@ test("the goal told to the assistant after Settings is the one that counts", asy
 	assert.equal((await noa.read()).goal, 6);
 });
 
-test("Claude writes a line, and can undo it", async () => {
-	const claude = await connectTools(server, "lee");
+test("The assistant writes a line, and can undo it", async () => {
+	const assistant = await connectTools(server, "lee");
 	try {
-		const added = await claude.call("add_entry", { body: "Planted basil" });
+		const added = await assistant.call("add_entry", { body: "Planted basil" });
 		assert.match(added.out[0] ?? "", /^Written for/);
 		const { entry } = JSON.parse(added.out[1] ?? "") as {
 			entry: { id: string };
 		};
-		assert.match((await claude.call("read_log")).out.join(), /1 of 1.*basil/s);
-		await claude.call("remove_entry", { id: entry.id });
+		assert.match(
+			(await assistant.call("read_log")).out.join(),
+			/1 of 1.*basil/s,
+		);
+		await assistant.call("remove_entry", { id: entry.id });
 		assert.deepEqual(await bodies("lee"), []);
-		await claude.call("remove_entry", { id: entry.id, restore: true });
+		await assistant.call("remove_entry", { id: entry.id, restore: true });
 		assert.deepEqual(await bodies("lee"), ["Planted basil"]);
-		assert.equal((await claude.call("remove_entry", { id: "no" })).error, true);
+		assert.equal(
+			(await assistant.call("remove_entry", { id: "no" })).error,
+			true,
+		);
 	} finally {
-		await claude.close();
+		await assistant.close();
 	}
 });

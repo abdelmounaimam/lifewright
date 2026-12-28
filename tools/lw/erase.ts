@@ -3,7 +3,7 @@
 // list of what is personal would one day miss something, and git keeps every earlier version of the rest.
 //
 // Without the yes it only says what it finds, and what it cannot reach. Those two lists are the truth that the
-// assistant reads to the person (.claude/skills/setup/later.md).
+// assistant reads to the person (.agents/skills/setup/later.md).
 
 import {
 	existsSync,
@@ -20,6 +20,7 @@ import { basename, join, relative, sep } from "node:path";
 
 import { isRunning, type ProcessId } from "@lifewright/core/process";
 
+import { assistantOf, KNOWN, UNKNOWN } from "./assistant.ts";
 import { allInDocker, removeAll } from "./containers.ts";
 import { githubName } from "./guard.ts";
 import { readHosting } from "./hosting.ts";
@@ -217,6 +218,7 @@ export function lookForAll(root = ROOT): Found {
 	);
 	const online = Object.entries(readHosting(root)?.apps ?? {});
 	const copies = copiesElsewhere(root);
+	const assistant = KNOWN[assistantOf(root)?.assistant ?? ""] ?? UNKNOWN;
 	return {
 		apps,
 		timers,
@@ -254,10 +256,10 @@ export function lookForAll(root = ROOT): Found {
 					]
 				: []),
 			...linksOut(root).map((l) => `${l}, which is not touched`),
-			`the conversations that Claude Code keeps on this computer, in clear, and the connectors of this folder. Theirs to delete, from another terminal once this one is closed: claude purge "${root}" (with --dry-run first, to see). Conversations begun in another folder are under that one`,
-			"what was said to Claude, and what it read in the apps: Anthropic keeps it by its own rules, https://code.claude.com/docs/en/data-usage#data-retention says which, and how to ask for its deletion",
+			assistant.leaves(root),
+			assistant.sends,
 			"what their browsers and phones keep of the apps, to open without a connection: Settings, Sign out, in each app before this. Or afterwards, erase the data of 127.0.0.1 in the browser",
-			"the connectors on claude.ai, if they made some",
+			"the connectors on claude.ai, ChatGPT or another assistant away from this computer, if they made some",
 			...(docker.images.length
 				? [
 						"what Docker remembers of building the apps: their code, never what they hold. docker builder prune removes it, for every project of this computer",

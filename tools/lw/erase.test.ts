@@ -46,6 +46,7 @@ const said = (lines: string[]) => lines.join("\n");
 
 test("it says each thing that goes, what is not from Lifewright, and what it cannot reach", () => {
 	copy.write("tax 2026.pdf", "x");
+	copy.write(".local/assistant.json", '{"assistant":"claude"}');
 	symlinkSync(outside, join(copy.root, "life", "photos"));
 	copy.git(
 		"remote",

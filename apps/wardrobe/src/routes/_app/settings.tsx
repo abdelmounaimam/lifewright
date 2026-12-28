@@ -47,7 +47,7 @@ export const Route = createFileRoute("/_app/settings")({
 				},
 			]}
 			aliases={{ budget: "wardrobe", stylist: "pictures" }}
-			connectorReach="They read your rack and your outfits, and add to them, through the same app."
+			connectorReach="It reads your rack and your outfits, and adds to them, through the same app."
 		/>
 	),
 	errorComponent: (p) => <ScreenError {...p} title="Settings" />,

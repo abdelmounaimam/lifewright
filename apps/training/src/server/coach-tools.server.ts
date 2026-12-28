@@ -68,7 +68,7 @@ function sourcesOf(coach: Coach, said: Said[], limit = 6): SourceMeta[] {
 const NOTHING =
 	"Nothing found. Try other words, or a topic of knowledge_overview, before you say that they do not speak of it.";
 
-/** What was said of one exercise, for this conversation and for Claude through the connector. */
+/** What was said of one exercise, for this conversation and for the assistant through the connector. */
 export function exerciseText(coach: Coach, name: string, limit = 12) {
 	const all = coach.about(name);
 	return {

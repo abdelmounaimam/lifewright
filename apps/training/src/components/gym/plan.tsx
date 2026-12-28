@@ -102,7 +102,7 @@ const madeWith = (p: StoredPlan) =>
 		? "an ordinary starting point"
 		: p.threadId
 			? "built with the coach"
-			: "built with Claude";
+			: "built with your assistant";
 
 export function PlanScreen() {
 	useBook(); // re-render when the plan in use changes
@@ -545,7 +545,7 @@ function Plans() {
 								{custom.summary ??
 									(custom.threadId
 										? "Built with the coach."
-										: "Built with Claude.")}{" "}
+										: "Built with your assistant.")}{" "}
 								<span className="text-muted-foreground">
 									Since{" "}
 									{new Date(custom.createdAt).toLocaleDateString(words(), {
@@ -661,7 +661,7 @@ function Plans() {
 	);
 }
 
-/** The way to a plan of their own: the conversation here when it is on, else Claude (the Coach tab says
+/** The way to a plan of their own: the conversation here when it is on, else their assistant (the Coach tab says
  * how it is connected). */
 function BuildRow() {
 	const { chat, held } = useCoach();
@@ -678,7 +678,7 @@ function BuildRow() {
 			/>
 			<span className="flex min-w-0 flex-1 flex-col">
 				<span className="font-medium">
-					Build a new plan with {chat ? "the coach" : "Claude"}
+					Build a plan with {chat ? "the coach" : "your assistant"}
 				</span>
 				<span className="text-muted-foreground text-xs">
 					A few questions,{" "}

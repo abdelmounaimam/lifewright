@@ -1,5 +1,5 @@
 // /api/knowledge: an app takes what was distilled whole or not at all, answers from it with who said it
-// and when, and shows Claude nothing more when it holds nothing.
+// and when, and shows the assistant nothing more when it holds nothing.
 
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
@@ -159,17 +159,17 @@ test("the code of the app finds, cites and lists; what is gone is null", async (
 	assert.equal((await k.search("evening")).total, 0);
 });
 
-test("Claude has the tools and the rules only when there is something to question", async () => {
+test("The assistant has the tools and the rules only when there is something to question", async () => {
 	const names = async () => {
-		const claude = await connectTools(server, "sam");
+		const assistant = await connectTools(server, "sam");
 		try {
-			const { tools } = await claude.client.listTools();
+			const { tools } = await assistant.client.listTools();
 			return {
 				tools: tools.map((t) => t.name),
-				told: claude.client.getInstructions() ?? "",
+				told: assistant.client.getInstructions() ?? "",
 			};
 		} finally {
-			await claude.close();
+			await assistant.close();
 		}
 	};
 	const before = await names();
@@ -182,9 +182,9 @@ test("Claude has the tools and the rules only when there is something to questio
 	assert.match(now.told, /Plants \(plants\): Ana Verde\./);
 	assert.match(now.told, /never from memory/);
 
-	const claude = await connectTools(server, "sam");
+	const assistant = await connectTools(server, "sam");
 	const ask = async (tool: string, args = {}) => {
-		const { error, out } = await claude.call(tool, args);
+		const { error, out } = await assistant.call(tool, args);
 		return `${error ? "REFUSED " : ""}${out.join("\n")}`;
 	};
 	try {
@@ -219,7 +219,7 @@ test("Claude has the tools and the rules only when there is something to questio
 			/^REFUSED/,
 		);
 	} finally {
-		await claude.close();
+		await assistant.close();
 	}
 });
 
@@ -240,12 +240,12 @@ test("the names of a pack are one short line each in the rules and the tools", a
 			notCovered: [`cactus${trap}${long}`],
 		},
 	});
-	const claude = await connectTools(server, "sam");
+	const assistant = await connectTools(server, "sam");
 	try {
-		const { tools } = await claude.client.listTools();
-		const { out } = await claude.call("knowledge_overview");
+		const { tools } = await assistant.client.listTools();
+		const { out } = await assistant.call("knowledge_overview");
 		for (const said of [
-			claude.client.getInstructions() ?? "",
+			assistant.client.getInstructions() ?? "",
 			...tools.map((t) => t.description ?? ""),
 			out.join("\n"),
 		]) {
@@ -254,9 +254,12 @@ test("the names of a pack are one short line each in the rules and the tools", a
 			assert.doesNotMatch(said, /x{200}/);
 			assert.doesNotMatch(said, /Voice 30/);
 		}
-		assert.match(claude.client.getInstructions() ?? "", /Plants # New rules/);
+		assert.match(
+			assistant.client.getInstructions() ?? "",
+			/Plants # New rules/,
+		);
 	} finally {
-		await claude.close();
+		await assistant.close();
 	}
 });
 

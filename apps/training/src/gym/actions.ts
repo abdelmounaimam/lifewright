@@ -1,6 +1,6 @@
 // Every change a person can make to the logbook, as pure functions: a logbook in, a logbook out.
 // The phone's store (store.ts) and the MCP server (server/mcp.server.ts) both call these, so a set
-// logged by tapping and a set logged through Claude follow exactly the same rules. A new action
+// logged by tapping and a set logged through the assistant follow exactly the same rules. A new action
 // goes in `actions` below: the MCP parity table (server/mcp-parity.ts) then fails to type-check
 // until it says which tool does the same thing, or why it stays on the phone.
 //
@@ -128,7 +128,7 @@ function logChoice(book: Logbook, id: string | null, at: number) {
 
 /**
  * Open today's session for a plan day. An open session is returned as is: never two at once.
- * `past`: a session done on an earlier day and logged now (through Claude): its date, and a start
+ * `past`: a session done on an earlier day and logged now (through the assistant): its date, and a start
  * time on that day, so the log stays in the order the sessions were done.
  */
 function startWorkout(
@@ -323,7 +323,7 @@ function setEntryNote(
 
 /**
  * An exercise of the plan added to a session that did not have it (a lift of another day done
- * today), with its planned sets, empty. Asked through Claude: the app has no button for it yet.
+ * today), with its planned sets, empty. Asked through the assistant: the app has no button for it yet.
  */
 function addExercise(
 	book: Logbook,
@@ -369,7 +369,7 @@ function reopenWorkout(book: Logbook, id: string, now: number) {
 
 /**
  * Take one change of a workout back: the one that made `after` out of `before` (a swap, a set removed,
- * a delete). What was logged since, here or by Claude, stays.
+ * a delete). What was logged since, here or by the assistant, stays.
  */
 function restoreWorkout(
 	book: Logbook,
@@ -513,7 +513,7 @@ const selectPlan = (book: Logbook, id: string | undefined, now: number) =>
 
 /**
  * Undo of a plan put in use: back to `before`, unless another one was chosen since (on another device,
- * or by Claude): that choice stays.
+ * or by the assistant): that choice stays.
  */
 const undoPlan = (
 	book: Logbook,

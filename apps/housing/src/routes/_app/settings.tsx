@@ -30,7 +30,7 @@ function Settings() {
 				{ id: "file", label: "File", left: <PapersCard papers={papers} /> },
 			]}
 			kindIcons={{ [VISIT_EVE_ID]: CalendarIcon }}
-			connectorReach="Read and write your search. It never sends a message for you."
+			connectorReach="It reads and writes your search, and never sends a message for you."
 		/>
 	);
 }

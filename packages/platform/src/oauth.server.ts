@@ -1,4 +1,4 @@
-// OAuth 2.1 for the MCP server, as the MCP spec asks: Claude, ChatGPT or any MCP client registers
+// OAuth 2.1 for the MCP server, as the MCP spec asks: any assistant that speaks MCP registers
 // itself (dynamic client registration), sends the person here to sign in with their app access code
 // (the same code as on the phone), and gets short tokens bound to that code's label. PKCE (S256)
 // always, public clients welcome, refresh tokens rotated (a rotated one presented again revokes its
@@ -11,7 +11,7 @@
 //
 // Abuse: registration is rate limited and never evicts a client that still has live tokens; wrong
 // access codes share the app's sign-in budget (accessCodeFailures, access.server.ts); bodies are capped at 16 KB;
-// redirect URIs must match an allow list (OAUTH_REDIRECT_ALLOW, default: Claude, ChatGPT, localhost).
+// redirect URIs must match an allow list (OAUTH_REDIRECT_ALLOW, default: DEFAULT_REDIRECT_ALLOW below).
 //
 // Each app with an MCP server builds it once, with its name and what its MCP tools may do (the
 // consent page says it), and its routes call what this returns:
@@ -70,24 +70,38 @@ export const resourceUrl = (base: string, path = DEFAULT_RESOURCE_PATH) =>
 	`${base}${path}`;
 
 /**
- * Where an MCP client may send the person back: an app has a few people and a few known clients, so
- * an allow list of origins. `:*` stands for any port. OAUTH_REDIRECT_ALLOW (comma separated) replaces
- * the default, e.g. "https://claude.ai,https://cursor.example,http://localhost:*".
+ * Where an assistant may send the person back. An app has a few people and a few known assistants, so an
+ * allow list. An entry without a path is an origin, `:*` stands for any port; an entry with a path, or with
+ * a scheme of its own (cursor://), is that exact address. OAUTH_REDIRECT_ALLOW (comma separated) replaces
+ * the default, e.g. "https://claude.ai,https://assistant.example/oauth/callback,http://localhost:*".
+ *
+ * An assistant that runs on the person's computer (Claude Code, Codex, opencode, Gemini CLI, VS Code)
+ * listens there for the answer: localhost, 127.0.0.1 and [::1] are the address of the very device that shows
+ * the page, so nobody elsewhere receives anything.
  */
 export const DEFAULT_REDIRECT_ALLOW = [
 	"https://claude.ai",
 	"https://claude.com",
 	"https://chatgpt.com",
 	"https://chat.openai.com",
+	// Cursor names these two and a localhost one when it registers: its app, and its agents online
+	"cursor://anysphere.cursor-mcp/oauth/callback",
+	"https://www.cursor.com/agents/mcp/oauth/callback",
 	"http://localhost:*",
 	"http://127.0.0.1:*",
+	"http://[::1]:*",
 ];
+
+const isWeb = (u: URL) => u.protocol === "https:" || u.protocol === "http:";
+const isLoopback = (u: URL) =>
+	u.protocol === "http:" &&
+	["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
 
 /** What an app with an MCP server gives its OAuth server. */
 export type OAuthOptions<S extends Schema> = {
 	/** the app's name, as the consent page and the metadata show it ("Food") */
 	app: string;
-	/** what the connecting client may do, completing "<host> wants to …" on the consent page */
+	/** what the connecting client may do, completing "<who> wants to …" on the consent page */
 	consent: string;
 	config: PlatformConfig;
 	/**
@@ -209,7 +223,7 @@ export function createOAuth<S extends Schema>(o: OAuthOptions<S>) {
 
 	/**
 	 * Past MAX_CLIENTS, the oldest stale clients go: registered more than a day ago and holding no live
-	 * token (an unexpired access token, or a refresh token not yet rotated). A connected Claude or ChatGPT
+	 * token (an unexpired access token, or a refresh token not yet rotated). A connected assistant
 	 * is never evicted, however many registrations come after it; the table may then stay above the cap,
 	 * and the registration rate limit bounds how far.
 	 */
@@ -336,6 +350,7 @@ export function createOAuth<S extends Schema>(o: OAuthOptions<S>) {
 		} catch {
 			return false;
 		}
+		if (!isWeb(e) || e.pathname !== "/") return u.href === e.href;
 		return (
 			u.protocol === e.protocol &&
 			u.hostname === e.hostname &&
@@ -353,6 +368,26 @@ export function createOAuth<S extends Schema>(o: OAuthOptions<S>) {
 		} catch {
 			return false;
 		}
+	}
+
+	/**
+	 * Whether the client registered this address. On the person's own computer the port may differ: a
+	 * program takes the one that is free when it asks (RFC 8252, 7.3; VS Code registers http://127.0.0.1/).
+	 */
+	function isRegistered(client: Client, uri: string) {
+		if (client.redirect_uris.includes(uri)) return true;
+		const withoutPort = (address: string) => {
+			if (!URL.canParse(address)) return null;
+			const u = new URL(address);
+			if (!isLoopback(u)) return null;
+			u.port = "";
+			return u.href;
+		};
+		const asked = withoutPort(uri);
+		return (
+			asked !== null &&
+			client.redirect_uris.some((known) => withoutPort(known) === asked)
+		);
 	}
 
 	const tooLarge = () => oauthError(413, "invalid_request", "Too large.");
@@ -377,17 +412,18 @@ export function createOAuth<S extends Schema>(o: OAuthOptions<S>) {
 		} catch {
 			return oauthError(400, "invalid_client_metadata", "Body must be JSON.");
 		}
-		const uris = body?.redirect_uris;
-		if (
-			!Array.isArray(uris) ||
-			!uris.length ||
-			uris.length > 10 ||
-			!uris.every((u) => okRedirect(u))
-		)
+		// an assistant names every address it may use, one for each place it runs: the ones that are not
+		// allowed here are left out, and the answer says which are kept (RFC 7591, 3.2.1)
+		const named = body?.redirect_uris;
+		const uris =
+			Array.isArray(named) && named.length <= 10
+				? named.filter((u) => okRedirect(u))
+				: [];
+		if (!uris.length)
 			return oauthError(
 				400,
 				"invalid_redirect_uri",
-				"redirect_uris: 1 to 10 URLs on this server's allow list (Claude, ChatGPT, localhost; see OAUTH_REDIRECT_ALLOW).",
+				"redirect_uris: 1 to 10 URLs, one at least on this server's allow list (see OAUTH_REDIRECT_ALLOW).",
 			);
 		// a value that is not one of the two names (absent, or not text) means no secret
 		const method = body.token_endpoint_auth_method;
@@ -401,7 +437,7 @@ export function createOAuth<S extends Schema>(o: OAuthOptions<S>) {
 				typeof body.client_name === "string"
 					? body.client_name.slice(0, 100)
 					: undefined,
-			redirect_uris: uris as string[],
+			redirect_uris: uris,
 			auth,
 			created: Date.now(),
 		};
@@ -464,10 +500,11 @@ button{width:100%;font:inherit;font-weight:600;padding:12px;border-radius:999px;
 button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}a.google{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;padding:12px;border-radius:999px;border:1px solid var(--line);color:var(--fg);text-decoration:none;margin-top:16px}a.google svg{width:18px;height:18px}.err{color:var(--err)}.small{font-size:13px}.host{font-size:18px;word-break:break-all}hr{border:0;border-top:1px solid var(--line);margin:20px 0}
 </style></head><body><main>${body}</main></body></html>`;
 		let origin = "";
-		if (formTo) {
-			try {
-				origin = new URL(formTo).origin;
-			} catch {}
+		if (formTo && URL.canParse(formTo)) {
+			const to = new URL(formTo);
+			// a policy cannot name the origin of cursor:// nor of [::1]: their scheme stands for them
+			origin =
+				isWeb(to) && !to.hostname.startsWith("[") ? to.origin : to.protocol;
 		}
 		return new Response(html, {
 			status,
@@ -497,15 +534,17 @@ button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)
 		const client = await getClient(p.client_id);
 		if (!client)
 			return fail(
-				"This app is not registered here. Remove the connector and add it again.",
+				"This assistant is not registered here. Remove the connector and add it again.",
 			);
-		if (!client.redirect_uris.includes(p.redirect_uri))
+		if (!isRegistered(client, p.redirect_uri))
 			return fail(
-				"The return address does not match the one this app registered.",
+				"The return address does not match the one this assistant registered.",
 			);
 		// a client registered under a wider OAUTH_REDIRECT_ALLOW than today's
 		if (!okRedirect(p.redirect_uri))
-			return fail("This app's return address is not allowed on this server.");
+			return fail(
+				"The return address of this assistant is not allowed on this server.",
+			);
 		// from here on, errors go back to the client
 		const back = (error: string, description: string) =>
 			redirect(p.redirect_uri, {
@@ -534,6 +573,24 @@ button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)
 		});
 	}
 
+	/**
+	 * Who asks, first by where the access goes, which was checked against the allow list; the name after it
+	 * is whatever the client chose to call itself.
+	 */
+	function whoAsks(p: AuthParams, client: Client) {
+		const to = new URL(p.redirect_uri);
+		const [where, from] = isLoopback(to)
+			? ["A program on this computer", "on this computer"]
+			: isWeb(to)
+				? [to.host, `from ${to.host}`]
+				: [
+						`The ${to.protocol.slice(0, -1)} app on this computer`,
+						"on this computer",
+					];
+		return `<p><b class="host">${esc(where)}</b> wants to ${o.consent}.</p>
+<p class="small">It calls itself “${esc(client.client_name || "An assistant")}”. Allow only if you started this ${esc(from)}.</p>`;
+	}
+
 	async function signInPage(
 		p: AuthParams,
 		client: Client,
@@ -543,16 +600,11 @@ button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)
 		const session = await readSession(request.headers.get("cookie"));
 		if (!codesEnabled())
 			return accountPage(p, client, session?.label ?? null, error);
-		const who = esc(client.client_name || "An app");
-		const host = esc(new URL(p.redirect_uri).host);
 		const hidden = PARAMS.map(
 			(k) => `<input type="hidden" name="${k}" value="${esc(p[k])}">`,
 		).join("");
-		// the redirect host first: it is where the access goes, checked against the allow list, while the
-		// name is whatever the registering app chose to call itself
 		const body = `<h1>Connect ${o.app}</h1>
-<p><b class="host">${host}</b> wants to ${o.consent}.</p>
-<p class="small">It calls itself “${who}”. Allow only if you started this from ${host}.</p>
+${whoAsks(p, client)}
 ${error ? `<p class="err">${esc(error)}</p>` : ""}
 ${
 	session
@@ -561,7 +613,7 @@ ${
 }
 <form method="post">${hidden}<label for="code">Your access code</label><input id="code" name="access_code" type="password" autocomplete="current-password" required autofocus><button type="submit"${session ? ' class="ghost"' : ""}>Allow</button></form>
 ${!session && googleEnabled() ? googleLink(p) : ""}
-<p class="small" style="margin-top:16px">The same code you use to open the app. You can disconnect any time from the app you are connecting.</p>`;
+<p class="small" style="margin-top:16px">The same code you use to open the app. You can disconnect any time from the assistant you are connecting.</p>`;
 		return page(`Connect ${o.app}`, body, p.redirect_uri, error ? 401 : 200);
 	}
 
@@ -588,8 +640,6 @@ ${!session && googleEnabled() ? googleLink(p) : ""}
 		label: string | null,
 		error?: string,
 	) {
-		const who = esc(client.client_name || "An app");
-		const host = esc(new URL(p.redirect_uri).host);
 		const hidden = PARAMS.map(
 			(k) => `<input type="hidden" name="${k}" value="${esc(p[k])}">`,
 		).join("");
@@ -608,11 +658,10 @@ ${!session && googleEnabled() ? googleLink(p) : ""}
 			action = `<p>Sign in with the account you use in ${esc(o.app)} first.</p>${googleEnabled() ? googleLink(p) : ""}${links}`;
 		}
 		const body = `<h1>Connect ${o.app}</h1>
-<p><b class="host">${host}</b> wants to ${o.consent}.</p>
-<p class="small">It calls itself “${who}”. Allow only if you started this from ${host}.</p>
+${whoAsks(p, client)}
 ${error ? `<p class="err">${esc(error)}</p>` : ""}
 ${action}
-<p class="small" style="margin-top:16px">You can disconnect any time from the app you are connecting.</p>`;
+<p class="small" style="margin-top:16px">You can disconnect any time from the assistant you are connecting.</p>`;
 		return page(`Connect ${o.app}`, body, p.redirect_uri, error ? 401 : 200);
 	}
 

@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$(git rev-parse --show-toplevel)\" && if command -v node >/dev/null 2>&1; then node tools/lw/lw.ts status 2>&1 || echo 'Lifewright needs a newer Node (22.18 or later) on this computer: install it first, for the person, then run node tools/lw/lw.ts doctor.'; else echo 'Lifewright: Node is not installed on this computer. Install Node 22.18 or later first, for the person, then use the setup skill.'; fi; exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}

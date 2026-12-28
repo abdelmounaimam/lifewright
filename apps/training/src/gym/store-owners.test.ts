@@ -225,23 +225,23 @@ test("the server says the data changed: read at once, or after the phone's own c
 	server.signedIn = "alice";
 	store.signedIn("alice");
 	await settle();
-	/** Claude logs a weigh-in on the server. */
-	const claude = (date: string) => {
+	/** The assistant logs a weigh-in on the server. */
+	const assistant = (date: string) => {
 		const at = Date.now();
-		const id = `claude-${date}`;
+		const id = `assistant-${date}`;
 		const b = book("alice");
 		server.files.set("alice", {
 			...b,
 			body: { ...b.body, [id]: { id, date, weight: 59, updatedAt: at } },
 		});
 	};
-	claude("2027-03-20");
+	assistant("2027-03-20");
 	await store.serverChanged();
 	assert.ok(bodyDates(store.getBook()).includes("2027-03-20"));
 
 	// a set of the phone's own is still to send: it goes first, nothing is lost on either side
 	store.logBody("2027-03-21", { weight: 60 });
-	claude("2027-03-22");
+	assistant("2027-03-22");
 	await store.serverChanged();
 	assert.ok(!bodyDates(store.getBook()).includes("2027-03-22"));
 	store.syncNow();

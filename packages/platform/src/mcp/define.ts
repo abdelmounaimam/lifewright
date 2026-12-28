@@ -36,7 +36,7 @@ export type McpTool<D, S extends Shape = Shape> = {
 
 /**
  * The answer kit of an app's tools, its database type `D` bound. `forChat` turns the engine's words
- * for the app's screens into words for a chat (ChatGPT and Claude have no card to point to); every
+ * for the app's screens into words for a chat (an assistant has no card to point to); every
  * tool answer goes through it.
  */
 export function createToolKit<D>(o: { forChat: (t: string) => string }) {

@@ -1,4 +1,4 @@
-// The end of every access of one person: their cookies on every device, the tokens of Claude, the phones
+// The end of every access of one person: their cookies on every device, the tokens of the assistant, the phones
 // that get their notifications. Two things ask for it: "Sign out everywhere" in Settings (`endAll`), and
 // a new access code, seen when the server starts (`ready`).
 //

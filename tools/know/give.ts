@@ -1,5 +1,5 @@
 // `lw know give` and `take-back`: an app holds what was distilled, so its screens can say whose an advice
-// is, and Claude answers from it on their phone. The texts stay here: only the statements go.
+// is, and the assistant answers from it on their phone. The texts stay here: only the statements go.
 //
 // knowledge/<subject>/given.json says which app got which version. It is kept with the base, so another
 // computer of the person knows it too, and a conversation can start with "this app holds an older one"
@@ -117,7 +117,7 @@ export async function give(
 		`${entry.module.name} holds ${packed.subject.name} now: ${packed.statements.length.toLocaleString("en")} statements from ${packed.texts.length} texts, and the synthesis${given[id] ? `. It took the place of what was given on ${given[id].at.slice(0, 10)}` : ""}. The texts themselves stay on this computer.`,
 	);
 	tools.say(
-		`Everyone who uses ${entry.module.name} can question it: ${who.join(", ")}. Say it to the person. Claude finds it by the connector of the app, in a new conversation.`,
+		`Everyone who uses ${entry.module.name} can question it: ${who.join(", ")}. Say it to the person. The assistant finds it by the connector of the app, in a new conversation.`,
 	);
 	for (const line of citedLines(entry, subject, packed, root)) tools.say(line);
 }
@@ -151,7 +151,7 @@ export async function takeBack(
 	}
 	tools.say(
 		removed
-			? `${entry.module.name} does not hold ${subject} any more: its screens show no source from it, and Claude cannot question it there. knowledge/${subject} is as it was. A backup made before still has it.`
+			? `${entry.module.name} does not hold ${subject} any more: its screens show no source from it, and the assistant cannot question it there. knowledge/${subject} is as it was. A backup made before still has it.`
 			: `${entry.module.name} did not hold ${subject}.`,
 	);
 }

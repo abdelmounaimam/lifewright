@@ -8,6 +8,7 @@ import { githubName, installGuard, visibilityOf } from "./guard.ts";
 import { missingKeys } from "./keys.ts";
 import { lockDown } from "./personal.ts";
 import { git, installed, isDeveloper, read, ROOT } from "./shell.ts";
+import { wrongPages } from "./skills.ts";
 
 export type Check = {
 	what: string;
@@ -88,6 +89,13 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 	const { dockerProblem, needsDocker } = await import("./containers.ts");
 	const { entries, problems } = readRegistry(root);
 	for (const p of problems) checks.push({ what: "Modules", ok: false, fix: p });
+
+	if (wrongPages(root).length)
+		checks.push({
+			what: "The skills, as Claude Code finds them",
+			ok: false,
+			fix: "Run: pnpm lw skills",
+		});
 
 	if (needsDocker(root)) {
 		const problem = dockerProblem();
@@ -187,7 +195,10 @@ export async function doctor(root = ROOT): Promise<Check[]> {
 	checks.push(
 		{
 			what: "A life folder",
-			ok: existsSync(join(root, "life", "CLAUDE.md")),
+			// AGENTS.md may be a link to CLAUDE.md, where there are links
+			ok: ["AGENTS.md", "CLAUDE.md"].some((name) =>
+				existsSync(join(root, "life", name)),
+			),
 			fix: "Copy templates/life to life, then fill it with the person.",
 		},
 		await backupCheck(root),

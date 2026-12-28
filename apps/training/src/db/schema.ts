@@ -168,7 +168,7 @@ export const agentSessions = db.table(
 	(t) => [index("agent_sessions_updated_at_idx").on(t.updatedAt)],
 );
 
-/** The plan Claude proposed and nobody applied yet, one per person (src/server/drafts.server.ts). */
+/** The plan the assistant proposed and nobody applied yet, one per person (src/server/drafts.server.ts). */
 export const planDrafts = db.table("plan_drafts", {
 	owner: text("owner").primaryKey(),
 	plan: jsonb("plan").$type<unknown>().notNull(),

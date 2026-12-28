@@ -1,6 +1,6 @@
 // The people of the server's tests, each with an access code, on the real app and a database in memory:
 //
-//   const { as, piece, outfit, claude, close } = await people(["robin", "noor"]);
+//   const { as, piece, outfit, assistant, close } = await people(["robin", "noor"]);
 //
 // Called before the app is imported: the codes and the settings are read when it starts. Pictures are drawn by the
 // app and the stylist's answers are written in the code: nothing is asked of a service that is paid.
@@ -94,8 +94,8 @@ export async function people(
 			});
 			return made(owner, id);
 		},
-		/** One call of a tool by the Claude of `owner`: the sentence, then the data. */
-		claude: async (owner: string, tool: string, args: object = {}) => {
+		/** One call of a tool by the assistant of `owner`: the sentence, then the data. */
+		assistant: async (owner: string, tool: string, args: object = {}) => {
 			// the connector is made for each request
 			const c = await connectTools(server, owner);
 			const answer = (await c.client.callTool({

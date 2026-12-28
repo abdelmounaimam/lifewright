@@ -139,7 +139,7 @@ export function SettingsScreen({
 			firstTab={fromBank ? "bank" : "plan"}
 			aliases={ALIASES}
 			kindIcons={KIND_ICONS}
-			connectorReach="Read and plan only: nothing can move money."
+			connectorReach="It reads and plans only: nothing can move money."
 		/>
 	);
 }

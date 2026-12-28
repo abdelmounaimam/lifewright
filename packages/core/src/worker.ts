@@ -3,7 +3,7 @@
 // (packages/app/src/server/computer.ts).
 //
 //   worker/collect.ts   export const collect: Collect. Code: it reads the sources, nothing else
-//   worker/JUDGE.md     how to judge one thing, when module.json has a judge. Claude reads it
+//   worker/JUDGE.md     how to judge one thing, when module.json has a judge. The assistant reads it
 //   worker/collect.ts   export const verdict: what the judge says about each thing, on top of its
 //                       verdict and why. Optional, a zod object
 //
@@ -40,7 +40,7 @@ export type VerdictFields = z.ZodObject;
 
 /**
  * What the judge answers, for the things it was given: a verdict each, "keep" or one of the reasons of
- * module.json, and what the module asks for on top. `json` is the same shape for Claude.
+ * module.json, and what the module asks for on top. `json` is the same shape for a model.
  */
 export function judgeAnswer(reasons: string[], more?: VerdictFields) {
 	const schema = z.strictObject({

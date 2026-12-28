@@ -1,14 +1,14 @@
-// Claude, as an app sees it: connected over OAuth with the person's code, for the journeys of this folder.
+// An assistant, as an app sees it: connected over OAuth with the person's code, for the journeys of this folder.
 
 import { createHash, randomBytes } from "node:crypto";
 
 /** A connection of its own: the one kept from a server that was replaced is dead. */
 const fresh = { connection: "close" };
 
-/** Claude registers once with an app and stays the same client: an app refuses who registers all the time. */
+/** An assistant registers once with an app and stays the same client: an app refuses who registers all the time. */
 const registered = new Map<string, string>();
 
-export async function claudeOf(address: string, code: string) {
+export async function connectTo(address: string, code: string) {
 	const post = (path: string, body: BodyInit, headers = {}) =>
 		fetch(`${address}${path}`, {
 			method: "POST",
@@ -22,7 +22,7 @@ export async function claudeOf(address: string, code: string) {
 		const res = await post(
 			"/oauth/register",
 			JSON.stringify({
-				client_name: "Claude",
+				client_name: "An assistant",
 				redirect_uris: [redirect_uri],
 				token_endpoint_auth_method: "none",
 			}),
@@ -97,7 +97,7 @@ export async function claudeOf(address: string, code: string) {
 				(await call("initialize", {
 					protocolVersion: "2025-06-18",
 					capabilities: {},
-					clientInfo: { name: "Claude", version: "1" },
+					clientInfo: { name: "An assistant", version: "1" },
 				})) as { instructions: string }
 			).instructions,
 		ask: async (name: string, args: object) =>

@@ -89,7 +89,7 @@ function Layout() {
 				dock={<Dock />}
 				// a conversation scrolls its own box, with the composer pinned under it
 				fill={chat}
-				// Claude logs a set, another device changes the plan: the logbook syncs at once
+				// the assistant logs a set, another device changes the plan: the logbook syncs at once
 				refresh={serverChanged}
 				// outside the dock, which is hidden while typing: "Rest over" is still announced
 				after={<RestAnnouncer />}

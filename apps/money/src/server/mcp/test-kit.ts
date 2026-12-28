@@ -1,4 +1,4 @@
-// Shared by the tests of the tools (*.test.ts): Claude's side of the connector, in memory, on a fake service
+// Shared by the tests of the tools (*.test.ts): the assistant's side of the connector, in memory, on a fake service
 // built from the real engine and Alex's snapshot at a fixed day, or on canned views. Not imported by the
 // app.
 

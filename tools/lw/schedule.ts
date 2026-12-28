@@ -3,7 +3,7 @@
 // person signs in, and `lw work --scheduled` then looks whether something is due.
 //
 // A timer has nothing of a terminal: every path is whole, and the folders where the programs are (node,
-// claude, git, pnpm) are written in it.
+// the assistant, git, pnpm) are written in it.
 
 import { spawnSync } from "node:child_process";
 import {
@@ -17,6 +17,7 @@ import {
 import { homedir, userInfo } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 
+import { ENGINES } from "./engines.ts";
 import { hashOf } from "./run.ts";
 import { findProgram, Refusal, ROOT } from "./shell.ts";
 
@@ -64,10 +65,14 @@ export function lastDue(times: string[], now = new Date()): Date {
 	return slots.filter((slot) => slot <= now).reduce((a, b) => (a > b ? a : b));
 }
 
+/** Where an assistant keeps who is signed in, when it is not the usual place. */
+const SIGNED_IN = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_DATA_HOME"];
+
 /** Where the programs are. A version manager puts its folder behind a link that dies with the terminal:
  * the folder itself is kept. */
 export function pathForTimer(): string {
-	const found = ["claude", "docker", "git", "pnpm", "railway"].flatMap(
+	const judges = Object.values(ENGINES).map((engine) => engine.program);
+	const found = [...judges, "docker", "git", "pnpm", "railway"].flatMap(
 		(name) => findProgram(name) ?? [],
 	);
 	return [
@@ -92,7 +97,6 @@ export function timerFor(
 	root = ROOT,
 ): Timer {
 	const times = timesOf(every, id);
-	const { CLAUDE_CONFIG_DIR } = process.env;
 	return {
 		name: timerName(id, root),
 		title,
@@ -108,7 +112,11 @@ export function timerFor(
 		times,
 		variables: {
 			PATH: pathForTimer(),
-			...(CLAUDE_CONFIG_DIR && { CLAUDE_CONFIG_DIR }),
+			...Object.fromEntries(
+				SIGNED_IN.flatMap((name) =>
+					process.env[name] ? [[name, process.env[name]]] : [],
+				),
+			),
 		},
 	};
 }

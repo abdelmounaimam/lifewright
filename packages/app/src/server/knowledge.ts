@@ -1,5 +1,5 @@
 // What was distilled on the person's computer (`lw know give`) is held here, one subject a row, so that it
-// can be questioned from the app and by Claude on their phone. It belongs to the app: everyone who uses it
+// can be questioned from the app and by the assistant on their phone. It belongs to the app: everyone who uses it
 // can question it, and nobody changes it here. A new version takes the place of the whole old one.
 //
 //   const source = await me.knowledge.statement("yt-abc#4");   // then <Source source={source} />
@@ -213,7 +213,7 @@ export function createKnowledge({ knowledgePacks: packs }: KnowledgeTables) {
 }
 export type Knowledge = ReturnType<ReturnType<typeof createKnowledge>>;
 
-// ---- for Claude ----
+// ---- for the assistant ----
 
 const LANGUAGES = new Intl.DisplayNames("en", { type: "language" });
 

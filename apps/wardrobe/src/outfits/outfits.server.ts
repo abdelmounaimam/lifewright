@@ -1,5 +1,5 @@
 // Outfits: kept flat for nothing, or with a picture of the person wearing them, asked for at a price they agreed to.
-// Everything a picture must respect is checked here, for the screens, for Claude and for the stylist alike.
+// Everything a picture must respect is checked here, for the screens, for the assistant and for the stylist alike.
 
 import { createHash, randomUUID } from "node:crypto";
 

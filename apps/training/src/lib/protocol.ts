@@ -68,7 +68,7 @@ export type ChatEvent =
 			/** the final answer, when the server cut an unsourced line from what was streamed */
 			text?: string;
 			stats: { ms: number; costUsd: number; turns: number; tools: number };
-			/** the answer came from the scripted test stand-in for the model (FAKE_LLM=1), not from Claude */
+			/** the answer came from the scripted test stand-in for the model (FAKE_LLM=1), not from a model */
 			fake?: boolean;
 	  }
 	| { type: "error"; message: string; retryable: boolean }

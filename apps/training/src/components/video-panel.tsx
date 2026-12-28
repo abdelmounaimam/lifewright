@@ -57,7 +57,7 @@ export function paneWidth() {
 	return clampW(Math.min(DEFAULT_W, window.innerWidth * 0.42));
 }
 
-// Desktop and tablet: a docked, non-modal pane beside the conversation (like Claude's artifacts):
+// Desktop and tablet: a docked, non-modal pane beside the conversation (as chat apps show a document):
 // no backdrop, the answer stays readable and clickable while the cited moment plays.
 export function VideoPane({
 	target,

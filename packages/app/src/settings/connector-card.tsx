@@ -1,5 +1,6 @@
-// The MCP connection: the server address to paste in Claude or ChatGPT, Copy, and the steps of both
-// assistants folded behind "How to connect". Sign in there with the same access code (OAuth).
+// The MCP connection: the address of the app for an assistant, Copy, and the steps folded behind "How to
+// connect": the two assistants on the web whose screens are known, the ones on the computer, which do it
+// themselves when asked, and any other. The sign in is the same access code (OAuth).
 
 import { Button } from "@lifewright/ui/button";
 import { Disclosure } from "@lifewright/ui/disclosure";
@@ -10,6 +11,9 @@ import { useEffect, useState } from "react";
 
 import { APP } from "../identity";
 import { SettingsCard } from "./card";
+
+/** The app runs on the computer that shows this page: nothing on the web can reach it. */
+const HERE_ONLY = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/;
 
 function Steps({ name, steps }: { name: string; steps: string[] }) {
 	return (
@@ -25,7 +29,7 @@ function Steps({ name, steps }: { name: string; steps: string[] }) {
 }
 
 export function ConnectorCard({
-	reach = "They read and write the same data as this app, and nothing else.",
+	reach = "It reads and writes the same data as this app, and nothing else.",
 }: {
 	/** what an assistant can do here, when the app has something more exact to say */
 	reach?: string;
@@ -36,8 +40,8 @@ export function ConnectorCard({
 	const url = `${origin}/api/mcp`;
 	return (
 		<SettingsCard
-			title="Connect Claude or ChatGPT"
-			footer={`${reach} To cut them off: Sign out everywhere, under Account.`}
+			title="Connect your assistant"
+			footer={`${reach} To cut it off: Sign out everywhere, under Account.`}
 		>
 			{/* the address to paste, and Copy */}
 			<div className="flex min-h-14 items-center gap-3 px-4 py-3">
@@ -64,23 +68,43 @@ export function ConnectorCard({
 					{copied ? "Copied" : "Copy"}
 				</Button>
 			</div>
-			{/* the steps of both assistants, folded: on the text column of the row above */}
+			{/* the steps, folded: on the text column of the row above */}
 			<Disclosure label="How to connect" className="py-1 pr-4 pl-16">
 				<div className="flex flex-col gap-3 pb-3">
+					{HERE_ONLY.test(origin) ? (
+						<p className="text-meta">
+							This address works on this computer only. For the web and your
+							phone, ask your assistant to put the app online first.
+						</p>
+					) : null}
 					<Steps
-						name="Claude"
+						name="Claude, on the web"
 						steps={[
-							"Settings, Connectors, Add custom connector.",
+							"In its settings: Connectors, Add, Add custom connector.",
 							`Paste the address, name it ${APP.name}.`,
 							"Connect, then type your access code.",
 						]}
 					/>
 					<Steps
-						name="ChatGPT"
+						name="ChatGPT, on the web"
 						steps={[
-							"Settings, Apps & Connectors, Create (developer mode).",
-							"Paste the address, authentication OAuth.",
-							"Connect, then type your access code.",
+							"Plugins, the plus button, Add custom MCP server.",
+							`Paste the address, name it ${APP.name}, choose OAuth.`,
+							"Create it, install it, then type your access code.",
+						]}
+					/>
+					<Steps
+						name="On your computer: Claude Code, Codex, opencode"
+						steps={[
+							`In the folder of your copy, say: “connect ${APP.name}”.`,
+							"A page opens: type your access code.",
+						]}
+					/>
+					<Steps
+						name="Another assistant"
+						steps={[
+							"Add an MCP server over HTTP, with this address.",
+							"Sign in with OAuth: a page opens, type your access code.",
 						]}
 					/>
 				</div>

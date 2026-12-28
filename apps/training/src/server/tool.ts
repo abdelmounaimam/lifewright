@@ -1,4 +1,4 @@
-// One tool of the app, for the two who call it: the conversation in the app (agent.server.ts) and Claude
+// One tool of the app, for the two who call it: the conversation in the app (agent.server.ts) and the assistant
 // through the connector (mcp.server.ts). Each wraps the answer its own way.
 
 import type { z } from "zod";

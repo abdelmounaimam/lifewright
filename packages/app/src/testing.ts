@@ -3,8 +3,8 @@
 //   test("the database is what the code says", async () => {
 //     assert.deepEqual(await databaseProblems(server, { views: [dailyCounts] }), []);
 //   });
-//   const claude = await connectTools(server, "alex");
-//   const { error, out } = await claude.call("read_log");
+//   const assistant = await connectTools(server, "alex");
+//   const { error, out } = await assistant.call("read_log");
 
 import type { Schema } from "@lifewright/platform/db";
 import { createMcpServer, type McpTool } from "@lifewright/platform/mcp";
@@ -85,7 +85,7 @@ export async function databaseProblems<T extends Schema>(
 	];
 }
 
-/** Claude's side of the connector, in memory, signed in as `owner`: `call(tool, arguments)`. */
+/** The assistant's side of the connector, in memory, signed in as `owner`: `call(tool, arguments)`. */
 export const connectTools = async <T extends Schema>(
 	server: AppServer<T>,
 	owner: string,

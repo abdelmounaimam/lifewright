@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { identify, isRunning, takeLock } from "./process.server.ts";
+import {
+	identify,
+	isOutOfReach,
+	isRunning,
+	takeLock,
+} from "./process.server.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "lifewright-lock-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -66,3 +71,80 @@ test("many processes at once on an abandoned lock: one at a time gets it", async
 	);
 	assert.deepEqual(codes, [0, 0, 0, 0, 0, 0]);
 });
+
+/** A command in a sandbox, as assistants make them: processes and a network of its own, and the same files. */
+const sandbox = ["-r", "-p", "-n", "-f", "--mount-proc", "--kill-child"];
+const canSandbox =
+	process.platform === "linux" &&
+	spawnSync("unshare", [...sandbox, "true"], { stdio: "ignore" }).status === 0;
+
+test(
+	"what runs outside of a sandbox is never taken for gone from inside, nor the other way",
+	{ skip: !canSandbox && "this computer makes no sandbox" },
+	async () => {
+		const file = join(folder, "c.lock");
+		const module = JSON.stringify(
+			new URL("./process.server.ts", import.meta.url).href,
+		);
+		const node = (code: string) => [
+			process.execPath,
+			"--input-type=module",
+			"-e",
+			`import * as p from ${module}; ${code}`,
+		];
+		const lock = takeLock(file);
+		assert.ok("release" in lock);
+		const inside = spawnSync(
+			"unshare",
+			[
+				...sandbox,
+				...node(`
+					const lock = p.takeLock(${JSON.stringify(file)});
+					console.log("heldBy" in lock && p.isOutOfReach(lock.heldBy));`),
+			],
+			{ encoding: "utf8" },
+		);
+		assert.equal(inside.stdout.trim(), "true", inside.stderr);
+		lock.release();
+
+		const child = spawn(
+			"unshare",
+			[
+				...sandbox,
+				...node(
+					`p.takeLock(${JSON.stringify(file)}); console.log("held"); setInterval(() => {}, 1000);`,
+				),
+			],
+			{ stdio: ["ignore", "pipe", "inherit"] },
+		);
+		await new Promise((done) => child.stdout.once("data", done));
+		const held = takeLock(file);
+		assert.ok("heldBy" in held, "it runs in there");
+		assert.equal(isOutOfReach(held.heldBy), true);
+		const ended = new Promise((done) => child.once("exit", done));
+		child.kill("SIGKILL");
+		await ended;
+		// the sandbox ends with it, a moment later
+		let after = takeLock(file);
+		for (let i = 0; i < 100 && "heldBy" in after; i++) {
+			await new Promise((done) => setTimeout(done, 20));
+			after = takeLock(file);
+		}
+		assert.ok("release" in after);
+		after.release();
+	},
+);
+
+test(
+	"another list of processes on the same network, or before a restart: it is gone",
+	{ skip: process.platform !== "linux" && "only Linux has several lists" },
+	() => {
+		const me = identify();
+		assert.ok(me?.among);
+		const other = { ...me, among: { ...me.among, processes: "pid:[1]" } };
+		assert.equal(isRunning(other), false);
+		assert.equal(isOutOfReach(other), false);
+		const before = { ...other, start: `before:${me.start}` };
+		assert.equal(isRunning(before), false);
+	},
+);

@@ -6,7 +6,9 @@ import {
 	closeSync,
 	mkdirSync,
 	openSync,
+	readdirSync,
 	readFileSync,
+	readlinkSync,
 	rmSync,
 	statSync,
 	writeSync,
@@ -49,17 +51,74 @@ export function processStart(pid: number): string | null {
 	return run.status === 0 ? run.stdout.trim() || null : null;
 }
 
-export type ProcessId = { pid: number; start: string };
+export type ProcessId = {
+	pid: number;
+	start: string;
+	/** on Linux, the processes and the network it was among */
+	among?: { processes: string; network: string };
+};
 
-const schema = z.object({ pid: z.int().positive(), start: z.string() });
+const schema = z.object({
+	pid: z.int().positive(),
+	start: z.string(),
+	among: z.object({ processes: z.string(), network: z.string() }).optional(),
+});
+
+/** Linux gives a sandbox and a container a list of processes of their own: the same number is another program
+ * there, and what runs outside is not in it. */
+function amongOf(pid: number | "self"): ProcessId["among"] {
+	if (process.platform !== "linux") return undefined;
+	try {
+		const [processes, network] = ["pid", "net"].map((kind) =>
+			readlinkSync(`/proc/${pid}/ns/${kind}`),
+		);
+		return { processes, network };
+	} catch {
+		return undefined;
+	}
+}
 
 /** This process, or another one that runs now. */
 export function identify(pid = process.pid): ProcessId | null {
 	const start = processStart(pid);
-	return start === null ? null : { pid, start };
+	if (start === null) return null;
+	const among = amongOf(pid);
+	return { pid, start, ...(among && { among }) };
 }
 
-export const isRunning = (p: ProcessId) => processStart(p.pid) === p.start;
+/** The list that holds every process of the computer: Linux gives it this number. */
+const ALL = "pid:[4026531836]";
+
+/** What is known of a process that is not in our list. Null: it is in ours, its number says all. */
+function elsewhere({
+	start,
+	among,
+}: ProcessId): "runs" | "gone" | "hidden" | null {
+	const mine = among && amongOf("self");
+	if (!mine || mine.processes === among.processes) return null;
+	// before the computer was started again
+	if (start.split(":")[0] !== processStart(process.pid)?.split(":")[0])
+		return "gone";
+	const lives = readdirSync("/proc").some(
+		(pid) =>
+			/^\d+$/.test(pid) && amongOf(Number(pid))?.processes === among.processes,
+	);
+	if (lives) return "runs";
+	// the same network, and another list that ended: WSL that was closed and opened again
+	return mine.processes === ALL || mine.network === among.network
+		? "gone"
+		: "hidden";
+}
+
+/** Whether it runs. One that is hidden from here is said to run: a second one on the same data would break it. */
+export const isRunning = (p: ProcessId) => {
+	const there = elsewhere(p);
+	return there ? there !== "gone" : processStart(p.pid) === p.start;
+};
+
+/** It runs, or may, where its number means nothing here: it cannot be stopped from here. */
+export const isOutOfReach = (p: ProcessId) =>
+	["runs", "hidden"].includes(elsewhere(p) ?? "");
 
 const readHolder = (file: string): ProcessId | null => {
 	try {

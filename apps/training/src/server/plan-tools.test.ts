@@ -94,12 +94,12 @@ test("a starting plan leaves out what the person refuses, and the tool says so",
 			excluded: ["squats", "my left knee"],
 		},
 	};
-	const claude = await connectToolList(await toolsFor(me), me);
-	const { error, out } = await claude.call("select_plan", {
+	const assistant = await connectToolList(await toolsFor(me), me);
+	const { error, out } = await assistant.call("select_plan", {
 		plan: "Full body",
 		starting: true,
 	});
-	await claude.close();
+	await assistant.close();
 	const text = out.join("\n");
 	assert.equal(error, false, text);
 	assert.match(text, /Left out, as they said no to them: .*Split Squat/);

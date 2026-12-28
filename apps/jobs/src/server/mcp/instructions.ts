@@ -1,4 +1,4 @@
-// What Claude reads first about this app: what it is for, the few rules that never bend, and which tool
+// What the assistant reads first about this app: what it is for, the few rules that never bend, and which tool
 // answers which question. The frame adds who the person is and how they write.
 
 import type { Search } from "#/jobs/contract";

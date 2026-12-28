@@ -16,7 +16,7 @@ const {
 	rack,
 	profile,
 	photo,
-	claude,
+	assistant,
 	close,
 } = await people(["robin", "noor", "sam"]);
 const { stylingOf } = await import("./styling.server");
@@ -173,7 +173,7 @@ test("on the rack they see what helps to dress, and change only what they added"
 	const text = JSON.stringify([
 		seen,
 		await noor.piece(own.id, "robin"),
-		(await claude("noor", "get_piece", { id: own.id, for_person: "robin" }))
+		(await assistant("noor", "get_piece", { id: own.id, for_person: "robin" }))
 			.text,
 	]);
 	for (const word of ["hard year", "213.5", "shop.example/n", "Winter coat"])

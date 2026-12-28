@@ -2,7 +2,7 @@
 // extensions/: built-in modules and extensions use exactly the same one.
 //
 // Three kinds, which a module may combine:
-//   app        screens, a database schema, a connector for Claude
+//   app        screens, a database schema, a connector for the assistant
 //   knowledge  what a creator says, distilled on the person's own computer by a skill
 //   worker     work done on the person's own computer (`lw work`), then sent to the app
 //
@@ -138,28 +138,38 @@ export const appSchema = z.strictObject({
 	port: z.int().min(PORTS.apps[0]).max(PORTS.extensions[1]),
 	/** hue of the accent colour, 0 to 359 (packages/ui, theme.css) */
 	accent: z.number().min(0).max(359),
-	/** true when the app has an MCP server at /api/mcp that Claude can connect to */
+	/** true when the app has an MCP server at /api/mcp that an assistant can connect to */
 	connector: z.boolean(),
 });
 
 /** The verdict of a thing that is not left out. */
 export const KEEP = "keep";
 
-/** Work done on the person's own computer: worker/collect.ts finds things, Claude judges them with
- * worker/JUDGE.md, the app takes what is left (packages/core/src/worker.ts). */
+export const JUDGE_SIZES = ["small", "medium"] as const;
+export type JudgeSize = (typeof JUDGE_SIZES)[number];
+/** An app that names a model of one company still says a size. */
+const sizeOf = (given: unknown) =>
+	typeof given !== "string"
+		? given
+		: given.includes("haiku")
+			? "small"
+			: /sonnet|opus/.test(given)
+				? "medium"
+				: given;
+
+/** Work done on the person's own computer: worker/collect.ts finds things, their assistant judges them
+ * with worker/JUDGE.md, the app takes what is left (packages/core/src/worker.ts). */
 export const workerSchema = z.strictObject({
 	/** what it does and what it touches, said to the person before the first run */
 	does: line(300),
 	/** past this age the app says that its data is old */
 	staleAfterHours: z.number().positive(),
-	/** null: everything that was collected is sent, nothing is asked of Claude */
+	/** null: everything that was collected is sent, nothing is asked of a model */
 	judge: z
 		.strictObject({
-			/** a name that `claude --model` knows. A small one by default: it uses the person's quota */
-			model: z
-				.string()
-				.regex(/^[a-z0-9][a-z0-9.-]*$/)
-				.default("haiku"),
+			/** how strong a model it takes, whatever the assistant (tools/lw/engines.ts names the real one). Small
+			 * by default: it uses the person's quota */
+			model: z.preprocess(sizeOf, z.enum(JUDGE_SIZES)).default("small"),
 			/** how many things one run may judge. The others wait for the next one */
 			atMost: z.int().min(1).max(500),
 			/** why a thing may be left out, in a few words each: a run counts them */
@@ -186,7 +196,7 @@ export const moduleSchema = z
 		status: z.enum(["ready", "draft"]),
 		app: appSchema.nullable(),
 		worker: workerSchema.nullable().default(null),
-		/** the skills it brings, by name, in .claude/skills */
+		/** the skills it brings, by name, in .agents/skills */
 		skills: z.array(z.string().regex(/^[a-z][a-z0-9-]*$/)).default([]),
 		needs: z.array(needSchema).default([]),
 		questions: z.array(questionSchema).default([]),

@@ -244,15 +244,15 @@ export function CoachHome() {
 	);
 }
 
-/** No key on the server: the same questions are asked in Claude, on the same log and the same plan. */
+/** No key on the server: the same questions are asked to their assistant, on the same log and the same plan. */
 function AskElsewhere() {
 	const { held, name } = useCoach();
 	return (
-		<Group label="Ask in Claude">
+		<Group label="Ask your assistant">
 			<div className={cn(CARD, "flex flex-col gap-3 p-4")}>
 				<p className="text-pretty text-sm leading-relaxed">
-					Connect this app to Claude and ask there: it reads your log, writes
-					your plan and logs your sets
+					Connect it to this app and ask there: it reads your log, writes your
+					plan and logs your sets
 					{held ? `, and answers from what ${name} said` : ""}.
 				</p>
 				<ButtonLink
@@ -261,11 +261,12 @@ function AskElsewhere() {
 					variant="outline"
 					className="h-11 self-start"
 				>
-					Connect Claude
+					Connect your assistant
 				</ButtonLink>
 				<p className="text-pretty text-muted-foreground text-xs leading-relaxed">
-					To chat here instead, the app needs an Anthropic API key, paid by use.
-					Claude sets it up from the folder of your copy.
+					You can also chat here, with an Anthropic API key paid by use. It is
+					optional: your assistant answers the same. To add it, ask your
+					assistant, in the folder of your copy.
 				</p>
 			</div>
 		</Group>
@@ -277,8 +278,8 @@ function NobodyHeld() {
 	return (
 		<p className="text-pretty px-4 text-muted-foreground text-sm leading-relaxed">
 			The app holds no coach yet, so no advice here is said to come from one. To
-			add yours, ask Claude, in the folder of your copy: “Learn from this coach
-			and give it to my training app”.
+			add yours, ask your assistant, in the folder of your copy: “Learn from
+			this coach and give it to my training app”.
 		</p>
 	);
 }

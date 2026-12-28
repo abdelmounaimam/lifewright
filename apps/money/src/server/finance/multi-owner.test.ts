@@ -424,11 +424,11 @@ describe("two owners on one server", () => {
 		const alice = await connectTools(server, A);
 		const bob = await connectTools(server, B);
 		try {
-			for (const [claude, note] of [
+			for (const [assistant, note] of [
 				[bob, "bob by voice"],
 				[alice, "alice by voice"],
 			] as const) {
-				const r = await claude.call("categorize", {
+				const r = await assistant.call("categorize", {
 					transaction_id: "both",
 					note,
 				});
@@ -443,9 +443,9 @@ describe("two owners on one server", () => {
 				{ owner: A, note: "alice by voice" },
 				{ owner: B, note: "bob by voice" },
 			]);
-			const sees = async (claude: typeof alice) =>
+			const sees = async (assistant: typeof alice) =>
 				(
-					await claude.call("search_transactions", { text: "Tea House" })
+					await assistant.call("search_transactions", { text: "Tea House" })
 				).out.join();
 			assert.match(await sees(alice), /OF ALICE/);
 			assert.doesNotMatch(await sees(alice), /OF BOB|bob by voice/);

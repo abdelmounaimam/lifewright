@@ -15,7 +15,7 @@ const owner = process.argv[2];
 if (!owner) throw new Error("Say for whom: the name in ACCESS_CODES.");
 const me = await server.as(owner);
 const you = housingOf(me);
-const claude = housingOf(me, { by: "assistant" });
+const assistant = housingOf(me, { by: "assistant" });
 const { today, empty } = await you.today();
 if (!empty)
 	throw new Error("There are homes already. This fills an empty app only.");
@@ -33,7 +33,7 @@ await you.saveSearch({
 	giveUpFirst: "distance",
 });
 
-const add = async (home: NewHome) => (await claude.addHome(home)).id;
+const add = async (home: NewHome) => (await assistant.addHome(home)).id;
 const photo = (n: number) => `https://photos.example/${n}.jpg`;
 const TEXT =
 	"Bright two room home on the third floor, facing south, with a kitchen that opens on the living room. The building has a lift and a room for bikes. The tram stops at the corner and the market is on Saturday morning. Heating is in the charges. Free next month, visits on weekday evenings.";

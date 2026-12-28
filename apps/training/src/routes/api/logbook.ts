@@ -23,7 +23,7 @@ const MAX_BODY = 8_000_000;
 
 // A read says what the phone already holds (If-None-Match, the tag of its own copy): the same on the
 // server answers 304 with no body. The phone asks every few seconds while a workout is open, to show
-// what Claude writes through the MCP server.
+// what the assistant writes through the MCP server.
 const tagOf = (book: Logbook) => `"${logbookTag(book)}"`;
 const unchanged = (owner: string, tag: string) =>
 	new Response(null, {

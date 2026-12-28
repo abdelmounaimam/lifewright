@@ -1,7 +1,7 @@
 // The folders that belong to the person, never to the project: the public repository ships none of
 // them, so an update can never touch or conflict with what someone wrote about their life.
 
-import { chmodSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** What someone wrote about their life, what their apps hold, and how sites are read for them. */
@@ -43,6 +43,10 @@ export const neverPublic = (paths: string[]) =>
  */
 export function lockDown(root: string) {
 	if (process.platform === "win32") return;
-	for (const folder of [...PERSONAL, ".local", ".data"])
-		if (existsSync(join(root, folder))) chmodSync(join(root, folder), 0o700);
+	for (const name of [...PERSONAL, ".local", ".data"]) {
+		const folder = join(root, name);
+		// asked only when needed: some assistants run a command where nothing can be changed
+		if (existsSync(folder) && (statSync(folder).mode & 0o777) !== 0o700)
+			chmodSync(folder, 0o700);
+	}
 }

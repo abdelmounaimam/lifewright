@@ -1,4 +1,4 @@
-// What Claude can do in the app: everything a screen does. A description is written for the model: what the tool does,
+// What the assistant can do in the app: everything a screen does. A description is written for the model: what the tool does,
 // when to use it, what it costs, how to take it back. The first text of an answer is a sentence that can be read aloud,
 // and never holds the words of a stranger.
 

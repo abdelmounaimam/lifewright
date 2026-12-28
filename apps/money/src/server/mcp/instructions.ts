@@ -1,4 +1,4 @@
-// What Claude reads first about this server: the priorities, the tone, the hard rules, which tool answers
+// What the assistant reads first about this server: the priorities, the tone, the hard rules, which tool answers
 // which question, and how to treat bank text. The frame adds who the person is, their language, their
 // formats and their standing rules. Tool descriptions carry the details of each tool; this is the frame of
 // them. A loan, zakat, meal vouchers and the refusal of interest are only named to whoever has them.

@@ -1,5 +1,5 @@
 // What hangs on the rack: a piece, its colours, its photos, and the draft it is before it is kept. Types and
-// limits for the service, the screens and Claude's tools. No server code here: the browser reads this file.
+// limits for the service, the screens and the assistant's tools. No server code here: the browser reads this file.
 
 import { isDay } from "@lifewright/app/dates";
 import { z } from "zod";

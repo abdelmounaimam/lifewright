@@ -137,7 +137,7 @@ export function appConfig(root: string): UserConfig {
 	return {
 		root,
 		resolve: { tsconfigPaths: true },
-		// always the same address: Claude is connected to it
+		// always the same address: the assistant is connected to it
 		// never on the network
 		server: { host: "127.0.0.1", port, strictPort: true },
 		ssr: { external: EXTERNAL },

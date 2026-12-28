@@ -10,7 +10,7 @@
     {
       "id": "coach-chat",
       "what": "An Anthropic API key, to talk with the coach inside the app",
-      "why": "The Coach tab then answers in the app, with charts and plan cards. Without it, you ask the same things in Claude, which is connected to the same plan and the same log.",
+      "why": "The Coach tab then answers in the app, with charts and plan cards. Without it, you ask your assistant the same things, once it is connected: it has the same plan and the same log.",
       "required": false,
       "cost": "A few cents a question, paid on that key. The app stops at 0.80 dollars an answer and 5 dollars a day",
       "url": "https://platform.claude.com/settings/keys",

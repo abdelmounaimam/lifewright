@@ -12,7 +12,7 @@ export function AnswerCost({ className }: { className?: string }) {
 		<p className={cn("text-xs text-balance text-muted-foreground", className)}>
 			{fake
 				? "Answers written by the app for trying the screens, nothing is billed"
-				: `Each answer is billed on your Claude key: a few cents most of the time, ${usd(turnUsd)} at most`}
+				: `Each answer is billed on your Anthropic key: a few cents most of the time, ${usd(turnUsd)} at most`}
 		</p>
 	);
 }

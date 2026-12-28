@@ -1,4 +1,4 @@
-// The leaderboards as Claude reads them: the top places and the person's own row, nothing about how
+// The leaderboards as the assistant reads them: the top places and the person's own row, nothing about how
 // many are ranked or who is last.
 
 import assert from "node:assert/strict";

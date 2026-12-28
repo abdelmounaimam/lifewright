@@ -343,8 +343,8 @@ export type Profile = {
 };
 
 /**
- * What is true of a photo that was removed, for the screen that removes and for Claude: `gone`, then `elsewhere`. The words
- * are those of packages/app/CLAUDE.md, "Pictures".
+ * What is true of a photo that was removed, for the screen that removes and for the assistant: `gone`, then `elsewhere`. The words
+ * are those of packages/app/AGENTS.md, "Pictures".
  */
 export const PHOTOS_GONE = {
 	gone: "They are gone from the app, for good.",

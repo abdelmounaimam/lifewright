@@ -110,7 +110,7 @@ test("a lost phone: another code, here at once, and what is online is named and 
 	assert.ok(!text.includes(before.sam));
 	assert.match(text, /hats: closed to every device, and started again/);
 	assert.match(text, /STILL OPEN on the internet[^]*pnpm lw deploy coats\./);
-	assert.match(text, /claude mcp login/);
+	assert.match(text, /pnpm lw connect <id>/);
 	assert.ok((await codesIn(hats)).includes(codes.sam));
 	assert.deepEqual(runningApps(copy.root), ["hats"], "shoes stays stopped");
 	assert.match(

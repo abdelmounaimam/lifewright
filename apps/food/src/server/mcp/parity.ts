@@ -1,5 +1,5 @@
 // Parity between the app and the MCP server. The screens and the tools call the
-// same FoodService (src/food/contract.ts), so what Claude or ChatGPT changes is what the app shows.
+// same FoodService (src/food/contract.ts), so what the assistant changes is what the app shows.
 // - SERVICE_METHODS lists every method of the contract (the type forces one entry per method, no
 //   more): parity.test.ts refuses a tool that calls anything else, and traces what each tool calls.
 // - WRITES maps every write to the tool that does it, or says why it stays in the app.

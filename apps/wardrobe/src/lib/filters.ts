@@ -1,6 +1,6 @@
 import type { Family, Sort } from "#/lib/contract";
 
-// The words and the swatches of the filters. What they mean is in src/rack/search.ts, which Claude's tools use too.
+// The words and the swatches of the filters. What they mean is in src/rack/search.ts, which the assistant's tools use too.
 
 export const FAMILY_LABEL: Record<Family, string> = {
 	black: "Black",

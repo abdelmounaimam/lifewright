@@ -74,7 +74,7 @@ export const knowledge = {
 		currentServer().knowledge.takeBack(request)) satisfies Handler,
 };
 
-/** "Sign out everywhere": every device, Claude, and the notifications of the others. The device that asks is
+/** "Sign out everywhere": every device, the assistant, and the notifications of the others. The device that asks is
  * the one in their hand: it stays signed in, with a new cookie. `endpoint` is the address of its own
  * notifications. */
 async function signOutEverywhere(request: Request): Promise<Response> {
@@ -145,7 +145,7 @@ export const live = {
 
 const mcpHandler: Handler = ({ request }) => currentServer().handleMcp(request);
 
-/** /api/mcp: the connector for Claude and other assistants, behind OAuth. */
+/** /api/mcp: the connector for any assistant, behind OAuth. */
 export const mcp = {
 	POST: mcpHandler,
 	GET: mcpHandler,

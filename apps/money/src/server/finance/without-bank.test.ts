@@ -273,7 +273,7 @@ describe("a file of the bank", () => {
 		assert.equal((await svc.today()).monthStart, "2026-11-27");
 		const again = await svc.importLines({ lines: FILE });
 		assert.deepEqual([again.newCount, again.knownCount], [0, 4]);
-		// the next export starts before the last one ended, and Claude read a name otherwise
+		// the next export starts before the last one ended, and the assistant read a name otherwise
 		const next = await svc.importLines({
 			lines: [
 				...FILE.slice(1),

@@ -1,5 +1,5 @@
 // An app's server, wired once. The app says what is its own (tables, migrations, tools, notifications)
-// and gets everything else: sign in, database, connector for Claude, live screens, notifications,
+// and gets everything else: sign in, database, connector for the assistant, live screens, notifications,
 // security headers, the person's profile.
 //
 //   // src/server/app.server.ts
@@ -170,12 +170,12 @@ export type AppServerOptions<T extends Schema, Item = unknown> = {
 	tables: T;
 	/** the app's migration files, numbered from 0100 */
 	migrations: () => Migration[];
-	/** the connector for Claude; left out, /api/mcp has no tool */
+	/** the connector for the assistant; left out, /api/mcp has no tool */
 	mcp?: {
 		/** what the model must know about the app: its rules, which tool for what. A function of the person
 		 * when their answers change the rules */
 		instructions: string | ((me: Caller<T>) => string | Promise<string>);
-		/** completes "Claude wants to …" on the consent page: "read and add to your log" */
+		/** completes "… wants to" on the consent page: "read and add to your log" */
 		consent: string;
 		/** a function of the person when some are only for those who asked for them */
 		tools:

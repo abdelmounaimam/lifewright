@@ -1,5 +1,5 @@
 // The coach is whom the person chose: what the app holds is what it says, with the name, the date and the
-// place, for Claude through the connector and in the conversation of the app (its loop runs here on written
+// place, for the assistant through the connector and in the conversation of the app (its loop runs here on written
 // answers, FAKE_LLM=1). Without a pack, nothing pretends to come from anyone.
 
 import assert from "node:assert/strict";

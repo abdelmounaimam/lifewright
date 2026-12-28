@@ -60,7 +60,7 @@ export const KNOW_HELP = `pnpm lw know <command>        what the people they tru
   sample <subject> [-n 30]
                          statements drawn at random, to check them against their text
   test <subject>         how many of questions.json the search answers
-  give <subject> <app>   the app holds it: its screens can show whose an advice is, and Claude answers
+  give <subject> <app>   the app holds it: its screens can show whose an advice is, and the assistant answers
                          from it on their phone. Again: replaces it
   take-back <subject> <app>
                          the app does not hold it any more`;

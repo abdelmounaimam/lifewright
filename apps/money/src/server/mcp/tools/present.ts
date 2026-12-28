@@ -349,7 +349,7 @@ export function engineText(
 export const NUDGE_MAX = 600;
 
 /** The changes that answer a question about their own facts. */
-/** What Claude does with their answer: the question alone would leave it to search for the line it is about. */
+/** What the assistant does with their answer: the question alone would leave it to search for the line it is about. */
 function answerWith(n: Nudge): object | null {
 	for (const { mutation: m } of n.actions)
 		switch (m?.type) {

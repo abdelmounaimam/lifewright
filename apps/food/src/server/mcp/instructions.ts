@@ -1,4 +1,4 @@
-// What the connected model (Claude, ChatGPT, by text or voice) reads first about this server: what the
+// What the assistant (any connected model, by text or voice) reads first about this server: what the
 // app is, the tone, the hard rules, which tool answers which question, and how to treat food text from
 // outside. The frame adds who the person is, their language, their formats and their standing rules. Tool
 // descriptions carry the details of each tool; this is the frame of them.

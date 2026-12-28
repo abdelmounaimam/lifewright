@@ -1,4 +1,4 @@
-// An outfit, a list, a link as Claude reads them. Words that a shop or a person wrote are inside `untrusted_text`.
+// An outfit, a list, a link as the assistant reads them. Words that a shop or a person wrote are inside `untrusted_text`.
 
 import type { VoteLinks } from "#/friends/contract";
 import {

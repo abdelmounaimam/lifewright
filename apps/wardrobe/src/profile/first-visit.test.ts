@@ -51,7 +51,7 @@ const setup = JSON.stringify({
 		kim: { ...someone("Kim"), modules: { wardrobe: KIM } },
 	},
 });
-const { as, profile, outfits, slots, made, claude, photo, server, close } =
+const { as, profile, outfits, slots, made, assistant, photo, server, close } =
 	await people(["robin", "noor", "sam", "kim"], { LIFEWRIGHT_PROFILE: setup });
 const { moneyOf } = await import("#/pictures/money.server");
 after(close);
@@ -116,7 +116,7 @@ test("no picture, and no photo read, before they said what a month may cost", as
 		mine.addPhoto(1, await photo()),
 		/not said yet how much pictures may cost/,
 	);
-	const told = await claude("noor", "get_money");
+	const told = await assistant("noor", "get_money");
 	assert.match(told.say, /not said yet/);
 	assert.doesNotMatch(told.text, /\$0(\.00)? |null this month/);
 	await mine.changeChoices({ monthlyLimitUsd: 2 });
@@ -127,7 +127,7 @@ test("no picture, and no photo read, before they said what a month may cost", as
 	await assert.rejects(ask("noor"), /not said yet/);
 });
 
-test("the stylist and Claude hear that it was not said", async () => {
+test("the stylist and the assistant hear that it was not said", async () => {
 	const mine = await profile("noor");
 	const said = inWords({
 		name: null,
@@ -142,7 +142,7 @@ test("the stylist and Claude hear that it was not said", async () => {
 	assert.match(said, /women's clothes/);
 	assert.match(said, /Refuses: not said yet/);
 	assert.match(said, /trousers not said yet/);
-	const { text } = await claude("noor", "get_profile");
+	const { text } = await assistant("noor", "get_profile");
 	assert.match(text, /not_said_yet/);
 	assert.match(text, /"refuses"/);
 });

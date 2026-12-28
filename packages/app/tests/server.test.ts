@@ -171,7 +171,7 @@ CREATE VIEW peek AS SELECT id FROM extra;`,
 	}
 });
 
-test("Claude's tools work for the person signed in, and know how to talk to them", async () => {
+test("The assistant's tools work for the person signed in, and know how to talk to them", async () => {
 	const alex = await connectTools(server, "alex");
 	const sam = await connectTools(server, "sam");
 	try {

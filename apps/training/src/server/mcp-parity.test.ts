@@ -21,7 +21,7 @@ await server.knowledge.take(
 		body: PACK_TEXT,
 	}),
 );
-/** the app's own, as Claude sees them once the app holds what a coach said */
+/** the app's own, as the assistant sees them once the app holds what a coach said */
 const own = await toolsFor(await server.as("alice"));
 const registered = new Set(own.map((t) => t.name));
 // and the frame's (packages/app/src/server/knowledge.ts)

@@ -29,16 +29,16 @@ export async function people(...labels: string[]) {
 		/** Starts someone's logbook. */
 		start: (owner: string, book: (empty: Logbook) => Logbook) =>
 			write(owner, book(emptyLogbook())),
-		/** One call of a tool by the Claude of `owner`. */
+		/** One call of a tool by the assistant of `owner`. */
 		call: async (
 			owner: string,
 			tool: string,
 			args: Record<string, unknown> = {},
 		) => {
 			// the connector is made for each request
-			const claude = await connectTools(server, owner);
-			const { error, out } = await claude.call(tool, args);
-			await claude.close();
+			const assistant = await connectTools(server, owner);
+			const { error, out } = await assistant.call(tool, args);
+			await assistant.close();
 			return { error, text: out.join("\n") };
 		},
 		/** The session cookie of `owner`, as their browser sends it. */

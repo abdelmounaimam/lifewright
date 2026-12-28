@@ -88,7 +88,7 @@ export function SettingsScreen({
 					<SourcesCard />
 				</>
 			}
-			connectorReach="They read and log what you eat, through the same app."
+			connectorReach="It reads and logs what you eat, through the same app."
 		/>
 	);
 }

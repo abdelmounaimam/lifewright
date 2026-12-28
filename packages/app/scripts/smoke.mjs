@@ -1,4 +1,4 @@
-// An end-to-end check of any app that runs, from outside, the way a browser and Claude use it: the
+// An end-to-end check of any app that runs, from outside, the way a browser and the assistant use it: the
 // public files, the door, a page, then the connector (discovery, registration, sign in with PKCE,
 // tokens, refresh, every tool that only reads).
 //
@@ -233,12 +233,12 @@ async function connect(accessToken) {
 	return client;
 }
 const textOf = (answer) => answer.content.map((c) => c.text).join("\n");
-const claude = await connect(fresh.access_token);
+const assistant = await connect(fresh.access_token);
 expect(
-	(claude.getInstructions() ?? "").length > 0,
+	(assistant.getInstructions() ?? "").length > 0,
 	"instructions for the model",
 );
-const { tools } = await claude.listTools();
+const { tools } = await assistant.listTools();
 /** The tools that only read, each with the arguments its schema gives an example of
  * (`z.string().meta({ examples: ["rice"] })`): a tool that answers nothing without one says it there. One that
  * needs an argument without an example is not called. */
@@ -256,7 +256,7 @@ const reads = tools
 	.filter((t) => t.needs.every((key) => key in t.arguments));
 console.log(`     tools: ${tools.map((t) => t.name).join(", ")}`);
 for (const { name, arguments: args } of reads) {
-	const answer = await claude.callTool({ name, arguments: args });
+	const answer = await assistant.callTool({ name, arguments: args });
 	const said = textOf(answer);
 	expect(
 		!answer.isError && !/undefined|NaN|\[object Object\]/.test(said),
@@ -291,7 +291,7 @@ if (writeTool) {
 	const args = JSON.parse(writeArgs);
 	const mine = await listen(cookie);
 	const theirs = OTHER_CODE ? await listen(await signIn(OTHER_CODE)) : null;
-	const answer = await claude.callTool({ name: writeTool, arguments: args });
+	const answer = await assistant.callTool({ name: writeTool, arguments: args });
 	expect(!answer.isError, `${writeTool}: ${textOf(answer).split("\n")[0]}`);
 	await settle();
 	expect(
@@ -309,7 +309,7 @@ if (writeTool) {
 		const said = all.map(textOf).join("\n");
 		return written.some((v) => said.includes(v));
 	};
-	expect(await seenBy(claude), "the tools read it back");
+	expect(await seenBy(assistant), "the tools read it back");
 	const again = await (await http("/", { headers: { cookie } })).text();
 	expect(
 		written.some((v) => again.includes(v)),
@@ -323,12 +323,12 @@ if (writeTool) {
 		await theirs.close();
 		const other = await tokensFor(OTHER_CODE);
 		const { access_token } = await (await other.exchange(verifier)).json();
-		const otherClaude = await connect(access_token);
+		const otherAssistant = await connect(access_token);
 		expect(
-			!(await seenBy(otherClaude)),
+			!(await seenBy(otherAssistant)),
 			"the other person's tools say nothing",
 		);
-		await otherClaude.close();
+		await otherAssistant.close();
 		const theirPage = await http("/", {
 			headers: { cookie: await signIn(OTHER_CODE) },
 		});
@@ -339,7 +339,7 @@ if (writeTool) {
 		);
 	}
 }
-await claude.close().catch(() => {});
+await assistant.close().catch(() => {});
 
 console.log(failures ? `\n${failures} failed` : "\nall good");
 process.exit(failures ? 1 : 0);

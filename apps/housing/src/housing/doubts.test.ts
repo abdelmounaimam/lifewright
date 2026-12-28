@@ -81,8 +81,8 @@ test("a yes stays on the first screen until the visit says that it left", async 
 		["Your yes has not left: A"],
 	);
 	await say(second, "taken");
-	const claude = await of("yes", "assistant");
-	await claude.updateVisit(visit, {
+	const assistant = await of("yes", "assistant");
+	await assistant.updateVisit(visit, {
 		status: "accepted",
 		day: "2026-03-07",
 		time: "18:00",
@@ -98,7 +98,7 @@ test("a yes stays on the first screen until the visit says that it left", async 
 	await say(no, "done", "Nobody picks up the phone");
 	assert.deepEqual(await waits(), ["Is this visit cancelled? A"]);
 	assert.doesNotMatch((await me.today()).sentence, /offered/);
-	await claude.updateVisit(visit, { status: "cancelled" });
+	await assistant.updateVisit(visit, { status: "cancelled" });
 	assert.deepEqual(await waits(), []);
 });
 
@@ -120,7 +120,7 @@ test("a message that was asked for waits too, until it is there", async () => {
 
 test("another change of the visit does not take their answer away", async () => {
 	const me = await of("no", "you", null);
-	const claude = await of("no", "assistant", null);
+	const assistant = await of("no", "assistant", null);
 	const { id: home } = await me.addHome({ title: "A" });
 	const { id: visit } = await me.addVisit({
 		home,
@@ -130,11 +130,11 @@ test("another change of the visit does not take their answer away", async () => 
 	});
 	const asked = async () => (await me.visits())[0]?.asked;
 	await me.askVisit({ visit, want: "decline" });
-	await claude.updateVisit(visit, { time: "19:00" });
+	await assistant.updateVisit(visit, { time: "19:00" });
 	assert.equal((await asked())?.kind, "decline_visit");
-	await claude.updateVisit(visit, { status: "declined" });
+	await assistant.updateVisit(visit, { status: "declined" });
 	assert.deepEqual(await requests("no"), ["withdrawn"]);
-	await claude.updateVisit(visit, { status: "accepted" });
+	await assistant.updateVisit(visit, { status: "accepted" });
 	// another time: the one they asked for, or the one that is agreed in the end
 	const move = {
 		visit,
@@ -143,12 +143,12 @@ test("another change of the visit does not take their answer away", async () => 
 		time: "10:00",
 	} as const;
 	await me.askVisit(move);
-	await claude.updateVisit(visit, { time: "18:30" });
+	await assistant.updateVisit(visit, { time: "18:30" });
 	assert.equal((await asked())?.kind, "move_visit");
-	await claude.updateVisit(visit, { day: "2041-03-08", time: "10:00" });
+	await assistant.updateVisit(visit, { day: "2041-03-08", time: "10:00" });
 	assert.equal(await asked(), null);
 	await me.askVisit({ ...move, time: "12:00" });
-	await claude.updateVisit(visit, { time: "13:00", status: "accepted" });
+	await assistant.updateVisit(visit, { time: "13:00", status: "accepted" });
 	assert.equal(await asked(), null);
 
 	// removed, nobody answers for it; back, the answer waits again
@@ -433,8 +433,11 @@ test("an answer stays when the link they kept is read", async () => {
 		added: [link = ""],
 	} = await me.paste("https://b.example/1");
 	await me.decide(link, { decision: "kept", reason: null });
-	const claude = await of("kept", "assistant");
-	const { id, before } = await claude.updateHome(link, { ...FLAT, ...PHOTO });
+	const assistant = await of("kept", "assistant");
+	const { id, before } = await assistant.updateHome(link, {
+		...FLAT,
+		...PHOTO,
+	});
 	assert.deepEqual(
 		(await me.homes()).map((h) => [h.id, h.decision, h.links.length]),
 		[[link, "kept", 2]],
@@ -452,7 +455,7 @@ test("an answer stays when the link they kept is read", async () => {
 	);
 	// kept here, refused there: only they can say
 	await me.decide(old.id, { decision: "refused", reason: "Dark" });
-	await claude.updateHome(link, { ...FLAT, ...PHOTO });
+	await assistant.updateHome(link, { ...FLAT, ...PHOTO });
 	assert.deepEqual(
 		(await me.homes()).map((h) => [h.decision, h.maybeSame.length]),
 		[
@@ -464,7 +467,7 @@ test("an answer stays when the link they kept is read", async () => {
 
 test("an Undo gives back every fact, and whose it was", async () => {
 	const me = await of("undo");
-	const claude = await of("undo", "assistant");
+	const assistant = await of("undo", "assistant");
 	const a = await me.addHome({ ...FLAT, ...PHOTO, url: "https://a.example/1" });
 	await me.addHome({
 		...FLAT,
@@ -473,11 +476,11 @@ test("an Undo gives back every fact, and whose it was", async () => {
 		url: "https://b.example/1",
 	});
 	const charges = async () => (await me.home(a.id)).facts.charges;
-	const { before } = await claude.updateHome(a.id, { charges: 60 });
+	const { before } = await assistant.updateHome(a.id, { charges: 60 });
 	assert.equal(await charges(), 60);
 	// something else is written meanwhile
 	await me.updateHome(a.id, { floor: "2" });
-	await claude.putFactsBack(before);
+	await assistant.putFactsBack(before);
 	assert.equal(await charges(), 50);
 	const { given } = await me.home(a.id);
 	assert.deepEqual(
@@ -491,7 +494,7 @@ test("an Undo gives back every fact, and whose it was", async () => {
 	assert.equal((await me.home(a.id)).facts.energy, null);
 	assert.equal((await me.addHome({ url: "https://a.example/1" })).before, null);
 
-	const { id: visit } = await claude.addVisit({
+	const { id: visit } = await assistant.addVisit({
 		home: a.id,
 		address: "1 Mill Lane",
 	});
@@ -500,7 +503,7 @@ test("an Undo gives back every fact, and whose it was", async () => {
 	assert.equal(await by(), "you");
 	await me.updateVisit(visit, moved.before);
 	assert.equal(await by(), "assistant");
-	await claude.setWay(a.id, null, { minutes: 20, means: "walk" });
+	await assistant.setWay(a.id, null, { minutes: 20, means: "walk" });
 	const way = await me.setWay(a.id, null, { minutes: 30, means: "walk" });
 	await me.setWay(a.id, null, way.before);
 	assert.equal((await me.home(a.id)).way?.by, "assistant");

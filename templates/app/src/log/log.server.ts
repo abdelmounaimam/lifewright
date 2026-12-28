@@ -1,4 +1,4 @@
-// Everything the app can do, for one person: the screen and Claude's tools both call this and nothing
+// Everything the app can do, for one person: the screen and the assistant's tools both call this and nothing
 // else, so they can never disagree. It gets a Caller (whose rows, the database, what day it is for
 // them) and every query names the owner.
 

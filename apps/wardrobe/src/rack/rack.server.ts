@@ -1,5 +1,5 @@
 // The rack: the pieces a person chose, owned or not. They come from a link, a picture or by hand, and are shown to be
-// corrected first. The same service answers the screens and Claude's tools.
+// corrected first. The same service answers the screens and the assistant's tools.
 
 import { randomUUID } from "node:crypto";
 

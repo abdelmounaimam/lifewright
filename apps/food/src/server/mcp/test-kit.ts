@@ -1,4 +1,4 @@
-// Shared by the tests of the tools (*.test.ts): Claude's side of the connector, in memory, for one
+// Shared by the tests of the tools (*.test.ts): the assistant's side of the connector, in memory, for one
 // invented person, and `on()` which binds the tools to a fake FoodService and a fixed clock. Not imported
 // by the app.
 

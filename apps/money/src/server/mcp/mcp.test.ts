@@ -1,4 +1,4 @@
-// The connector on the app's own database: who the person is decides which tools and which words Claude gets.
+// The connector on the app's own database: who the person is decides which tools and which words the assistant gets.
 
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -28,7 +28,7 @@ test("get_status answers with a healthy database and the bank's state", async ()
 	}
 });
 
-/** Everything Claude is given about the app before asking anything, and what every read tool answers. */
+/** Everything the assistant is given about the app before asking anything, and what every read tool answers. */
 async function heard(owner: string) {
 	const c = await connectTools(server, owner);
 	try {

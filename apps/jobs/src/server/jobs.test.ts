@@ -339,7 +339,11 @@ describe("offers", () => {
 		const { id: quiet } = await jobs.follow({ name: "Tallow & Reed" });
 		await computer.take(await server.as("fay"), [found(quiet)], run());
 		assert.equal((await jobs.today()).toDecide, 0, "its offers are not shown");
-		assert.equal((await jobs.offers("new")).length, 0, "nor told to Claude");
+		assert.equal(
+			(await jobs.offers("new")).length,
+			0,
+			"nor told to the assistant",
+		);
 		await jobs.addOffer({ company: "Tallow and Reed", title: "x" }, "person");
 		assert.equal((await jobs.today()).toDecide, 1, "what they typed is");
 	});

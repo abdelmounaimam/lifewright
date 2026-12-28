@@ -293,7 +293,7 @@ export type StylistThread = {
 export type StylistNote = { id: string; text: string; createdAt: string };
 
 export type StylistHome = {
-	/** the conversation works: there is an Anthropic key. false: the screen sends to Claude's own app */
+	/** the conversation works: there is an Anthropic key. false: the screen sends to their own assistant */
 	on: boolean;
 	/** answers written by the code, no key and no cost (FAKE_LLM=1) */
 	fake: boolean;

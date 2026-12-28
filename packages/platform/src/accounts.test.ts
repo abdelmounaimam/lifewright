@@ -303,7 +303,7 @@ async function registerClient() {
 		new Request(`${BASE}/oauth/register`, {
 			method: "POST",
 			body: JSON.stringify({
-				client_name: "Claude",
+				client_name: "Assistant",
 				redirect_uris: [REDIRECT],
 			}),
 		}),
