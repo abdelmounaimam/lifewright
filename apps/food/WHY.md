@@ -41,7 +41,7 @@ What a first version of this app taught:
 | Most people have stopped after ten weeks | Turner-McGrievy | gaps are normal: an empty day is grey and left out of the averages, nobody is reminded of it |
 | A wrong table makes every meal wrong | arithmetic | the official table first, products next, and a calorie is always computed, never written by hand or remembered by the assistant |
 | Raw or cooked can double a number: white rice is 350 kcal for 100 g dry, 155 cooked | Ciqual | the state of the food is always said, and always shown |
-| Weight moves every day with water | known, and the source is to be read again before release | only the trend is judged, and "too early to tell" is an answer |
+| Weight moves every day with water | common knowledge: no study was read for it here | only the trend is judged, and "too early to tell" is an answer |
 | Guilt makes people stop looking | our reasoning, to be checked with use | "120 over", never "too much". No red, no broken streak |
 
 ## 5. The loop
